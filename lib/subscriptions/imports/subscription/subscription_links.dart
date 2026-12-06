@@ -3,6 +3,7 @@ library;
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:rainclash/models/models.dart' show ExtensionDescription;
 
 import '../config/amnezia_config.dart';
 import '../config/xray_fingerprint.dart';
@@ -63,6 +64,7 @@ class ShareLinksResult implements LossyConversion, SecurityLossyConversion {
   const ShareLinksResult({
     required this.config,
     this.skipped = const [],
+    this.extensionLinks = const [],
     this.hasOtherLosses = false,
     this.hasSecurityLoss = false,
   });
@@ -73,6 +75,8 @@ class ShareLinksResult implements LossyConversion, SecurityLossyConversion {
   @override
   final List<SkippedNode> skipped;
 
+  final List<String> extensionLinks;
+
   @override
   final bool hasOtherLosses;
 
@@ -80,10 +84,10 @@ class ShareLinksResult implements LossyConversion, SecurityLossyConversion {
   final bool hasSecurityLoss;
 }
 
-bool _isLinkLine(String line) {
+bool _isLinkLine(String line, List<ExtensionEntry> catalog) {
   final scheme = _nodeScheme(line);
   return shareLinkSchemes.contains(scheme) ||
-      extensionForScheme(scheme) != null;
+      extensionForScheme(scheme, catalog: catalog) != null;
 }
 
 bool _isIncyDirective(String line) =>
@@ -104,40 +108,59 @@ bool _isIncyDirective(String line) =>
 String? _nodeScheme(String line) =>
     _linkScheme.firstMatch(line)?.group(1)?.toLowerCase();
 
-bool isShareLinkInput(String input) {
+bool isShareLinkInput(String input, {List<ExtensionEntry>? catalog}) {
+  final entries = catalog ?? extensionCatalog;
   final trimmed = input.trim();
   if (trimmed.isEmpty) return false;
-  if (_isLinkLine(trimmed)) return true;
+  if (_isLinkLine(trimmed, entries)) return true;
   final compact = trimmed.replaceAll(RegExp(r'\s+'), '');
   final decoded = tryBase64Decode(compact);
-  if (decoded != null && isShareLinkInput(decoded)) return true;
+  if (decoded != null && isShareLinkInput(decoded, catalog: entries)) {
+    return true;
+  }
   return trimmed
       .split(RegExp(r'[\r\n]+'))
-      .any((line) => _isLinkLine(line.trim()));
+      .any((line) => _isLinkLine(line.trim(), entries));
 }
 
-ShareLinksResult? tryConvertShareLinks(String raw) {
-  final (proxies, skipped, hasOtherLosses, hasSecurityLoss) = _scanShareLinks(
-    raw,
-  );
+ShareLinksResult? tryConvertShareLinks(
+  String raw, {
+  List<ExtensionEntry>? catalog,
+  Map<String, ExtensionDescription> descriptions = const {},
+}) {
+  final entries = catalog ?? extensionCatalog;
+  final (proxies, skipped, extensionLinks, hasOtherLosses, hasSecurityLoss) =
+      _scanShareLinks(raw, catalog: entries, descriptions: descriptions);
   if (proxies.isEmpty && skipped.isEmpty) return null;
   return ShareLinksResult(
     config: emitProxiesConfig(proxies),
     skipped: skipped,
+    extensionLinks: extensionLinks,
     hasOtherLosses: hasOtherLosses,
     hasSecurityLoss: hasSecurityLoss,
   );
 }
 
-List<SkippedNode> probeUnsupportedShareLinks(String raw) {
-  final (proxies, skipped, _, _) = _scanShareLinks(raw);
+List<SkippedNode> probeUnsupportedShareLinks(
+  String raw, {
+  List<ExtensionEntry>? catalog,
+}) {
+  final (proxies, skipped, _, _, _) = _scanShareLinks(
+    raw,
+    catalog: catalog ?? extensionCatalog,
+    descriptions: const {},
+  );
   return proxies.isEmpty ? skipped : const [];
 }
 
-(List<Map<String, Object?>>, List<SkippedNode>, bool, bool) _scanShareLinks(
-  String raw,
-) {
+(List<Map<String, Object?>>, List<SkippedNode>, List<String>, bool, bool)
+_scanShareLinks(
+  String raw, {
+  required List<ExtensionEntry> catalog,
+  required Map<String, ExtensionDescription> descriptions,
+}) {
   final proxies = <Map<String, Object?>>[];
+  final extensionLinks = <String>[];
   final skipped = <SkippedNode>[];
   final seen = {...reservedProxyNames};
   final nextSuffix = <String, int>{};
@@ -218,14 +241,24 @@ List<SkippedNode> probeUnsupportedShareLinks(String raw) {
                 onLoss: () => hasOtherLosses = true,
                 onSecurityLoss: () => hasSecurityLoss = true,
               );
-        final extension = parsed.isEmpty ? extensionForScheme(scheme) : null;
+        final extension = parsed.isEmpty
+            ? extensionForScheme(scheme, catalog: catalog)
+            : null;
         if (extension != null) {
           final count = extensionCounts.update(
             extension.id,
             (n) => n + 1,
             ifAbsent: () => 1,
           );
-          addProxy(extensionNode(extension, normalized, count));
+          extensionLinks.add(normalized);
+          addProxy(
+            extensionNode(
+              extension,
+              normalized,
+              count,
+              description: descriptions[normalized],
+            ),
+          );
         } else if (parsed.isEmpty) {
           skip(normalized, scheme);
         } else {
@@ -242,19 +275,19 @@ List<SkippedNode> probeUnsupportedShareLinks(String raw) {
   }
 
   final trimmed = raw.trim();
-  if (_isLinkLine(trimmed)) {
+  if (_isLinkLine(trimmed, catalog)) {
     addFrom(trimmed);
   } else {
     final compact = trimmed.replaceAll(RegExp(r'\s+'), '');
     final decoded = tryBase64Decode(compact);
-    if (decoded != null && isShareLinkInput(decoded)) {
+    if (decoded != null && isShareLinkInput(decoded, catalog: catalog)) {
       addFrom(decoded);
     } else {
       addFrom(trimmed);
     }
   }
 
-  return (proxies, skipped, hasOtherLosses, hasSecurityLoss);
+  return (proxies, skipped, extensionLinks, hasOtherLosses, hasSecurityLoss);
 }
 
 class _UnsupportedLink implements Exception {

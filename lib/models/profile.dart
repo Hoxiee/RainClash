@@ -406,6 +406,7 @@ extension ProfileExtension on Profile {
     DecryptProfilePayload? decrypt,
     ValidateConfig? validate,
     ResolveProviderGlobalNodes? globalNodes,
+    DescribeExtensionLinks? describeExtensions,
     bool allowInvalid = false,
     String? locale,
   }) async {
@@ -427,6 +428,7 @@ extension ProfileExtension on Profile {
       decrypt: decrypt,
       validate: validate,
       globalNodes: globalNodes,
+      describeExtensions: describeExtensions,
       allowInvalid: allowInvalid,
       locale: locale,
     );
@@ -477,6 +479,7 @@ extension ProfileExtension on Profile {
     DecryptProfilePayload? decrypt,
     ValidateConfig? validate,
     ResolveProviderGlobalNodes? globalNodes,
+    DescribeExtensionLinks? describeExtensions,
     bool allowInvalid = false,
     String? locale,
   }) async {
@@ -569,7 +572,10 @@ extension ProfileExtension on Profile {
                   SubscriptionRetryReason.invalidResponse,
                 );
               }
-              final payload = await prepareSubscriptionImport(content);
+              final payload = await prepareSubscriptionImport(
+                content,
+                describe: describeExtensions,
+              );
               final headerMetadata = readSubscriptionMetadata(
                 response.headers,
                 secure: response.uri.isScheme('https'),
@@ -827,6 +833,7 @@ extension ProfileExtension on Profile {
     Map<String, String> identityHeaders = const {},
     DecryptProfilePayload? decrypt,
     ResolveProviderGlobalNodes? globalNodes,
+    DescribeExtensionLinks? describeExtensions,
   }) async {
     final prepared = await prepareUpdate(
       defaultUserAgent: defaultUserAgent,
@@ -836,6 +843,7 @@ extension ProfileExtension on Profile {
       decrypt: decrypt,
       validate: validate,
       globalNodes: globalNodes,
+      describeExtensions: describeExtensions,
     );
     final accepted =
         !prepared.summary.hasLosses ||

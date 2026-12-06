@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:rainclash/models/models.dart' show ExtensionDescription;
 import 'package:yaml/yaml.dart';
 
 import '../metadata/metadata.dart';
@@ -9,6 +10,7 @@ import 'config/amnezia_config.dart';
 import 'config/singbox_config.dart';
 import 'config/xray_config.dart';
 import 'routing/skipped_node.dart';
+import 'subscription/extension_catalog.dart';
 import 'subscription/subscription_links.dart';
 
 const maxSubscriptionImportBytes = 16 * 1024 * 1024;
@@ -66,11 +68,13 @@ class SubscriptionImportResult {
     required this.bytes,
     required this.format,
     required this.summary,
+    this.extensionLinks = const [],
   });
 
   final Uint8List bytes;
   final SubscriptionFormat format;
   final SubscriptionImportSummary summary;
+  final List<String> extensionLinks;
 }
 
 class SubscriptionImportException implements Exception {
@@ -81,20 +85,81 @@ class SubscriptionImportException implements Exception {
   String toString() => message;
 }
 
+typedef DescribeExtensionLinks =
+    Future<Map<String, ExtensionDescription>> Function(List<String> links);
+
+typedef _ImportPayload = (
+  Uint8List,
+  bool,
+  List<Map<String, Object?>>,
+  Map<String, Map<String, Object?>>,
+);
+
 Future<SubscriptionImportResult> prepareSubscriptionImport(
   Uint8List bytes, {
   bool encrypted = false,
-}) => compute(_convertSubscriptionImport, (bytes, encrypted));
+  List<ExtensionEntry>? catalog,
+  DescribeExtensionLinks? describe,
+}) async {
+  final entries = catalog ?? extensionCatalog;
+  final catalogJson = [for (final entry in entries) entry.toJson()];
+  final first = await compute(_convertSubscriptionImport, (
+    bytes,
+    encrypted,
+    catalogJson,
+    const <String, Map<String, Object?>>{},
+  ));
+  if (describe == null || first.extensionLinks.isEmpty) return first;
+  Map<String, ExtensionDescription> descriptions;
+  try {
+    descriptions = await describe(first.extensionLinks);
+  } on Object {
+    return first;
+  }
+  if (descriptions.isEmpty) return first;
+  return compute(_convertSubscriptionImport, (
+    bytes,
+    encrypted,
+    catalogJson,
+    {for (final entry in descriptions.entries) entry.key: entry.value.toJson()},
+  ));
+}
 
 SubscriptionImportResult convertSubscriptionImport(
   Uint8List bytes, {
   bool encrypted = false,
-}) => _convert(bytes, encrypted: encrypted);
+  List<ExtensionEntry>? catalog,
+  Map<String, ExtensionDescription> descriptions = const {},
+}) => _convert(
+  bytes,
+  encrypted: encrypted,
+  catalog: catalog,
+  descriptions: descriptions,
+);
 
-SubscriptionImportResult _convertSubscriptionImport((Uint8List, bool) input) =>
-    _convert(input.$1, encrypted: input.$2);
+SubscriptionImportResult _convertSubscriptionImport(_ImportPayload input) {
+  final catalog = [
+    for (final entry in input.$3) ExtensionEntry.fromJson(entry),
+  ];
+  final descriptions = {
+    for (final entry in input.$4.entries)
+      entry.key: ExtensionDescription.fromJson(entry.value),
+  };
+  return _convert(
+    input.$1,
+    encrypted: input.$2,
+    catalog: catalog,
+    descriptions: descriptions,
+  );
+}
 
-SubscriptionImportResult _convert(Uint8List input, {required bool encrypted}) {
+SubscriptionImportResult _convert(
+  Uint8List input, {
+  required bool encrypted,
+  List<ExtensionEntry>? catalog,
+  Map<String, ExtensionDescription> descriptions = const {},
+}) {
+  final entries = catalog ?? extensionCatalog;
   if (input.length > maxSubscriptionImportBytes) {
     throw const SubscriptionImportException('Import exceeds byte limit');
   }
@@ -111,12 +176,12 @@ SubscriptionImportResult _convert(Uint8List input, {required bool encrypted}) {
         json == null &&
             _looksLikeYaml(content) &&
             !isWireguardConfInput(content) &&
-            !isShareLinkInput(content)
+            !isShareLinkInput(content, catalog: entries)
         ? loadYaml(content)
         : null;
     final value = json ?? yaml;
     if (value != null) _checkValueLimits(value);
-    final format = _detectFormat(content, json, yaml);
+    final format = _detectFormat(content, json, yaml, entries);
     if (format == SubscriptionFormat.unknown) {
       final rejectCoreFallback =
           json is Map &&
@@ -137,7 +202,11 @@ SubscriptionImportResult _convert(Uint8List input, {required bool encrypted}) {
 
     final converted = switch (format) {
       SubscriptionFormat.shareLinks ||
-      SubscriptionFormat.amnezia => tryConvertShareLinks(content),
+      SubscriptionFormat.amnezia => tryConvertShareLinks(
+        content,
+        catalog: entries,
+        descriptions: descriptions,
+      ),
       SubscriptionFormat.xray => tryConvertXrayConfigValue(json),
       SubscriptionFormat.singbox => tryConvertSingboxConfigValue(json),
       SubscriptionFormat.wireguard => tryConvertWireguardConf(content),
@@ -145,8 +214,8 @@ SubscriptionImportResult _convert(Uint8List input, {required bool encrypted}) {
     };
     if (converted == null) {
       final skipped = switch (format) {
-        SubscriptionFormat.shareLinks ||
-        SubscriptionFormat.amnezia => probeUnsupportedShareLinks(content),
+        SubscriptionFormat.shareLinks || SubscriptionFormat.amnezia =>
+          probeUnsupportedShareLinks(content, catalog: entries),
         SubscriptionFormat.xray => probeUnsupportedXrayConfigValue(json),
         _ => const <SkippedNode>[],
       };
@@ -177,6 +246,9 @@ SubscriptionImportResult _convert(Uint8List input, {required bool encrypted}) {
     return SubscriptionImportResult(
       bytes: output,
       format: format,
+      extensionLinks: converted is ShareLinksResult
+          ? converted.extensionLinks
+          : const [],
       summary: _lossSummary(
         converted.skipped,
         ignored,
@@ -224,13 +296,18 @@ Object? _decodeJson(String content) {
 bool _looksLikeYaml(String content) =>
     content.contains(':') || content.startsWith('- ');
 
-SubscriptionFormat _detectFormat(String content, Object? json, Object? yaml) {
+SubscriptionFormat _detectFormat(
+  String content,
+  Object? json,
+  Object? yaml,
+  List<ExtensionEntry> catalog,
+) {
   final lowerContent = content.toLowerCase();
   if (lowerContent.contains('[interface]') &&
       lowerContent.contains('privatekey')) {
     return SubscriptionFormat.wireguard;
   }
-  if (isShareLinkInput(content)) {
+  if (isShareLinkInput(content, catalog: catalog)) {
     final trimmed = content.trimLeft();
     return trimmed.startsWith('vpn://') ||
             trimmed.startsWith('amneziawg://') ||

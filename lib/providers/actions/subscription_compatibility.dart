@@ -57,6 +57,10 @@ extension _SubscriptionProfilePreparation on ProfilesAction {
     if (cancellation?.cancelled ?? false) {
       throw const SubscriptionUpdateCancelled();
     }
+    await _refreshExtensionCatalog();
+    if (cancellation?.cancelled ?? false) {
+      throw const SubscriptionUpdateCancelled();
+    }
     final inputs = request ?? await _subscriptionRequestInputs(candidate);
     if (cancellation?.cancelled ?? false) {
       throw const SubscriptionUpdateCancelled();
@@ -69,6 +73,7 @@ extension _SubscriptionProfilePreparation on ProfilesAction {
       decrypt: _core.decryptProfilePayload,
       validate: (path, _) => _core.validateConfig(path),
       globalNodes: _core.getProviderGlobalNodes,
+      describeExtensions: _describeExtensionLinks,
       allowInvalid: allowInvalid,
       locale: inputs.locale,
     );

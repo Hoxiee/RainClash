@@ -50,6 +50,7 @@ import 'package:rainclash/subscriptions/compatibility/prepare.dart';
 import 'package:rainclash/subscriptions/identity/device_identity.dart';
 import 'package:rainclash/subscriptions/notification/reminder.dart';
 import 'package:rainclash/subscriptions/imports/import.dart';
+import 'package:rainclash/subscriptions/imports/subscription/extension_catalog.dart';
 import 'package:rainclash/subscriptions/external_link.dart';
 import 'package:rainclash/subscriptions/page_preview.dart';
 import 'package:rainclash/subscriptions/protocol/registry.dart';

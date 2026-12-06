@@ -17,6 +17,27 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
+  Future<void> _refreshExtensionCatalog() async {
+    try {
+      final catalog = await _core.getExtensions();
+      updateExtensionCatalog(
+        extensionEntriesOf(
+          installed: catalog.installed,
+          available: catalog.available,
+        ),
+      );
+    } on Object {
+      // The bundled snapshot remains the import fallback when Core is unreachable.
+    }
+  }
+
+  Future<Map<String, ExtensionDescription>> _describeExtensionLinks(
+    List<String> links,
+  ) async {
+    final described = await _core.describeExtensions(links);
+    return {for (final entry in described) entry.link: entry};
+  }
+
   Future<PreparedSubscriptionUpdate> prepareProfileCompatibility(
     Profile candidate, {
     SubscriptionCancellation? cancellation,
@@ -557,12 +578,17 @@ class ProfilesAction extends _$ProfilesAction {
       ensureCurrent();
       await _ensureCoreReady();
       ensureCurrent();
+      await _refreshExtensionCatalog();
+      ensureCurrent();
       final content = await _core.decryptProfilePayload(
         bytes,
         candidate.ageSecretKey,
       );
       ensureCurrent();
-      final imported = await prepareSubscriptionImport(content);
+      final imported = await prepareSubscriptionImport(
+        content,
+        describe: _describeExtensionLinks,
+      );
       ensureCurrent();
       if (imported.summary.rejectCoreFallback) {
         throw MessageException(currentAppLocalizations.importConfigInvalid);

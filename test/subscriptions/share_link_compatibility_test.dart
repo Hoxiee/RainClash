@@ -5,16 +5,25 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rainclash/common/constant.dart' as common;
 import 'package:rainclash/models/clash_config.dart';
+import 'package:rainclash/models/extension.dart';
 import 'package:rainclash/subscriptions/imports/import.dart';
 import 'package:rainclash/subscriptions/imports/routing/skipped_node.dart';
+import 'package:rainclash/subscriptions/imports/subscription/extension_catalog.dart';
 import 'package:rainclash/subscriptions/imports/subscription/subscription_links.dart';
 import 'package:yaml/yaml.dart';
 
 const _uuid = '11111111-1111-4111-8111-111111111111';
 const _vless = 'vless://$_uuid@edge.example:443?security=tls#Edge';
 
-SubscriptionImportResult _import(String input) =>
-    convertSubscriptionImport(Uint8List.fromList(utf8.encode(input)));
+SubscriptionImportResult _import(
+  String input, {
+  List<ExtensionEntry>? catalog,
+  Map<String, ExtensionDescription> descriptions = const {},
+}) => convertSubscriptionImport(
+  Uint8List.fromList(utf8.encode(input)),
+  catalog: catalog,
+  descriptions: descriptions,
+);
 
 List<YamlMap> _proxies(SubscriptionImportResult result) =>
     ((loadYaml(utf8.decode(result.bytes)) as YamlMap)['proxies'] as YamlList)
@@ -594,9 +603,23 @@ void main() {
       expect(proxy['link'], link);
     });
 
-    test('names a qWDTT node from its name parameter', () {
+    test('names a qWDTT node from describe', () {
       const link = 'qwdtt://config?name=My+Node%20A&peer=203.0.113.9:56000';
-      expect(_proxies(_import(link)).single['name'], 'My Node A');
+      final proxy = _proxies(
+        _import(
+          link,
+          descriptions: {
+            link: const ExtensionDescription(
+              link: link,
+              extension: 'qwdtt',
+              name: 'My Node A',
+              udp: true,
+            ),
+          },
+        ),
+      ).single;
+      expect(proxy['name'], 'My Node A');
+      expect(proxy['udp'], isTrue);
     });
 
     test('imports a naive+https line as the naive extension', () {
@@ -608,12 +631,38 @@ void main() {
       expect(proxy['link'], link);
     });
 
-    test('names an olcRTC node after its comment, never its key', () {
+    test('never uses an olcRTC key as the offline name', () {
+      const room =
+          'olcrtc://telemost?vp8channel<vp8-fps=30>@12345'
+          '#00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+      final proxy = _proxies(_import(room)).single;
+      expect(proxy['name'], 'olcRTC 1');
+      expect(proxy['name'], isNot(contains('00112233')));
+    });
+
+    test('names an olcRTC node from describe, never its secret fragment', () {
       const key =
           '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
       const room = 'olcrtc://telemost?vp8channel<vp8-fps=30>@12345#$key';
-      final proxies = _proxies(_import('$room\n$room\$Office%20A'));
-      expect(proxies.map((p) => p['name']), ['olcRTC 1', 'Office A']);
+      const second = '$room\$Office%20A';
+      final proxies = _proxies(
+        _import(
+          '$room\n$second',
+          descriptions: const {
+            room: ExtensionDescription(
+              link: room,
+              extension: 'olcrtc',
+              name: 'Office A',
+            ),
+            second: ExtensionDescription(
+              link: second,
+              extension: 'olcrtc',
+              name: 'Office B',
+            ),
+          },
+        ),
+      );
+      expect(proxies.map((p) => p['name']), ['Office A', 'Office B']);
       expect(proxies.first['extension'], 'olcrtc');
       expect(proxies.first.containsKey('udp'), isFalse);
       expect(proxies.first['link'], room);
@@ -648,6 +697,42 @@ void main() {
       expect(probeUnsupportedShareLinks(flux), isEmpty);
       final types = _proxies(_import('$_vless\n$flux')).map((p) => p['type']);
       expect(types, ['vless', 'extension']);
+    });
+
+    test('imports a runtime catalog entry without a Dart source change', () {
+      addTearDown(resetExtensionCatalog);
+      updateExtensionCatalog([
+        const ExtensionEntry(
+          id: 'newproto',
+          name: 'NewProto',
+          schemes: ['newproto'],
+          udp: true,
+        ),
+      ]);
+      final proxy = _proxies(_import('newproto://payload#Tokyo')).single;
+      expect(proxy['name'], 'Tokyo');
+      expect(proxy['type'], 'extension');
+      expect(proxy['extension'], 'newproto');
+      expect(proxy['udp'], isTrue);
+    });
+
+    test('re-runs import with describe names in the isolate', () async {
+      final result = await prepareSubscriptionImport(
+        Uint8List.fromList(utf8.encode(flux)),
+        describe: (links) async => {
+          for (final link in links)
+            link: ExtensionDescription(
+              link: link,
+              extension: 'openflux',
+              name: 'Finland',
+              udp: false,
+            ),
+        },
+      );
+      final proxy = _proxies(result).single;
+      expect(proxy['name'], 'Finland');
+      expect(proxy.containsKey('udp'), isFalse);
+      expect(result.extensionLinks, [flux]);
     });
   });
 }
