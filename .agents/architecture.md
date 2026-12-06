@@ -504,9 +504,10 @@ listener exceptions so one faulty observer does not prevent the remaining events
 ## Protocol Extensions
 
 Protocols mihomo lacks run as separate executables (`type: extension` nodes carrying the original share link):
-`core/extensions/` owns the outbound, supervisor, egress and local discovery; installation is not implemented yet.
-The Dart side is only the bundled import catalog
-`lib/subscriptions/imports/subscription/extension_catalog.dart`, whose `name` is also the type label nodes show.
+`core/extensions/` owns the outbound, supervisor, egress, local discovery, the cached `<core home>/extensions/catalog.json`,
+and the `describeExtensions` command; installation is not implemented yet. The Dart side keeps a runtime catalog cache
+in `lib/subscriptions/imports/subscription/extension_catalog.dart` and falls back to its bundled snapshot offline.
+Import names installed nodes from Core's `describe` answer; the catalog entry's `name` is the offline type label.
 Wrappers live in the sibling `../rainclash-extensions` repository; adding a protocol follows its
 `docs/adding-a-protocol.md`, the contract is `project/_new/design/extensions/SPEC.md`. The current gaps and work order
 are in [extensions.md](extensions.md).

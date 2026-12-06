@@ -1,18 +1,20 @@
 # Protocol Extensions
 
-Status: the Core runtime and the SDK are usable on desktop; installation, capability discovery, and the app surface are
-not complete. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the
+Status: the Core runtime, catalog/describe seam, and the SDK are usable on desktop; installation and the app surface
+are not complete. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the
 original design history, not the current checklist.
 
 ## Current Pieces
 
-- `core/extensions/` owns the `extension` outbound, supervisor, egress SOCKS5 endpoint, local discovery, and the
-  `getExtensions` method.
+- `core/extensions/` owns the `extension` outbound, supervisor, egress SOCKS5 endpoint, local discovery,
+  `getExtensions`, and `describeExtensions`.
 - `../rainclash-extensions` owns the process contract SDK and the `openflux`, `qwdtt`, `naive`, and `olcrtc` wrappers.
   Its `manifest.json` and the shared `protocol.json` fixture are the wire contract.
-- `lib/subscriptions/imports/subscription/extension_catalog.dart` maps a link scheme to an extension node. It is a
-  bundled snapshot, not a runtime catalog.
-- `getExtensions` is exposed by Core but has no Dart caller or UI.
+- `<core home>/extensions/catalog.json` is the cached catalog of available entries; Core merges it with installed
+  manifests for `getExtensions`.
+- `lib/subscriptions/imports/subscription/extension_catalog.dart` holds the runtime catalog cache and keeps the
+  bundled snapshot as the offline fallback. Import asks Core to describe extension links when it is reachable.
+- `getExtensions` and `describeExtensions` are exposed to Dart; the Extensions page still does not exist.
 
 ## Invariants
 
@@ -43,15 +45,15 @@ original design history, not the current checklist.
 
 ### 1. Capability and catalog seam
 
-- [ ] Extend the manifest/catalog entry with `name`, `schemes`, `udp`, `license`, `upstream`, `maturity`, and
+- [x] Extend the manifest/catalog entry with `name`, `schemes`, `udp`, `license`, `upstream`, `maturity`, and
       per-platform artifacts.
-- [ ] Wire the SDK's existing `describe` and `version` commands into Core. Use them for node names, server, UDP, and
+- [x] Wire the SDK's existing `describe` and `version` commands into Core. Use them for node names, server, UDP, and
       protocol compatibility; do not duplicate qWDTT/olcRTC name parsing in Dart.
-- [ ] Add a cached catalog API (installed and available) and make Dart import use it. Keep the bundled snapshot only as
+- [x] Add a cached catalog API (installed and available) and make Dart import use it. Keep the bundled snapshot only as
       an offline fallback.
-- [ ] Return enough state from `getExtensions` for the UI: id, name, version, schemes, readiness, process count,
+- [x] Return enough state from `getExtensions` for the UI: id, name, version, schemes, readiness, process count,
       verified state, and last error.
-- [ ] Add tests that prove a new catalog entry can be imported without changing Dart source.
+- [x] Add tests that prove a new catalog entry can be imported without changing Dart source.
 
 ### 2. Installation and trust
 
