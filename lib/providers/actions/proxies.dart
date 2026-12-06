@@ -426,7 +426,7 @@ class ProxiesAction extends _$ProxiesAction {
 
   Future<void> addToLocalProxies(String proxyName) async {
     final appLocalizations = currentAppLocalizations;
-    final definition = await _core.getProxyDefinition(proxyName);
+    final definition = await _core.api.proxyDefinition(proxyName);
     if (definition == null) {
       throw MessageException(
         appLocalizations.customIssueMissingProxies(proxyName),

@@ -11,6 +11,7 @@ import 'package:rainclash/subscriptions/transport/header_policy.dart';
 import 'package:rainclash/subscriptions/protocol/registry.dart';
 import 'package:rainclash/subscriptions/transport/transport.dart';
 
+import 'api/rainclash_api.dart';
 import 'desktop/model.dart';
 import 'desktop/privilege.dart';
 import 'method.dart';
@@ -259,6 +260,10 @@ Map<String, Object?> telegramProxyArguments(TelegramProxyProps props) => {
 };
 
 abstract class CoreHandlerInterface with CoreInterface {
+  /// The typed API when this transport does not use rain-core's method
+  /// protocol. A core that speaks Concord's JSON-RPC answers `RpcCoreApi`.
+  RainClashCoreApi? get apiOverride => null;
+
   Future<T?> _invokeMethod<T>({
     required CoreMethod method,
     Object? arguments,

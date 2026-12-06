@@ -189,12 +189,39 @@ class CoreMethodException implements Exception {
     this.details,
   });
 
-  bool get isCoreUnavailable =>
-      const {'transport_disconnected', 'transport_error'}.contains(code);
+  factory CoreMethodException.fromError(Map<String, Object?> error) {
+    final data = error['data'];
+    final fields = data is Map ? Map<String, Object?>.from(data) : null;
+    final kind = fields?['kind'] as String? ?? 'internal';
+    final reason = fields?['reason'];
+    return CoreMethodException(
+      code: reason is String && reason.isNotEmpty ? reason : kind,
+      message: error['message'] as String? ?? '',
+      details: fields,
+    );
+  }
+
+  bool get isCoreUnavailable => const {
+    'transport_disconnected',
+    'transport_error',
+    'core_unavailable',
+  }.contains(code);
+
+  String get kind => switch (details) {
+    {'kind': final String kind} => kind,
+    _ => code,
+  };
 
   @override
   String toString() => 'CoreMethodException($code, $message, $details)';
 }
+
+/// A Core that never answered, as opposed to one that answered with an error.
+bool isUnansweredCoreError(Object? error) => switch (error) {
+  TimeoutException() => true,
+  CoreMethodException(:final isCoreUnavailable) => isCoreUnavailable,
+  _ => false,
+};
 
 LogLevel coreFailureLogLevel(Object? error) {
   if (error is TimeoutException) {
@@ -203,5 +230,7 @@ LogLevel coreFailureLogLevel(Object? error) {
   if (error is! CoreMethodException) {
     return LogLevel.warning;
   }
-  return error.isCoreUnavailable ? LogLevel.debug : LogLevel.warning;
+  return error.isCoreUnavailable || error.code == 'cancelled'
+      ? LogLevel.debug
+      : LogLevel.warning;
 }

@@ -620,14 +620,13 @@ Future<Map<int, List<Map<String, dynamic>>>> _decodeShareLinks(
     for (final MapEntry(key: line, value: proxies) in decoded.entries)
       for (final proxy in proxies) (line: line, proxy: proxy),
   ];
-  final errors = await core.validateProxies([
+  final issues = await core.validateProxies([
     for (final entry in entries) entry.proxy,
   ]);
-  for (final (index, error) in errors.indexed) {
+  for (final (index, entry) in entries.indexed) {
+    final error = issues[index];
     if (error.isNotEmpty) {
-      throw MessageException(
-        appLocalizations.lineIssueTip(entries[index].line, error),
-      );
+      throw MessageException(appLocalizations.lineIssueTip(entry.line, error));
     }
   }
   return decoded;

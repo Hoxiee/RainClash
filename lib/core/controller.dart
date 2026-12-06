@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:rainclash/common/common.dart';
+import 'package:rainclash/core/api/errors.dart' as api_errors;
+import 'package:rainclash/core/api/mapping.dart';
+import 'package:rainclash/core/api/rain_core_api.dart';
+import 'package:rainclash/core/api/rainclash_api.dart';
 import 'package:rainclash/core/core.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/core/sandbox.dart';
-import 'package:rainclash/core/spill.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
@@ -21,6 +24,15 @@ import 'package:path/path.dart';
 class CoreController {
   static CoreController? _instance;
   late CoreHandlerInterface _interface;
+
+  RainClashCoreApi? _api;
+
+  /// The typed core API. RainClash-only operations stay on this controller; the
+  /// calls that map to the core's own vocabulary go through [api].
+  RainClashCoreApi get api => _api ??= _resolveApi();
+
+  RainClashCoreApi _resolveApi() =>
+      _interface.apiOverride ?? RainCoreApi(_interface);
 
   CoreController._internal() {
     if (system.isAndroid) {
@@ -57,7 +69,15 @@ class CoreController {
 
   Future<CoreLifecycleResult> stop() => _interface.stop();
 
-  Future<CoreLifecycleResult> close() => _interface.close();
+  Future<CoreLifecycleResult> close() async {
+    try {
+      return await _interface.close();
+    } finally {
+      final api = _api;
+      _api = null;
+      await api?.dispose();
+    }
+  }
 
   CoreProcessOwner? get processOwner => _interface.processOwner;
 
@@ -126,38 +146,28 @@ class CoreController {
     await ensureHomeDir();
     await initGeo();
     final homeDirPath = await appPath.homeDirPath;
-    return _interface.init(InitParams(homeDir: homeDirPath, version: version));
+    try {
+      await api.init(home: homeDirPath, sdkInt: version);
+      return true;
+    } on api_errors.CoreMethodException catch (error) {
+      if (error.code == 'core_error') {
+        return false;
+      }
+      rethrow;
+    }
   }
 
-  FutureOr<bool> get isInit => _interface.isInit;
+  FutureOr<bool> get isInit => api.isInitialized;
 
-  Future<CoreInfo?> getCoreInfo() => _interface.getCoreInfo();
+  Future<CoreInfo?> getCoreInfo() => api.coreInfo();
 
   Future<String> getAppliedConfigContent() async {
     return File(await appPath.configFilePath).readAsString();
   }
 
   Future<String> validateConfig(String path) async {
-    return _withCoreInput(path, _interface.validateConfig);
-  }
-
-  Future<T> _withCoreInput<T>(
-    String path,
-    Future<T> Function(String) read,
-  ) async {
-    if (!isPrivilegedCoreOwner(processOwner)) return read(path);
-    final home = await Directory(
-      await appPath.homeDirPath,
-    ).resolveSymbolicLinks();
-    final source = File(path);
-    final canonical = await source.resolveSymbolicLinks();
-    if (isWithin(home, canonical)) return read(canonical);
-    final input = await source.copy(await appPath.tempFilePath);
-    try {
-      return await read(await input.resolveSymbolicLinks());
-    } finally {
-      await input.safeDelete();
-    }
+    final issues = await api.validateConfig(path);
+    return issues.firstOrNull?.message ?? '';
   }
 
   Future<Uint8List> decryptProfilePayload(
@@ -178,10 +188,7 @@ class CoreController {
     try {
       final plain = Uint8List.fromList(
         utf8.encode(
-          await _withCoreInput(
-            file.path,
-            (input) => _interface.decryptConfig(input, ageSecretKey),
-          ),
+          (await api.decryptConfig(file.path, ageSecretKey)).text ?? '',
         ),
       );
       if (plain.length > subscriptionPayloadLimit) {
@@ -205,10 +212,7 @@ class CoreController {
         throw const AgeSecretKeyRequiredException();
       }
       await file.safeWriteAsString(
-        await _withCoreInput(
-          path,
-          (input) => _interface.decryptConfig(input, ageSecretKey),
-        ),
+        (await api.decryptConfig(path, ageSecretKey)).text ?? '',
       );
     }
     final message = await validateConfig(path);
@@ -217,7 +221,7 @@ class CoreController {
     }
     final List<Map<String, dynamic>> proxies;
     try {
-      proxies = await _withCoreInput(path, _interface.convertProxies);
+      proxies = await api.convertSubscription(path);
     } on Exception {
       return message;
     }
@@ -228,25 +232,33 @@ class CoreController {
     return validateConfig(path);
   }
 
-  Future<List<String>> validateProxies(List<Map<String, dynamic>> proxies) {
+  Future<List<String>> validateProxies(
+    List<Map<String, dynamic>> proxies,
+  ) async {
     if (proxies.isEmpty) {
       return Future.value(const []);
     }
-    return _interface.validateProxies(proxies);
+    final issues = await api.validateProxies(proxies);
+    return [
+      for (var index = 0; index < proxies.length; index++) issues[index] ?? '',
+    ];
   }
 
-  Future<List<String>> validateFilters(List<String> filters) {
+  Future<List<String>> validateFilters(List<String> filters) async {
     if (filters.isEmpty) {
       return Future.value(const []);
     }
-    return _interface.validateFilters(filters);
+    final issues = await api.validateFilters(filters);
+    return [
+      for (var index = 0; index < filters.length; index++) issues[index] ?? '',
+    ];
   }
 
   Future<List<String>> encodeShareLinks(List<Map<String, dynamic>> proxies) {
     if (proxies.isEmpty) {
       return Future.value(const []);
     }
-    return _interface.encodeShareLinks(proxies);
+    return api.encodeLinks(proxies);
   }
 
   Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
@@ -255,11 +267,13 @@ class CoreController {
     if (lines.isEmpty) {
       return Future.value(const []);
     }
-    return _interface.decodeShareLinks(lines);
+    return api.decodeLinks(lines);
   }
 
   Future<String> validateConfigWithData(List<int> data) async {
-    final path = await appPath.tempFilePath;
+    final path =
+        '${await appPath.tempFilePath}.validate.'
+        '${DateTime.now().microsecondsSinceEpoch}';
     final file = File(path);
     await file.safeWriteAsBytes(data);
     try {
@@ -270,18 +284,20 @@ class CoreController {
   }
 
   Future<ProviderGlobalNodes> getProviderGlobalNodes(List<int> data) async {
-    final path = await appPath.tempFilePath;
+    final path =
+        '${await appPath.tempFilePath}.nodes.'
+        '${DateTime.now().microsecondsSinceEpoch}';
     final file = File(path);
     await file.safeWriteAsBytes(data);
     try {
-      return await _withCoreInput(path, _interface.getProviderGlobalNodes);
+      return await api.providerGlobalNodes(path);
     } finally {
       await file.safeDelete();
     }
   }
 
   Future<String> updateConfig(UpdateParams updateParams) async {
-    return _interface.updateConfig(updateParams);
+    return api.updateConfig(updateParams);
   }
 
   Future<String> setupConfig({
@@ -289,12 +305,9 @@ class CoreController {
     Future<void> Function()? preloadInvoke,
   }) async {
     if (preloadInvoke == null) {
-      return _interface.setupConfig(params);
+      return api.setupConfig(params);
     }
-    final (result, _) = await (
-      _interface.setupConfig(params),
-      preloadInvoke(),
-    ).wait;
+    final (result, _) = await (api.setupConfig(params), preloadInvoke()).wait;
     return result;
   }
 
@@ -305,7 +318,7 @@ class CoreController {
     required String defaultTestUrl,
     bool requireData = false,
   }) async {
-    final proxiesData = await _interface.getProxies();
+    final proxiesData = await api.proxyData();
     if (requireData && proxiesData.all.isEmpty && proxiesData.proxies.isEmpty) {
       throw StateError('Core returned no proxy data');
     }
@@ -321,31 +334,31 @@ class CoreController {
   }
 
   Future<ChangeProxyResult> changeProxy(ChangeProxyParams changeProxyParams) {
-    return _interface.changeProxy(changeProxyParams);
+    return api.changeProxy(changeProxyParams);
   }
 
   Future<RouteSnapshot?> watchRoute(bool watch) {
-    return _interface.watchRoute(watch);
+    return api.setRouteWatch(watch);
   }
 
   Future<RouteCheck?> checkRoutes(CheckRoutesParams params) {
-    return _interface.checkRoutes(params);
+    return api.checkRoutesLegacy(params);
   }
 
   Future<RcxStatus> rcxSetPolicy(RcxUserLayer layer) {
-    return _interface.rcxSetPolicy(layer);
+    return api.rcxSetPolicy(layer);
   }
 
   Future<RcxStatus> rcxStatus() {
-    return _interface.rcxStatus();
+    return api.rcxStatus();
   }
 
   Future<RcxExplanation> rcxExplain(String group) {
-    return _interface.rcxExplain(group);
+    return api.rcxExplain(group);
   }
 
   Future<List<RcxJournalEntry>> rcxJournal({String? group, int limit = 0}) {
-    return _interface.rcxJournal(group: group, limit: limit);
+    return api.rcxJournal(group: group, limit: limit);
   }
 
   Future<RcxDecision> rcxAction({
@@ -354,78 +367,79 @@ class CoreController {
     String? node,
     bool here = false,
   }) {
-    return _interface.rcxAction(
-      group: group,
-      action: action,
-      node: node,
-      here: here,
-    );
+    return api.rcxAction(group: group, action: action, node: node, here: here);
   }
 
   Future<bool> rcxHints(Map<String, Object?> hints) {
-    return _interface.rcxHints(hints);
+    return api.rcxHints(hints);
   }
 
   Future<List<RcxProfileInfo>> rcxProfiles() {
-    return _interface.rcxProfiles();
+    return api.rcxProfiles();
   }
 
   Future<RcxStudioResult> rcxStudio(Map<String, Object?> request) {
-    return _interface.rcxStudio(request);
+    return api.rcxStudio(request);
   }
 
   Future<List<TrackerInfo>> getConnections() async {
-    return sandbox?.connections() ?? _interface.getConnections();
+    return sandbox?.connections() ?? await api.connections();
   }
 
   Future<int> getConnectionCount() async {
-    return sandbox?.connections().length ?? _interface.getConnectionCount();
+    return sandbox?.connections().length ?? await api.connectionCount();
   }
 
   Future<void> closeConnection(String id) async {
     if (sandbox case final sandbox?) return sandbox.closeConnection(id);
-    await _interface.closeConnection(id);
+    await api.closeConnections(ids: [id]);
   }
 
   Future<void> closeConnections() async {
     if (sandbox case final sandbox?) return sandbox.closeConnections();
-    await _interface.closeConnections();
+    await api.closeConnections();
   }
 
   Future<void> resetConnections() async {
-    await _interface.resetConnections();
+    await api.resetConnections();
   }
 
   Future<bool> clearDnsCache() async {
-    return _interface.clearDnsCache();
+    try {
+      await api.clearDnsCache();
+      return true;
+    } on api_errors.CoreMethodException catch (error) {
+      if (error.code == 'core_error') {
+        return false;
+      }
+      rethrow;
+    }
   }
 
-  Future<List<ExternalProvider>> getExternalProviders() async {
-    return _interface.getExternalProviders();
-  }
+  Future<List<ExternalProvider>> getExternalProviders() async => [
+    for (final info in await api.providers()) providerOf(info),
+  ];
 
   Future<ExternalProvider?> getExternalProvider(
     String externalProviderName,
   ) async {
-    return _interface.getExternalProvider(externalProviderName);
+    final info = await api.provider(externalProviderName);
+    return info == null ? null : providerOf(info);
   }
 
   Future<String> updateGeoData(String type) {
-    return _interface.updateGeoData(type);
+    return api.updateGeoData(type);
   }
 
   Future<String> sideLoadExternalProvider({
     required String providerName,
     required String data,
   }) {
-    return _interface.sideLoadExternalProvider(
-      providerName: providerName,
-      data: data,
-    );
+    return api.sideLoadExternalProviderMessage(providerName, data);
   }
 
   Future<String> dumpRuleSet(String path) {
-    return _withCoreInput(path, _interface.dumpRuleSet);
+    return api.dumpRuleSetText(path);
   }
 
   Future<RuleSetInfo> compileRuleSet(
@@ -444,7 +458,7 @@ class CoreController {
     int maxBytes = subscriptionWireLimit,
     bool protected = false,
     bool bypass = false,
-  }) => _interface.fetchSubscription(
+  }) => api.fetchSubscription(
     requestId,
     url,
     headers: headers,
@@ -455,21 +469,21 @@ class CoreController {
   );
 
   Future<bool> cancelSubscriptionFetch(String requestId) =>
-      _interface.cancelSubscriptionFetch(requestId);
+      api.cancelSubscriptionFetch(requestId);
 
   Future<String> updateExternalProvider({required String providerName}) async {
-    return _interface.updateExternalProvider(providerName);
+    return api.updateExternalProviderMessage(providerName);
   }
 
   Future<bool> startListener() async {
-    return _interface.startListener();
+    return api.startListener();
   }
 
   Future<bool> setOnDemandPaused(bool paused, {required bool fullStop}) =>
-      _interface.setOnDemandPaused(paused, fullStop: fullStop);
+      api.setOnDemandPaused(paused, fullStop: fullStop);
 
   Future<bool> stopListener() async {
-    return _interface.stopListener();
+    return api.stopListener();
   }
 
   Future<Delay?> getDelay(
@@ -477,39 +491,38 @@ class CoreController {
     String proxyName,
     Duration timeout,
   ) async {
-    return sandbox?.delay(url, proxyName) ??
-        _interface.asyncTestDelay(url, proxyName, timeout);
+    return sandbox?.delay(url, proxyName) ?? api.delay(url, proxyName, timeout);
   }
 
-  Future<ProbeResult?> probe(ProbeParams params) => _interface.probe(params);
+  Future<ProbeResult?> probe(ProbeParams params) => api.probe(params);
 
   Future<OutboundIpResult?> outboundIp(OutboundIpParams params) async =>
-      sandbox?.outboundIp(params) ?? _interface.outboundIp(params);
+      sandbox?.outboundIp(params) ?? await api.outboundIpResult(params);
 
   Future<SiteLockReport?> setSiteLocks(
     List<SiteLock> locks, {
     String? profileScope,
-  }) => _interface.setSiteLocks(locks, profileScope: profileScope);
+  }) => api.setSiteLocks(locks, profileScope: profileScope);
 
   Future<SiteLockReport?> siteLockStatus({String? profileScope}) =>
-      _interface.siteLockStatus(profileScope: profileScope);
+      api.siteLockStatus(profileScope: profileScope);
 
   Future<SiteLockPolicy?> siteLockPolicy({String known = ''}) =>
-      _interface.siteLockPolicy(known: known);
+      api.siteLockPolicy(known: known);
 
   Future<List<SiteLockExitCandidate>?> siteLockExits({String? profileScope}) =>
-      _interface.siteLockExits(profileScope: profileScope);
+      api.siteLockExits(profileScope: profileScope);
 
   Future<List<ServiceCheckItem>> serviceCheck(
     ServiceCheckParams params,
-  ) async => sandbox?.serviceCheck(params) ?? _interface.serviceCheck(params);
+  ) async => sandbox?.serviceCheck(params) ?? await api.serviceCheck(params);
 
   Future<bool> startSpeedTest(
     SpeedTestSettings settings, {
     required String requestId,
     required String proxyName,
     required bool direct,
-  }) => _interface.startSpeedTest(
+  }) => api.startSpeedTest(
     settings,
     requestId: requestId,
     proxyName: proxyName,
@@ -517,10 +530,10 @@ class CoreController {
   );
 
   Future<Map<String, dynamic>?> getSpeedTest(String requestId) =>
-      _interface.getSpeedTest(requestId);
+      api.getSpeedTest(requestId);
 
   Future<bool> cancelSpeedTest(String requestId) =>
-      _interface.cancelSpeedTest(requestId);
+      api.cancelSpeedTest(requestId);
 
   Future<List<SpeedTestServer>> speedTestServers({
     required String requestId,
@@ -528,7 +541,7 @@ class CoreController {
     required bool direct,
     required bool useSystemDns,
     String search = '',
-  }) => _interface.speedTestServers(
+  }) => api.speedTestServers(
     requestId: requestId,
     proxyName: proxyName,
     direct: direct,
@@ -537,101 +550,112 @@ class CoreController {
   );
 
   Future<ClockSkewResult?> clockSkew(ClockSkewParams params) =>
-      _interface.clockSkew(params);
+      api.clockSkew(params);
 
-  Future<ReachResult?> reach(ReachParams params) => _interface.reach(params);
+  Future<ReachResult?> reach(ReachParams params) => api.reach(params);
 
   Future<DialDirectResult?> dialDirect(DialDirectParams params) =>
-      _interface.dialDirect(params);
+      api.dialDirect(params);
 
   Future<Map<String, dynamic>> getConfig(int id) async {
     return _readConfig(await appPath.getProfilePath(id.toString()));
   }
 
   Future<Map<String, dynamic>> _readConfig(String path) async {
-    final data = Map<String, dynamic>.from(await _interface.getConfig(path));
+    final data = Map<String, dynamic>.from(
+      (await api.readConfig(path)).config ?? const {},
+    );
     data['rules'] = data['rule'];
     data.remove('rule');
     return data;
   }
 
   Future<Map<String, dynamic>> getProfileOutbounds(int id) async {
-    return _interface.getProfileOutbounds(
+    final outbounds = await api.profileOutbounds(
       await appPath.getProfilePath(id.toString()),
     );
+    return {
+      'proxies': [
+        for (final item in outbounds.proxies)
+          {'name': item.name, 'type': item.type},
+      ],
+      'proxy-groups': [
+        for (final item in outbounds.proxyGroups)
+          {'name': item.name, 'type': item.type},
+      ],
+    };
   }
 
   Future<Map<String, dynamic>?> getProxyDefinition(String name) {
-    return _interface.getProxyDefinition(name);
+    return api.proxyDefinition(name);
   }
 
-  Future<List<ChainReport>> getChainReport() => _interface.getChainReport();
+  Future<List<ChainReport>> getChainReport() => api.chainReport();
 
   Future<ChainInspection> inspectChain(InspectChainParams params) =>
-      _interface.inspectChain(params);
+      api.inspectChain(params);
 
   Future<String> buildProfile(SetupBase base) async {
-    return readSpilledText(await _interface.buildProfile(base));
+    return api.buildProfileText(base);
   }
 
   Future<({ProfileBase base, String path})> getProfileBase(int id) async {
     final path = await appPath.getProfilePath(id.toString());
-    final base = await _interface.getProfileBase(path);
+    final base = profileBaseOf(await api.inspectProfile(path));
     final config = Map<String, dynamic>.from(base.config)..remove('rule');
     return (base: base.copyWith(config: config), path: path);
   }
 
   Future<Traffic> getTraffic(bool onlyStatisticsProxy) async {
-    return sandbox?.traffic() ?? _interface.getTraffic(onlyStatisticsProxy);
+    return sandbox?.traffic() ??
+        await api.traffic(onlyStatisticsProxy: onlyStatisticsProxy);
   }
 
   Future<Traffic> getTotalTraffic(bool onlyStatisticsProxy) async {
     return sandbox?.totalTraffic() ??
-        _interface.getTotalTraffic(onlyStatisticsProxy);
+        api.totalTraffic(onlyStatisticsProxy: onlyStatisticsProxy);
   }
 
   Future<void> setTelegramProxy(
     TelegramProxyProps props, {
     required String notificationTitle,
     required String notificationStop,
-  }) => _interface.setTelegramProxy(
+  }) => api.setTelegramProxy(
     props,
     notificationTitle: notificationTitle,
     notificationStop: notificationStop,
   );
 
-  Future<TelegramProxyState?> getTelegramProxy() =>
-      _interface.getTelegramProxy();
+  Future<TelegramProxyState?> getTelegramProxy() => api.getTelegramProxy();
 
-  Future<String> telegramProxySelfTest(int dc) =>
-      _interface.telegramProxySelfTest(dc);
+  Future<String> telegramProxySelfTest(int dc) => api.telegramProxySelfTest(dc);
 
   Future<CoreMemoryStats?> getMemoryStats() async {
-    return _interface.getMemoryStats();
+    return api.memoryStats();
   }
 
   void resetTraffic() {
-    _interface.resetTraffic();
+    api.resetTrafficLegacy();
   }
 
   void startLog() {
-    _interface.startLog();
+    api.startLog();
   }
 
   void stopLog() {
-    _interface.stopLog();
+    api.stopLog();
   }
 
   Future<void> requestGc() async {
-    await _interface.forceGc();
+    await api.releaseMemory();
   }
 
   Future<void> crash() async {
-    await _interface.crash();
+    await api.debugCrash();
   }
 
   Future<String> clearEffect(int profileId) async {
-    return _interface.clearEffect(profileId);
+    return api.clearEffectMessage(profileId);
   }
 }
 

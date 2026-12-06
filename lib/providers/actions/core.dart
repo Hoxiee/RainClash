@@ -205,11 +205,11 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<void> requestGc() async {
-    await _core.requestGc();
+    await _core.api.releaseMemory();
   }
 
   Future<void> crash() async {
-    await _core.crash();
+    await _core.api.debugCrash();
   }
 
   Future<bool> restartCore({bool silence = false, bool allowPrompt = false}) {

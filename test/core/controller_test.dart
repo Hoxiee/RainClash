@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:rainclash/common/exception.dart';
+import 'package:rainclash/core/api/rainclash_api.dart';
 import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/interface.dart';
@@ -11,6 +12,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
+
+class _MockApi extends Mock implements RainClashCoreApi {}
 
 void main() {
   late MockCoreHandlerInterface mock;
@@ -63,6 +66,20 @@ void main() {
     });
   });
 
+  group('typed API', () {
+    test('a backend that answers Concord RPC supplies its own api', () {
+      final api = _MockApi();
+      when(() => mock.apiOverride).thenReturn(api);
+
+      expect(identical(controller.api, api), isTrue);
+      expect(identical(controller.api, api), isTrue);
+    });
+
+    test('a rain-core backend reads through the adapter', () {
+      expect(controller.api, isA<RainClashCoreApi>());
+    });
+  });
+
   group('lifecycle methods', () {
     test('start, restart, stop, and close delegate to interface', () async {
       const result = CoreLifecycleResult(
@@ -89,6 +106,12 @@ void main() {
       when(() => mock.isInit).thenAnswer((_) async => true);
       final result = await controller.isInit;
       expect(result, true);
+    });
+
+    test('clearDnsCache reports a refused cache clear as false', () async {
+      when(() => mock.clearDnsCache()).thenAnswer((_) async => false);
+
+      expect(await controller.clearDnsCache(), isFalse);
     });
 
     test('crash delegates to interface', () async {
