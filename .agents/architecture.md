@@ -2,26 +2,48 @@
 
 ## Core Integration
 
-The Go proxy core in `core/` operates in two modes.
+Typed Core API:
+
+- `lib/core/api/` holds the transport-independent core contract. `CoreApi` and the DTOs describe the wire vocabulary;
+  `RpcCoreApi` speaks Concord's JSON-RPC 2.0 (`core.hello`, `$/event`, `$/credit`, `$/cancel`, subscriptions with
+  snapshot/delta/resync); `CoreClient` owns ids, timeouts, credit and out-of-isolate decoding; `FrameChannel`
+  implementations carry frames over the desktop socket/pipe or Concord's FFI ABI.
+- `RainCoreApi` implements the same contract over rain-core's `{id, method, arguments}` methods, so today's Go core
+  uses the typed layer without speaking JSON-RPC. `mapping.dart` converts wire DTOs to the app's models and back.
+  Operations rain-core has and Concord does not are in `RainClashCoreApi` (`rainclash_api.dart`) until the Rust core reaches
+  parity; `capabilities()` stays unavailable on the Go core.
+- `CoreController.api` is the app-facing seam. `CoreHandlerInterface.apiOverride` lets a backend that speaks
+  JSON-RPC — Concord, or a future Android core that speaks Concord instead of the Go method protocol — supply
+  `RpcCoreApi` without changing the controller. Lifecycle and privilege remain platform-owned.
+
+The Go proxy core in `core/` operates in two modes. The Core is pinned to the app artifact: there is no independent
+Core updater, and Core changes ship as app releases so an updated Core can never outrun the UI and protocol that
+consume it.
 
 Android lib mode:
 
 - `gomobile bind` builds `core/mobile` into an AAR: a native library per ABI, shipped as `libclash.so`, and the Java
   classes gobind generates in `com.rainclash.core.mobile`. The `:core` Gradle module builds it and takes in its
   classes and libraries (see Android Core Build).
-- The Android `:core` module owns the binding: `Core.kt` is the only caller of the generated `Mobile` class. Flutter
-  crosses MethodChannels through `lib/plugins/service.dart` and Android's `ServicePlugin` rather than calling the Core
-  directly: `${packageName}/service` for lifecycle commands and Core events, `${packageName}/core` for Core method
-  calls.
-- Flutter runs the UI isolate on Android's main thread (3.47 merges the two and ignores the opt-out in release), so
-  main-thread work anywhere in the process, the Core's included, costs frames. Only sending to Dart needs that thread;
-  a `MethodChannel.Result` may be answered from any thread. `${packageName}/core` is handled on a serial background
-  task queue and answered from the Core's goroutine, an event batch is encoded on the Core's thread and only sent on
-  the main one, `ForceGC` (called from `onLowMemory`/`onTrimMemory`) collects on its own goroutine, and
-  `NetworkObserver` refreshes DNS on its own looper.
+- The Go core runs in a private `:core` process hosted by `CoreService` (`android/core`). The UI process reaches it
+  through `CoreBridge`, a bound-service AIDL client: method calls, quick setup, listener control, diagnostics, traffic,
+  and the TUN descriptor plus its `protect`/UID/package callbacks cross the binder. `CoreBridge` queues calls made
+  before the process is connected and reports a lost core so `ServiceController` can tear the VPN down. The binding
+  lasts for the UI process, not a VPN run: provider, delay and subscription calls made while stopped still reach the
+  same initialized core, and only process death ends it.
+- `Core.kt` is the only caller of the generated `Mobile` class, and only `CoreService` calls `Core.kt`; no UI-process
+  code loads `libclash.so`. Flutter still crosses MethodChannels through `lib/plugins/service.dart` and Android's
+  `ServicePlugin`: `${packageName}/service` for lifecycle commands and Core events, `${packageName}/core` for Core
+  method calls. The VPN/proxy services, `ServiceState`, `ServiceController`, shared preferences, and `NetworkObserver`
+  stay in the UI process because they own Android lifecycle and VPN permission; their Core calls are bridged.
+- Flutter runs the UI isolate on Android's main thread (3.47 merges the two and ignores the opt-out in release). The
+  core process owns Go CPU and memory; a `MethodChannel.Result` may still be answered from any thread, event batches
+  are encoded on the Core's thread and sent on the UI's main thread, and `CoreService` handles its own
+  `onLowMemory`/`onTrimMemory`.
 - `lib/core/lib.dart` (`CoreLib`) implements the shared Core interface, gates method calls on its connection completer,
   initializes and synchronizes Android shared state, and closes the native service path exactly once.
-- Because Core is in the application process on Android, application RSS already includes Core memory.
+- Application RSS no longer includes the Go core's heap. Binder traffic is limited to method/event bytes and the TUN
+  callbacks; the profile bulk still stays in the core process and spilled responses use the shared app home.
 
 Desktop core mode:
 
@@ -425,9 +447,9 @@ directions. The envelope is the only JSON serialization layer: keep arguments, r
 values rather than embedding pre-encoded JSON strings. Plain domain strings, such as country codes or provider contents,
 remain strings.
 
-A response over 1 MiB goes to a file under `<home>/responses/`, and the envelope carries only its `file`
+A response over 256 KiB goes to a file under `<home>/responses/`, and the envelope carries only its `file`
 (`core/spill.go`). Sent inline, Android copies it into the Java heap three times (the gomobile `byte[]`, the codec and a
-direct buffer), and desktop IPC drops a frame above `maxIPCFrameSize`. `lib/core/spill.dart` reads a spilled file only
+direct buffer), Binder caps a transaction at 1 MiB shared, and desktop IPC drops a frame above `maxIPCFrameSize`. `lib/core/spill.dart` reads a spilled file only
 from that directory, decodes it in an isolate and deletes it; `initClash` clears what an earlier run left.
 
 A profile file's proxies, groups and rules never cross the bridge. `getProfileBase` returns the config without
@@ -482,10 +504,12 @@ listener exceptions so one faulty observer does not prevent the remaining events
 ## Protocol Extensions
 
 Protocols mihomo lacks run as separate executables (`type: extension` nodes carrying the original share link):
-`core/extensions/` owns the outbound, supervisor, egress and local install; the Dart side is only the import catalog
+`core/extensions/` owns the outbound, supervisor, egress and local discovery; installation is not implemented yet.
+The Dart side is only the bundled import catalog
 `lib/subscriptions/imports/subscription/extension_catalog.dart`, whose `name` is also the type label nodes show.
 Wrappers live in the sibling `../rainclash-extensions` repository; adding a protocol follows its
-`docs/adding-a-protocol.md`, the contract is `project/_new/design/extensions/SPEC.md`.
+`docs/adding-a-protocol.md`, the contract is `project/_new/design/extensions/SPEC.md`. The current gaps and work order
+are in [extensions.md](extensions.md).
 
 ## User-Facing Core And Delay Feedback
 

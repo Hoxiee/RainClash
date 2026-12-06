@@ -15,6 +15,7 @@ Read these only when the task touches their area:
 
 - [.agents/architecture.md](.agents/architecture.md): core integration, providers, database, managers, build system, and
   local plugins.
+- [.agents/extensions.md](.agents/extensions.md): extension runtime status, catalog/install roadmap, and current gaps.
 - [.agents/setting-changes.md](.agents/setting-changes.md): whether a changed setting is patched live, re-applies the
   profile, or asks for an Android VPN restart.
 - [.agents/site-documentation.md](.agents/site-documentation.md): the sibling website repository, documentation updates alongside

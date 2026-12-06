@@ -1,0 +1,102 @@
+# Protocol Extensions
+
+Status: the Core runtime and the SDK are usable on desktop; installation, capability discovery, and the app surface are
+not complete. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the
+original design history, not the current checklist.
+
+## Current Pieces
+
+- `core/extensions/` owns the `extension` outbound, supervisor, egress SOCKS5 endpoint, local discovery, and the
+  `getExtensions` method.
+- `../rainclash-extensions` owns the process contract SDK and the `openflux`, `qwdtt`, `naive`, and `olcrtc` wrappers.
+  Its `manifest.json` and the shared `protocol.json` fixture are the wire contract.
+- `lib/subscriptions/imports/subscription/extension_catalog.dart` maps a link scheme to an extension node. It is a
+  bundled snapshot, not a runtime catalog.
+- `getExtensions` is exposed by Core but has no Dart caller or UI.
+
+## Invariants
+
+- A missing, disabled, or incompatible extension must never make the profile fail to load. The node answers every dial
+  with `extension <id> unavailable: <reason>`.
+- Protocol traffic goes through the egress SOCKS5 endpoint. Core owns lifecycle and process state; Dart does not mirror
+  it.
+- Extension processes are trusted code. Never download or start an extension without verifying the signed catalog and
+  the artifact hash; a hash stored in the same unsigned manifest is only corruption detection.
+- The Go Core is pinned to the app. Extensions may have their own release cadence, but their contract must remain
+  compatible with the Core protocol advertised in `CoreInfo.extensionProtocol`.
+
+## Work Order
+
+### 0. Correctness and lifecycle
+
+- [ ] Track UDP front connections with the same `active` lifecycle as TCP, so idle eviction cannot stop a live UDP
+      association.
+- [ ] Carry `udp` from the catalog/`describe` result into the imported extension node. Today imported OpenFlux/qWDTT
+      nodes default to TCP-only.
+- [ ] Add a supervisor test for UDP traffic staying alive past the idle timeout and for LRU eviction.
+- [ ] When the newest installed version is corrupt, fall back to the highest valid compatible version instead of
+      selecting it before hash verification.
+- [ ] Fence `StopAll` with a closing state and wait for starts already in flight; do not let a start recreate the
+      egress after shutdown.
+- [ ] Give a process that emits `fatal` but does not exit a bounded kill path.
+- [ ] Add concurrency/race coverage for start/stop, process death, and egress shutdown.
+
+### 1. Capability and catalog seam
+
+- [ ] Extend the manifest/catalog entry with `name`, `schemes`, `udp`, `license`, `upstream`, `maturity`, and
+      per-platform artifacts.
+- [ ] Wire the SDK's existing `describe` and `version` commands into Core. Use them for node names, server, UDP, and
+      protocol compatibility; do not duplicate qWDTT/olcRTC name parsing in Dart.
+- [ ] Add a cached catalog API (installed and available) and make Dart import use it. Keep the bundled snapshot only as
+      an offline fallback.
+- [ ] Return enough state from `getExtensions` for the UI: id, name, version, schemes, readiness, process count,
+      verified state, and last error.
+- [ ] Add tests that prove a new catalog entry can be imported without changing Dart source.
+
+### 2. Installation and trust
+
+- [ ] Define the install/update/remove API and one owner for desktop and Android. Do not duplicate download logic in
+      the app and Core.
+- [ ] Verify the signed catalog with a pinned Ed25519 key; verify size, hash, and paths before extraction.
+- [ ] Install atomically into a versioned directory and keep the previous valid version for rollback.
+- [ ] Reject symlinks and non-local executable paths; enforce restrictive directory permissions.
+- [ ] Expose install, update, remove, and retry actions to Dart.
+- [ ] Mark local developer installs as unverified in the API and every UI surface.
+- [ ] Add a release pipeline for the extension repository: reproducible builds, manifests, checksums, signatures, and
+      platform artifacts.
+
+### 3. App surface
+
+- [ ] Add the Extensions settings page with installed/available/updating/error states.
+- [ ] Show an install action and a direct reason on proxy cards and import review for missing/incompatible extensions.
+- [ ] Add `extension` to the custom-proxy form only when its fields are supported; the YAML schema already knows the
+      type.
+- [ ] Surface retry and per-extension process state; `Manager.Retry` exists but has no RPC or UI.
+- [ ] Keep the existing protocol label fallback for unknown extension ids.
+
+### 4. Platforms
+
+- [ ] Windows: own the child tree with a Job Object using `KILL_ON_JOB_CLOSE`; plain process kill is insufficient.
+- [ ] macOS: resolve whether the Core runs privileged with TUN. The current privileged-Core refusal makes extensions
+      unavailable there; choose an unprivileged helper or an explicit unsupported state.
+- [ ] Android: implement the APK/native-library discovery and signing model from the SPEC, or mark extensions
+      unsupported on Android. The current home-directory lookup cannot execute an app-private binary under W^X.
+- [ ] Verify stop and Core-loss behavior on each platform before advertising the feature.
+
+### 5. Hardening
+
+- [ ] Cap/stream extension stdout and status events so a noisy wrapper cannot grow Core memory.
+- [ ] Add a bounded start-request write and ready timeout; a wrapper that never reads stdin must not stall a supervisor
+      goroutine.
+- [ ] Separate install errors from runtime crashes in the API and retry semantics.
+- [ ] Update `SPEC.md`/`PHASE1.md` status and this file together when a phase lands.
+
+## Acceptance For A User-Facing Release
+
+- A fresh subscription with an extension link imports a node, offers the install action, installs a signed artifact,
+  and passes a delay test with TUN on and off.
+- The same profile still loads with the extension absent; its other nodes work.
+- A failed/corrupt update leaves the previous valid extension running.
+- UDP and TCP both work for wrappers that advertise UDP.
+- Windows, macOS, and Android either have a tested path or an explicit unsupported state in the UI.
+- No extension can be installed from an unsigned source without clearly visible unverified status.
