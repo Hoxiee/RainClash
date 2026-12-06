@@ -3,19 +3,28 @@
 package extensions
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -320,7 +329,7 @@ func TestReadyNodeCarriesTCPAndUDPThroughTheEgress(t *testing.T) {
 		t.Fatalf("stderr not redacted:\n%s", logs)
 	}
 	list := m.List()
-	if len(list) != 1 || list[0].ID != "fake" || !list[0].Verified || list[0].Processes != 1 ||
+	if len(list) != 1 || list[0].ID != "fake" || list[0].Verified || list[0].Processes != 1 ||
 		list[0].Version != "1.0.0" || list[0].Name != "Fake" || !list[0].UDP ||
 		list[0].Readiness != "ready" || !slices.Equal(list[0].Schemes, []string{"fake"}) {
 		t.Fatalf("list: %+v", list)
@@ -809,7 +818,7 @@ func TestCorruptNewestVersionFallsBackToTheHighestValidOne(t *testing.T) {
 	}
 	m, _ := newManager(t, home, nil)
 	list := m.List()
-	if len(list) != 1 || list[0].Version != "1.2.0" || !list[0].Verified {
+	if len(list) != 1 || list[0].Version != "1.2.0" || list[0].Verified {
 		t.Fatalf("list: %+v", list)
 	}
 }
@@ -905,7 +914,7 @@ func TestCatalogMergesAvailableEntriesWithInstalledState(t *testing.T) {
 		!got.Available[0].UDP || len(got.Available[0].Artifacts) != 1 {
 		t.Fatalf("available: %+v", got.Available)
 	}
-	if len(got.Installed) != 1 || got.Installed[0].ID != "fake" || !got.Installed[0].Verified {
+	if len(got.Installed) != 1 || got.Installed[0].ID != "fake" || got.Installed[0].Verified {
 		t.Fatalf("installed: %+v", got.Installed)
 	}
 }
@@ -968,5 +977,311 @@ func TestVersionCommandRejectsAnIncompatibleExtension(t *testing.T) {
 	}
 	if err := m.checkVersion(inst); err == nil || !strings.Contains(err.Error(), "protocol [2]") {
 		t.Fatalf("version: %v", err)
+	}
+}
+
+func extensionArchive(t *testing.T, manifest Manifest) []byte {
+	t.Helper()
+	if manifest.SHA256 == "" {
+		data, err := os.ReadFile(fakeExecutable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		manifest.SHA256 = hex.EncodeToString(sum[:])
+	}
+	if manifest.Executable == "" {
+		manifest.Executable = "fakeext"
+	}
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	manifestJSON, _ := json.Marshal(manifest)
+	for name, data := range map[string][]byte{
+		manifestName: manifestJSON,
+		manifest.Executable: func() []byte {
+			data, err := os.ReadFile(fakeExecutable)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return data
+		}(),
+	} {
+		entry, err := writer.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
+func catalogServer(t *testing.T, entries []CatalogEntry, files map[string][]byte) (*httptest.Server, ed25519.PublicKey) {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(catalogFile{Entries: entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[catalogName] = data
+	files[catalogSignatureName] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(private, data)))
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if body, ok := files[strings.TrimPrefix(request.URL.Path, "/")]; ok {
+			_, _ = writer.Write(body)
+			return
+		}
+		writer.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	return server, public
+}
+
+func installManager(t *testing.T, home string, server *httptest.Server, key ed25519.PublicKey) *Manager {
+	t.Helper()
+	m, _ := newManager(t, home, func(c *Config) {
+		c.CatalogURL = server.URL
+		c.CatalogKey = key
+		c.HTTPClient = server.Client()
+	})
+	return m
+}
+
+func signedCatalogEntry(archive []byte, version string) CatalogEntry {
+	sum := sha256.Sum256(archive)
+	return CatalogEntry{
+		ID: "fake", Name: "Fake", Version: version, Protocol: []int{1}, Schemes: []string{"fake"}, UDP: true,
+		Artifacts: []Artifact{{
+			Target: runtime.GOOS + "-" + runtime.GOARCH,
+			URL:    "fake-" + version + ".zip",
+			SHA256: hex.EncodeToString(sum[:]),
+			Size:   int64(len(archive)),
+		}},
+	}
+}
+
+func TestSignedCatalogInstallMarksVerified(t *testing.T) {
+	home := t.TempDir()
+	archive := extensionArchive(t, Manifest{ID: "fake", Name: "Fake", Version: "2.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	entry := signedCatalogEntry(archive, "2.0.0")
+	server, key := catalogServer(t, []CatalogEntry{entry}, map[string][]byte{"fake-2.0.0.zip": archive})
+	m := installManager(t, home, server, key)
+	if err := m.RefreshCatalog(); err != nil {
+		t.Fatal(err)
+	}
+	if catalog := m.Catalog(); !catalog.Verified {
+		t.Fatalf("catalog: %+v", catalog)
+	}
+	installed, err := m.Install("fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Version != "2.0.0" || !installed.Verified {
+		t.Fatalf("installed: %+v", installed)
+	}
+	if list := m.List(); len(list) != 1 || !list[0].Verified {
+		t.Fatalf("list: %+v", list)
+	}
+	inst, err := findInstallation(home, "fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(inst.executable()); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("executable mode: %v %v", info, err)
+	}
+	if info, err := os.Stat(filepath.Join(inst.dir, manifestName)); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("manifest mode: %v %v", info, err)
+	}
+}
+
+func TestLocalInstallMarksUnverified(t *testing.T) {
+	home := t.TempDir()
+	archive := extensionArchive(t, Manifest{ID: "fake", Name: "Fake", Version: "1.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	path := filepath.Join(t.TempDir(), "fake.zip")
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t, home, nil)
+	installed, err := m.InstallLocal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Verified {
+		t.Fatalf("local install marked verified: %+v", installed)
+	}
+	if list := m.List(); len(list) != 1 || list[0].Verified {
+		t.Fatalf("list: %+v", list)
+	}
+}
+
+func TestTamperedArtifactKeepsThePreviousVersion(t *testing.T) {
+	home := t.TempDir()
+	oldArchive := extensionArchive(t, Manifest{ID: "fake", Name: "Fake", Version: "1.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	oldPath := filepath.Join(t.TempDir(), "old.zip")
+	if err := os.WriteFile(oldPath, oldArchive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t, home, nil)
+	if _, err := m.InstallLocal(oldPath); err != nil {
+		t.Fatal(err)
+	}
+	archive := extensionArchive(t, Manifest{ID: "fake", Name: "Fake", Version: "2.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	entry := signedCatalogEntry(archive, "2.0.0")
+	tampered := append([]byte(nil), archive...)
+	tampered[len(tampered)/2] ^= 0xff
+	server, key := catalogServer(t, []CatalogEntry{entry}, map[string][]byte{"fake-2.0.0.zip": tampered})
+	m2 := installManager(t, home, server, key)
+	if err := m2.RefreshCatalog(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m2.Install("fake"); err == nil {
+		t.Fatal("tampered artifact installed")
+	}
+	inst, err := findInstallation(home, "fake")
+	if err != nil || inst.Version != "1.0.0" {
+		t.Fatalf("previous version lost: %+v %v", inst.Manifest, err)
+	}
+}
+
+func TestRemoveStopsProcessesAndDeletesTheExtension(t *testing.T) {
+	home := t.TempDir()
+	archive := extensionArchive(t, Manifest{ID: "fake", Name: "Fake", Version: "1.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	path := filepath.Join(t.TempDir(), "fake.zip")
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t, home, nil)
+	if _, err := m.InstallLocal(path); err != nil {
+		t.Fatal(err)
+	}
+	proxy := parseNode(t, map[string]any{"link": "fake://ok"})
+	dialEcho(t, proxy, echoTCP(t))
+	pid := readPid(t, home, "fake://ok")
+	if err := m.Remove("fake"); err != nil {
+		t.Fatal(err)
+	}
+	if !processGone(pid) {
+		t.Fatal("remove left the process running")
+	}
+	if _, err := os.Stat(filepath.Join(home, "extensions", "fake")); !os.IsNotExist(err) {
+		t.Fatalf("extension directory remains: %v", err)
+	}
+}
+
+func TestArchiveRejectsEscapingEntriesAndSymlinks(t *testing.T) {
+	for name, add := range map[string]func(*zip.Writer){
+		"escape": func(writer *zip.Writer) {
+			entry, _ := writer.Create("../escape")
+			_, _ = entry.Write([]byte("bad"))
+		},
+		"symlink": func(writer *zip.Writer) {
+			header := &zip.FileHeader{Name: "link"}
+			header.SetMode(os.ModeSymlink | 0o777)
+			entry, _ := writer.CreateHeader(header)
+			_, _ = entry.Write([]byte("manifest.json"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var buffer bytes.Buffer
+			writer := zip.NewWriter(&buffer)
+			add(writer)
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "bad.zip")
+			if err := os.WriteFile(path, buffer.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := extractArchive(path, t.TempDir()); err == nil {
+				t.Fatal("unsafe archive accepted")
+			}
+		})
+	}
+}
+
+func TestRefreshCatalogRejectsAnInvalidSignature(t *testing.T) {
+	home := t.TempDir()
+	archive := extensionArchive(t, Manifest{ID: "fake", Version: "1.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	entry := signedCatalogEntry(archive, "1.0.0")
+	files := map[string][]byte{"fake-1.0.0.zip": archive}
+	server, key := catalogServer(t, []CatalogEntry{entry}, files)
+	files[catalogSignatureName] = []byte(base64.StdEncoding.EncodeToString(make([]byte, ed25519.SignatureSize)))
+	m := installManager(t, home, server, key)
+	if err := m.RefreshCatalog(); err == nil {
+		t.Fatal("invalid catalog signature accepted")
+	}
+	if catalog := m.Catalog(); catalog.Verified {
+		t.Fatalf("catalog marked verified: %+v", catalog)
+	}
+}
+
+func TestInstallRequiresAPinnedCatalogKey(t *testing.T) {
+	home := t.TempDir()
+	m, _ := newManager(t, home, nil)
+	if _, err := m.Install("fake"); err == nil || !strings.Contains(err.Error(), "key is not configured") {
+		t.Fatalf("install without a key: %v", err)
+	}
+}
+
+func extensionTarball(t *testing.T, manifest Manifest) []byte {
+	t.Helper()
+	executable, err := os.ReadFile(fakeExecutable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(executable)
+	manifest.SHA256 = hex.EncodeToString(sum[:])
+	if manifest.Executable == "" {
+		manifest.Executable = "fakeext"
+	}
+	manifestData, _ := json.Marshal(manifest)
+	var buffer bytes.Buffer
+	gzipWriter := gzip.NewWriter(&buffer)
+	tarWriter := tar.NewWriter(gzipWriter)
+	for _, item := range []struct {
+		name string
+		mode int64
+		data []byte
+	}{
+		{manifestName, 0o600, manifestData},
+		{manifest.Executable, 0o700, executable},
+	} {
+		if err := tarWriter.WriteHeader(&tar.Header{Name: item.name, Mode: item.mode, Size: int64(len(item.data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tarWriter.Write(item.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tarWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzipWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
+func TestSignedCatalogInstallsATarball(t *testing.T) {
+	home := t.TempDir()
+	archive := extensionTarball(t, Manifest{ID: "fake", Version: "3.0.0", Protocol: []int{1}, Schemes: []string{"fake"}})
+	entry := signedCatalogEntry(archive, "3.0.0")
+	server, key := catalogServer(t, []CatalogEntry{entry}, map[string][]byte{"fake-3.0.0.zip": archive})
+	m := installManager(t, home, server, key)
+	if err := m.RefreshCatalog(); err != nil {
+		t.Fatal(err)
+	}
+	installed, err := m.Install("fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if installed.Version != "3.0.0" || !installed.Verified {
+		t.Fatalf("installed: %+v", installed)
 	}
 }

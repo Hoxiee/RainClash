@@ -58,6 +58,7 @@ type node struct {
 	gen     uint64
 	settled chan struct{}
 	proc    *process
+	done    chan struct{}
 	lastErr string
 	errAt   time.Time
 	crashes []time.Time
@@ -120,6 +121,10 @@ func (m *Manager) acquire(ctx context.Context, a *Adapter) (*process, error) {
 	if m.closing {
 		m.mu.Unlock()
 		return nil, unavailable(a.id, errStopped.Error())
+	}
+	if m.busy[a.id] {
+		m.mu.Unlock()
+		return nil, unavailable(a.id, "the extension is being updated")
 	}
 	n := m.nodeLocked(a)
 	waited := false
@@ -238,6 +243,9 @@ func (m *Manager) startLocked(n *node) error {
 	if m.closing {
 		return errStopped
 	}
+	if m.busy[n.id] {
+		return fmt.Errorf("extension %s is being updated", n.id)
+	}
 	if m.liveLocked() >= m.cfg.MaxLive && !m.evictLocked() {
 		return fmt.Errorf("%d %w", m.cfg.MaxLive, errFull)
 	}
@@ -248,9 +256,12 @@ func (m *Manager) startLocked(n *node) error {
 	n.settled = make(chan struct{})
 	n.lastUse = time.Now()
 	gen := n.gen
+	done := make(chan struct{})
+	n.done = done
 	m.logf(LevelInfo, "%s starting", n.tag)
 	m.starts.Add(1)
 	m.cfg.Spawn("extension "+n.tag, func() {
+		defer close(done)
 		defer m.starts.Done()
 		m.run(n, gen)
 	})

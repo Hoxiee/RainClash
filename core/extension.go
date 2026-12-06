@@ -8,6 +8,8 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 )
 
+const extensionCatalogURL = "https://github.com/Hoxiee/rainclash-extensions/releases/latest/download"
+
 var extensionManager = extensions.New(extensions.Config{
 	Home: func() string {
 		if !isInit.Load() {
@@ -15,11 +17,13 @@ var extensionManager = extensions.New(extensions.Config{
 		}
 		return constant.Path.HomeDir()
 	},
-	Spawn:    safeGo,
-	Logf:     logExtension,
-	Lookup:   lookupProxy,
-	Proxies:  tunnel.AllProxies,
-	LogLevel: func() string { return log.Level().String() },
+	Spawn:      safeGo,
+	Logf:       logExtension,
+	Lookup:     lookupProxy,
+	Proxies:    tunnel.AllProxies,
+	LogLevel:   func() string { return log.Level().String() },
+	CatalogURL: extensionCatalogURL,
+	CatalogKey: extensions.PinnedCatalogKey(),
 })
 
 func init() {
@@ -45,4 +49,28 @@ func handleGetExtensions() extensions.Catalog {
 
 func handleDescribeExtensions(args extensions.DescribeArgs) []extensions.Description {
 	return extensionManager.Describe(args.Links)
+}
+
+func handleInstallExtension(args extensions.InstallArgs) (extensions.Installed, error) {
+	return extensionManager.Install(args.ID)
+}
+
+func handleInstallLocalExtension(args extensions.LocalInstallArgs) (extensions.Installed, error) {
+	return extensionManager.InstallLocal(args.Path)
+}
+
+func handleRemoveExtension(args extensions.ExtensionIDArgs) (bool, error) {
+	return true, extensionManager.Remove(args.ID)
+}
+
+func handleRetryExtension(args extensions.ExtensionIDArgs) bool {
+	extensionManager.Retry(args.ID)
+	return true
+}
+
+func refreshExtensionCatalog() (extensions.Catalog, error) {
+	if err := extensionManager.RefreshCatalog(); err != nil {
+		return extensions.Catalog{}, err
+	}
+	return extensionManager.Catalog(), nil
 }

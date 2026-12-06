@@ -24,11 +24,15 @@ const (
 	maxManifestSize   = 64 << 10
 )
 
-var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+var (
+	validID      = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	validVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+)
 
 type installation struct {
 	Manifest
-	dir string
+	dir      string
+	verified bool
 }
 
 func (i installation) executable() string {
@@ -67,7 +71,7 @@ func findInstallation(home, id string) (installation, error) {
 			incompatible = append(incompatible, manifest.Protocol...)
 			continue
 		}
-		candidates = append(candidates, installation{Manifest: manifest, dir: dir})
+		candidates = append(candidates, installation{Manifest: manifest, dir: dir, verified: isVerified(dir)})
 	}
 	sort.Slice(candidates, func(i, j int) bool {
 		return compareVersions(candidates[i].Version, candidates[j].Version) > 0
@@ -92,7 +96,15 @@ func findInstallation(home, id string) (installation, error) {
 }
 
 func readManifest(dir string) (Manifest, error) {
-	file, err := os.Open(filepath.Join(dir, manifestName))
+	path := filepath.Join(dir, manifestName)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return Manifest{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return Manifest{}, fmt.Errorf("%s is not a regular file", manifestName)
+	}
+	file, err := os.Open(path)
 	if err != nil {
 		return Manifest{}, err
 	}
@@ -101,6 +113,12 @@ func readManifest(dir string) (Manifest, error) {
 	if err := json.NewDecoder(io.LimitReader(file, maxManifestSize)).Decode(&manifest); err != nil {
 		return Manifest{}, err
 	}
+	if !validID.MatchString(manifest.ID) {
+		return Manifest{}, fmt.Errorf("invalid extension id %q", manifest.ID)
+	}
+	if !validVersion.MatchString(manifest.Version) {
+		return Manifest{}, fmt.Errorf("invalid extension version %q", manifest.Version)
+	}
 	if !filepath.IsLocal(manifest.Executable) {
 		return Manifest{}, fmt.Errorf("executable %q escapes its directory", manifest.Executable)
 	}
@@ -108,10 +126,17 @@ func readManifest(dir string) (Manifest, error) {
 }
 
 func verifyExecutable(inst installation) error {
-	file, err := os.Open(inst.executable())
+	info, err := os.Lstat(inst.executable())
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("executable %s is missing", inst.Executable)
 	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("executable %s is not a regular file", inst.Executable)
+	}
+	file, err := os.Open(inst.executable())
 	if err != nil {
 		return err
 	}

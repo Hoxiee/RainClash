@@ -1,7 +1,9 @@
 package extensions
 
 import (
+	"crypto/ed25519"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"sort"
 	"sync"
@@ -56,6 +58,11 @@ type Config struct {
 	LogLevel func() string
 	// Privileged reports a Core that must not start extensions; nil uses the platform check.
 	Privileged func() bool
+	// CatalogURL is the release directory holding catalog.json and catalog.json.sig.
+	CatalogURL string
+	// CatalogKey is the pinned Ed25519 key; nil disables signed catalog operations.
+	CatalogKey ed25519.PublicKey
+	HTTPClient *http.Client
 
 	ReadyTimeout time.Duration
 	IdleTimeout  time.Duration
@@ -90,6 +97,9 @@ func (c *Config) applyDefaults() {
 	if c.LogLevel == nil {
 		c.LogLevel = func() string { return "info" }
 	}
+	if c.HTTPClient == nil {
+		c.HTTPClient = &http.Client{Timeout: 2 * time.Minute}
+	}
 }
 
 func setDefault[T comparable](value *T, fallback T) {
@@ -109,9 +119,12 @@ type Manager struct {
 	egress  *egressServer
 	seen    map[string]struct{}
 	sweep   *time.Timer
+	busy    map[string]bool
 	closing bool
 	stopped chan struct{}
 	starts  sync.WaitGroup
+
+	operationMu sync.Mutex
 }
 
 func New(cfg Config) *Manager {
@@ -121,6 +134,7 @@ func New(cfg Config) *Manager {
 		nodes: map[string]*node{},
 		dying: map[*process]struct{}{},
 		seen:  map[string]struct{}{},
+		busy:  map[string]bool{},
 	}
 }
 
@@ -262,7 +276,7 @@ func (m *Manager) List() []Installed {
 			entry.License = inst.License
 			entry.Upstream = inst.Upstream
 			entry.Maturity = inst.Maturity
-			entry.Verified = true
+			entry.Verified = inst.verified
 		}
 		if err != nil {
 			entry.LastError = err.Error()
