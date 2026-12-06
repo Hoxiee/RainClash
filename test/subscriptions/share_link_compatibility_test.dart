@@ -567,6 +567,7 @@ void main() {
         'name': 'OpenFlux 1',
         'type': 'extension',
         'extension': 'openflux',
+        'udp': true,
         'link': flux,
       });
     });
@@ -589,6 +590,7 @@ void main() {
       final proxy = _proxies(_import('$flux\n$link')).last;
       expect(proxy['name'], 'qWDTT 1');
       expect(proxy['extension'], 'qwdtt');
+      expect(proxy['udp'], isTrue);
       expect(proxy['link'], link);
     });
 
@@ -602,6 +604,7 @@ void main() {
       final proxy = _proxies(_import('$flux\n$link')).last;
       expect(proxy['name'], 'Edge');
       expect(proxy['extension'], 'naive');
+      expect(proxy.containsKey('udp'), isFalse);
       expect(proxy['link'], link);
     });
 
@@ -612,6 +615,7 @@ void main() {
       final proxies = _proxies(_import('$room\n$room\$Office%20A'));
       expect(proxies.map((p) => p['name']), ['olcRTC 1', 'Office A']);
       expect(proxies.first['extension'], 'olcrtc');
+      expect(proxies.first.containsKey('udp'), isFalse);
       expect(proxies.first['link'], room);
     });
 

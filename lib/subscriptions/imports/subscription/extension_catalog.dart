@@ -6,21 +6,29 @@ class ExtensionEntry {
     required this.name,
     required this.schemes,
     this.nameOf,
+    this.udp = false,
   });
 
   final String id;
   final String name;
   final List<String> schemes;
   final String Function(String link)? nameOf;
+  final bool udp;
 }
 
 const bundledExtensions = [
-  ExtensionEntry(id: 'openflux', name: 'OpenFlux', schemes: ['openflux']),
+  ExtensionEntry(
+    id: 'openflux',
+    name: 'OpenFlux',
+    schemes: ['openflux'],
+    udp: true,
+  ),
   ExtensionEntry(
     id: 'qwdtt',
     name: 'qWDTT',
     schemes: ['qwdtt'],
     nameOf: _qwdttName,
+    udp: true,
   ),
   ExtensionEntry(id: 'naive', name: 'NaiveProxy', schemes: ['naive+https']),
   ExtensionEntry(
@@ -96,6 +104,7 @@ Map<String, Object?> extensionNode(
     'name': name.isEmpty ? '${extension.name} $count' : name,
     'type': 'extension',
     'extension': extension.id,
+    if (extension.udp) 'udp': true,
     'link': link,
   };
 }
