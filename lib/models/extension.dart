@@ -105,10 +105,14 @@ class ExtensionInfo {
 class ExtensionCatalog {
   final List<ExtensionInfo> available;
   final List<ExtensionInfo> installed;
+  final bool verified;
+  final String error;
 
   const ExtensionCatalog({
     this.available = const [],
     this.installed = const [],
+    this.verified = false,
+    this.error = '',
   });
 
   factory ExtensionCatalog.fromJson(Map<String, Object?> json) =>
@@ -122,6 +126,8 @@ class ExtensionCatalog {
             if (item is Map)
               ExtensionInfo.fromJson(Map.from(item), installed: true),
         ],
+        verified: json['verified'] as bool? ?? false,
+        error: json['error']?.toString() ?? '',
       );
 }
 

@@ -226,6 +226,16 @@ mixin CoreInterface {
 
   Future<List<Map<String, dynamic>>> describeExtensions(List<String> links);
 
+  Future<Map<String, dynamic>> refreshExtensionCatalog();
+
+  Future<Map<String, dynamic>> installExtension(String id);
+
+  Future<Map<String, dynamic>> installLocalExtension(String path);
+
+  Future<bool> removeExtension(String id);
+
+  Future<bool> retryExtension(String id);
+
   FutureOr<void> resetTraffic();
 
   FutureOr<void> startLog();
@@ -1204,5 +1214,52 @@ abstract class CoreHandlerInterface with CoreInterface {
               .whereType<Map>()
               .map((item) => Map<String, dynamic>.from(item))
               .toList(growable: false);
+  }
+
+  @override
+  Future<Map<String, dynamic>> refreshExtensionCatalog() async {
+    return await _invokeMethod<Map<String, dynamic>>(
+          method: CoreMethod.refreshExtensionCatalog,
+          timeout: const Duration(minutes: 5),
+        ) ??
+        const {};
+  }
+
+  @override
+  Future<Map<String, dynamic>> installExtension(String id) async {
+    return await _invokeMethod<Map<String, dynamic>>(
+          method: CoreMethod.installExtension,
+          arguments: {'id': id},
+          timeout: const Duration(minutes: 5),
+        ) ??
+        const {};
+  }
+
+  @override
+  Future<Map<String, dynamic>> installLocalExtension(String path) async {
+    return await _invokeMethod<Map<String, dynamic>>(
+          method: CoreMethod.installLocalExtension,
+          arguments: {'path': path},
+          timeout: const Duration(minutes: 2),
+        ) ??
+        const {};
+  }
+
+  @override
+  Future<bool> removeExtension(String id) async {
+    return await _invokeMethod<bool>(
+          method: CoreMethod.removeExtension,
+          arguments: {'id': id},
+        ) ??
+        false;
+  }
+
+  @override
+  Future<bool> retryExtension(String id) async {
+    return await _invokeMethod<bool>(
+          method: CoreMethod.retryExtension,
+          arguments: {'id': id},
+        ) ??
+        false;
   }
 }

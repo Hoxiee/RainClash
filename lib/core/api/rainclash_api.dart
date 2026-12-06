@@ -20,6 +20,16 @@ abstract interface class RainClashCoreApi implements CoreApi {
 
   Future<List<ExtensionDescription>> describeExtensions(List<String> links);
 
+  Future<ExtensionCatalog> refreshExtensionCatalog();
+
+  Future<ExtensionInfo> installExtension(String id);
+
+  Future<ExtensionInfo> installLocalExtension(String path);
+
+  Future<void> removeExtension(String id);
+
+  Future<void> retryExtension(String id);
+
   Future<ProviderGlobalNodes> providerGlobalNodes(String path);
 
   Future<List<ChainReport>> chainReport();

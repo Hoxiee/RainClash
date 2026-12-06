@@ -639,6 +639,18 @@ class CoreController {
   Future<List<ExtensionDescription>> describeExtensions(List<String> links) =>
       api.describeExtensions(links);
 
+  Future<ExtensionCatalog> refreshExtensionCatalog() =>
+      api.refreshExtensionCatalog();
+
+  Future<ExtensionInfo> installExtension(String id) => api.installExtension(id);
+
+  Future<ExtensionInfo> installLocalExtension(String path) =>
+      api.installLocalExtension(path);
+
+  Future<void> removeExtension(String id) => api.removeExtension(id);
+
+  Future<void> retryExtension(String id) => api.retryExtension(id);
+
   void resetTraffic() {
     api.resetTrafficLegacy();
   }

@@ -669,6 +669,36 @@ final class RpcCoreApi implements CoreApi, RainClashCoreApi {
       );
 
   @override
+  Future<ExtensionCatalog> refreshExtensionCatalog() => _call(
+    'extensions.refreshCatalog',
+    (result) => ExtensionCatalog.fromJson(_object(result)),
+  );
+
+  @override
+  Future<ExtensionInfo> installExtension(String id) => _call(
+    'extensions.install',
+    (result) => ExtensionInfo.fromJson(_object(result), installed: true),
+    params: {'id': id},
+    timeout: const Duration(minutes: 5),
+  );
+
+  @override
+  Future<ExtensionInfo> installLocalExtension(String path) => _call(
+    'extensions.installLocal',
+    (result) => ExtensionInfo.fromJson(_object(result), installed: true),
+    params: {'path': path},
+    timeout: const Duration(minutes: 2),
+  );
+
+  @override
+  Future<void> removeExtension(String id) =>
+      _command('extensions.remove', params: {'id': id});
+
+  @override
+  Future<void> retryExtension(String id) =>
+      _command('extensions.retry', params: {'id': id});
+
+  @override
   Future<bool> startListener() async {
     await startEngine();
     return true;

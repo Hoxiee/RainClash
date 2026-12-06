@@ -901,6 +901,27 @@ final class RainCoreApi implements RainClashCoreApi {
   ];
 
   @override
+  Future<ExtensionCatalog> refreshExtensionCatalog() async =>
+      extensionCatalogOf(await _core.refreshExtensionCatalog());
+
+  @override
+  Future<ExtensionInfo> installExtension(String id) async =>
+      ExtensionInfo.fromJson(await _core.installExtension(id), installed: true);
+
+  @override
+  Future<ExtensionInfo> installLocalExtension(String path) async =>
+      ExtensionInfo.fromJson(
+        await _core.installLocalExtension(path),
+        installed: true,
+      );
+
+  @override
+  Future<void> removeExtension(String id) => _core.removeExtension(id);
+
+  @override
+  Future<void> retryExtension(String id) => _core.retryExtension(id);
+
+  @override
   Future<ProviderGlobalNodes> providerGlobalNodes(String path) =>
       _withInput(path, _core.getProviderGlobalNodes);
 
