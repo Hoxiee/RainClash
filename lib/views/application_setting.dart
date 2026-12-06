@@ -13,6 +13,7 @@ import 'package:rainclash/widgets/settings/setting_spec.dart';
 import 'package:rainclash/views/config/on_demand.dart';
 import 'package:rainclash/views/region.dart';
 import 'application_notification.dart';
+import 'extensions.dart';
 import 'package:rainclash/widgets/settings/setting_target.dart';
 
 class ApplicationSettings {
@@ -38,6 +39,12 @@ class ApplicationSettings {
       id: 'application.onDemand',
       page: ToolPage.application,
       title: (l) => l.onDemand,
+    ),
+    SettingSpec(
+      id: 'application.extensions',
+      page: ToolPage.application,
+      title: (l) => l.extensions,
+      condition: SettingCondition.desktop,
     ),
     SettingSpec(
       id: 'application.region',
@@ -187,6 +194,15 @@ class ApplicationSettingView extends ConsumerWidget {
       ],
     ];
     final appOptions = <Widget>[
+      if (system.isDesktop)
+        SettingTarget(
+          spec: ApplicationSettings.spec('application.extensions'),
+          child: ListItem.open(
+            title: Text(l.extensions),
+            leading: const GlyphIcon(AppGlyphs.puzzle),
+            widget: const ExtensionsView(),
+          ),
+        ),
       _toggle(
         id: 'application.closeConnections',
         select: (s) => s.closeConnections,

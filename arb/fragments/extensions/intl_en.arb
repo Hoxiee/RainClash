@@ -1,0 +1,73 @@
+{
+  "extensions": "Extensions",
+  "extension": "Extension",
+  "extensionsEmpty": "No extensions",
+  "extensionsEmptyDescription": "Add a protocol by installing a signed extension. Local archives are marked unverified.",
+  "extensionsRefresh": "Refresh catalog",
+  "extensionsInstall": "Install",
+  "extensionsUpdate": "Update",
+  "extensionsRemove": "Remove",
+  "extensionsRemoveTitle": "Remove extension",
+  "extensionsRemoveMessage": "Remove {name} and its data?",
+  "@extensionsRemoveMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionsRetry": "Retry",
+  "extensionsUnverified": "Local, unverified",
+  "extensionsStateIdle": "Idle",
+  "extensionsStateStarting": "Starting",
+  "extensionsStateReady": "Running",
+  "extensionsStateBackoff": "Restarting",
+  "extensionsStateFailed": "Failed",
+  "extensionsProcesses": "{count} processes",
+  "@extensionsProcesses": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "extensionsVersion": "Version {version}",
+  "@extensionsVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionsLicense": "License: {license}",
+  "@extensionsLicense": {
+    "placeholders": {
+      "license": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionsMaturity": "Maturity: {maturity}",
+  "@extensionsMaturity": {
+    "placeholders": {
+      "maturity": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionsInstallLocal": "Install local archive",
+  "extensionsUnavailable": "Extensions are unavailable",
+  "extensionsNeeded": "Extensions needed",
+  "extensionsNeededDescription": "This profile uses protocols provided by extensions.",
+  "extensionsMissing": "Extension {id} is not installed",
+  "@extensionsMissing": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionsInstallAction": "Install extension",
+  "extensionsRetryAction": "Retry extension",
+  "extensionsCoreRequired": "Start the core to manage extensions"
+}

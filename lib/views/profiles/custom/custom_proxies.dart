@@ -99,6 +99,9 @@ extension on ProxyField {
     ProxyField.interfaceName => l.interfaceName,
     ProxyField.routingMark => l.routingMark,
     ProxyField.ipVersion => l.ipVersion,
+    ProxyField.extensionId => l.extension,
+    ProxyField.link => l.link,
+    ProxyField.udp => 'UDP',
   };
 
   bool get isCredential => switch (this) {
@@ -151,6 +154,9 @@ extension on ProxyField {
     ProxyField.interfaceName ||
     ProxyField.routingMark ||
     ProxyField.ipVersion => _OptionSection.connection,
+    ProxyField.extensionId ||
+    ProxyField.link ||
+    ProxyField.udp => _OptionSection.other,
     _ => _OptionSection.other,
   };
 
@@ -166,7 +172,8 @@ extension on ProxyField {
     ProxyField.h2Path ||
     ProxyField.xhttpPath ||
     ProxyField.mekyaUrl ||
-    ProxyField.pluginPath => TextInputLimits.url,
+    ProxyField.pluginPath ||
+    ProxyField.link => TextInputLimits.url,
     _ when kind == ProxyFieldKind.number => TextInputLimits.number,
     _ => TextInputLimits.domain,
   };

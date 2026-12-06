@@ -332,7 +332,8 @@ class _CheckPanel extends StatelessWidget {
                 ),
               ],
             ),
-            if (prepared.summary.hasLosses)
+            if (prepared.summary.hasLosses ||
+                prepared.summary.extensionIds.isNotEmpty)
               Row(
                 spacing: 12,
                 children: [

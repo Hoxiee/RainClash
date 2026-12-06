@@ -164,6 +164,14 @@ List<ToolEntry> buildToolCatalog(AppLocalizations l, ToolEnvironment env) {
     keywords: ['application', 'startup', 'приложение'],
   );
   page(
+    ToolPage.extensions,
+    l.extensions,
+    ToolCategory.application,
+    AppGlyphs.puzzle,
+    available: env.desktop,
+    keywords: ['extensions', 'plugins', 'расширения'],
+  );
+  page(
     ToolPage.appRegion,
     l.regionTitle,
     ToolCategory.application,

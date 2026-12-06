@@ -450,7 +450,10 @@ class ProfilesAction extends _$ProfilesAction {
                   sourceProfile.ageSecretKey,
                 ),
               );
-      if (prepared.summary.hasLosses && !acceptedLosses && allowLossReview) {
+      final needsExtensionReview =
+          prepared.summary.extensionIds.isNotEmpty && allowLossReview;
+      if ((prepared.summary.hasLosses && !acceptedLosses && allowLossReview) ||
+          needsExtensionReview) {
         if (!hasIntent() || reviewContext != null && !reviewContext.mounted) {
           return null;
         }
@@ -593,7 +596,8 @@ class ProfilesAction extends _$ProfilesAction {
       if (imported.summary.rejectCoreFallback) {
         throw MessageException(currentAppLocalizations.importConfigInvalid);
       }
-      if (imported.summary.hasLosses) {
+      if (imported.summary.hasLosses ||
+          imported.summary.extensionIds.isNotEmpty) {
         final context =
             reviewContext ?? globalState.navigatorKey.currentState?.context;
         if (context == null || !context.mounted) return null;

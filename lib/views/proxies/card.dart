@@ -112,6 +112,62 @@ class ProxyCard extends ConsumerWidget {
     globalState.safeRun(() => proxiesAction.addToLocalProxies(proxy.name));
   }
 
+  ExtensionInfo? _extensionInfo(String? id, ExtensionCatalog? catalog) {
+    if (id == null || id.isEmpty || catalog == null) return null;
+    for (final entry in catalog.installed) {
+      if (entry.id == id) return entry;
+    }
+    return null;
+  }
+
+  ExtensionInfo? _availableExtension(String? id, ExtensionCatalog? catalog) {
+    if (id == null || id.isEmpty || catalog == null) return null;
+    for (final entry in catalog.available) {
+      if (entry.id == id) return entry;
+    }
+    return null;
+  }
+
+  bool _extensionFailed(ExtensionInfo info) =>
+      info.readiness == 'failed' || info.lastError.isNotEmpty;
+
+  void _installExtension(BuildContext context, WidgetRef ref, String id) {
+    globalState.safeRun(
+      () => ref.read(extensionsProvider.notifier).install(id),
+      title: context.appLocalizations.extensionsInstallAction,
+      silence: false,
+    );
+  }
+
+  void _retryExtension(BuildContext context, WidgetRef ref, String id) {
+    globalState.safeRun(
+      () => ref.read(extensionsProvider.notifier).retry(id),
+      title: context.appLocalizations.extensionsRetryAction,
+      silence: false,
+    );
+  }
+
+  String? _extensionFailure(
+    BuildContext context,
+    ExtensionCatalog? catalog, {
+    required bool unavailable,
+  }) {
+    final id = proxy.extension;
+    if (id == null || id.isEmpty) return null;
+    if (unavailable) return context.appLocalizations.extensionsUnavailable;
+    if (catalog == null) return null;
+    final installed = _extensionInfo(id, catalog);
+    if (installed == null) {
+      return _availableExtension(id, catalog) == null
+          ? context.appLocalizations.extensionsUnavailable
+          : context.appLocalizations.extensionsMissing(id);
+    }
+    if (!_extensionFailed(installed)) return null;
+    return installed.lastError.isNotEmpty
+        ? installed.lastError
+        : context.appLocalizations.extensionsStateFailed;
+  }
+
   List<CommonPopupMenuItem> _menuItems(
     BuildContext context,
     WidgetRef ref, {
@@ -119,6 +175,8 @@ class ProxyCard extends ConsumerWidget {
     required bool pinned,
     required bool favorite,
     required bool addable,
+    required ExtensionInfo? extension,
+    required ExtensionInfo? available,
   }) {
     final appLocalizations = context.appLocalizations;
     return [
@@ -149,6 +207,20 @@ class ProxyCard extends ConsumerWidget {
           label: appLocalizations.addToLocalProxies,
           onPressed: () => _handleAddToLocalProxies(ref),
         ),
+      if (proxy.extension != null && proxy.extension!.isNotEmpty) ...[
+        if (system.isDesktop && extension == null && available != null)
+          CommonPopupMenuItem(
+            glyph: AppGlyphs.cloudDownload,
+            label: appLocalizations.extensionsInstallAction,
+            onPressed: () => _installExtension(context, ref, available.id),
+          )
+        else if (extension != null && _extensionFailed(extension))
+          CommonPopupMenuItem(
+            glyph: AppGlyphs.refresh,
+            label: appLocalizations.extensionsRetryAction,
+            onPressed: () => _retryExtension(context, ref, extension.id),
+          ),
+      ],
       ...extraMenuItems,
     ];
   }
@@ -158,7 +230,17 @@ class ProxyCard extends ConsumerWidget {
     final measure = globalState.measure;
     final isLoose = type == ProxyCardType.loose;
     final isOneline = type == ProxyCardType.oneline;
-    final failure = this.failure;
+    final hasExtension = proxy.extension?.isNotEmpty == true;
+    final extensions = hasExtension
+        ? ref.watch(extensionsProvider)
+        : const AsyncData(ExtensionCatalog());
+    final catalog = extensions.value;
+    final extensionId = proxy.extension;
+    final extension = _extensionInfo(extensionId, catalog);
+    final available = _availableExtension(extensionId, catalog);
+    final failure =
+        this.failure ??
+        _extensionFailure(context, catalog, unavailable: extensions.hasError);
     final Widget delayText = failure != null
         ? Text(
             failure,
@@ -176,6 +258,16 @@ class ProxyCard extends ConsumerWidget {
             alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
           );
     final proxyNameText = _buildProxyNameText(context);
+    final extensionAction =
+        system.isDesktop && extension == null && available != null
+        ? IconButton(
+            tooltip: context.appLocalizations.extensionsInstallAction,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+            onPressed: () => _installExtension(context, ref, available.id),
+            icon: const GlyphIcon(AppGlyphs.cloudDownload),
+          )
+        : null;
     final typeStyle = AppTextStyle.footnote
         .of(context)
         .copyWith(
@@ -191,7 +283,12 @@ class ProxyCard extends ConsumerWidget {
                 child: detail ?? _ProxyDesc(proxy: proxy, style: typeStyle),
               ),
               const SizedBox(height: 6),
-              delayText,
+              Row(
+                children: [
+                  Flexible(child: delayText),
+                  ?extensionAction,
+                ],
+              ),
             ],
           )
         : SizedBox(
@@ -206,6 +303,7 @@ class ProxyCard extends ConsumerWidget {
                       detail ?? _ProxyTypeText(proxy: proxy, style: typeStyle),
                 ),
                 if (failure != null) Flexible(child: delayText) else delayText,
+                ?extensionAction,
               ],
             ),
           );
@@ -237,6 +335,8 @@ class ProxyCard extends ConsumerWidget {
             pinned: pinned,
             favorite: favorite,
             addable: _isAddableToLocal(proxy, isCustomProfile: isCustomProfile),
+            extension: extension,
+            available: available,
           ),
           child: CommonCard(
             radius: isOneline
@@ -261,6 +361,7 @@ class ProxyCard extends ConsumerWidget {
                     children: [
                       Expanded(child: proxyNameText),
                       if (isOneline) delayText,
+                      if (isOneline) ?extensionAction,
                       if (favorite)
                         GlyphIcon(
                           AppGlyphs.star,

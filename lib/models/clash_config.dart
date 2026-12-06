@@ -292,6 +292,7 @@ const customProxyTypes = [
   'tailscale',
   'zerotier',
   'easytier',
+  'extension',
 ];
 
 /// The standard methods of sing-shadowsocks2, which mihomo's ss adapter
@@ -445,6 +446,7 @@ extension CustomProxyExt on CustomProxy {
     'shadowquic' ||
     'gost-relay' ||
     'trusttunnel' => const {'server', 'port'},
+    'extension' => const {'extension', 'link'},
     _ => const {},
   };
 
@@ -478,6 +480,7 @@ extension CustomProxyExt on CustomProxy {
     'trusttunnel' ||
     'gost-relay' ||
     'openvpn' => const [ProxyField.username, ProxyField.password],
+    'extension' => const [ProxyField.extensionId, ProxyField.link],
     _ => const [],
   };
 
@@ -505,6 +508,9 @@ extension CustomProxyExt on CustomProxy {
 
   bool _offers(ProxyField field) {
     final type = this.type;
+    if (type == 'extension') {
+      return field == ProxyField.udp;
+    }
     return switch (field) {
       ProxyField.username ||
       ProxyField.password ||
@@ -516,6 +522,9 @@ extension CustomProxyExt on CustomProxy {
       ProxyField.cipher ||
       ProxyField.alterId ||
       ProxyField.transport => false,
+      ProxyField.extensionId ||
+      ProxyField.link ||
+      ProxyField.udp => type == 'extension',
       ProxyField.privateKey || ProxyField.privateKeyPassphrase => type == 'ssh',
       ProxyField.preSharedKey || ProxyField.allowedIps => type == 'wireguard',
       ProxyField.obfs ||

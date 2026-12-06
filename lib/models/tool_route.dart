@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 enum ToolPage {
   application,
+  extensions,
   general,
   advanced,
   network,
@@ -53,7 +54,8 @@ extension ToolPageHierarchy on ToolPage {
     ToolPage.userAgents || ToolPage.webDashboard => ToolPage.general,
     ToolPage.onDemand ||
     ToolPage.appRegion ||
-    ToolPage.notifications => ToolPage.application,
+    ToolPage.notifications ||
+    ToolPage.extensions => ToolPage.application,
     ToolPage.customProxies ||
     ToolPage.ruleProviders ||
     ToolPage.filters ||

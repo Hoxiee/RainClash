@@ -891,6 +891,7 @@ void main() {
         multiLine: true,
       ).allMatches(source))
         match.group(1)!,
+      'extension',
     ]);
   });
 
@@ -934,6 +935,12 @@ void main() {
     };
     Set<String> keysOf(String type, {bool required = false}) =>
         keysIn(bodies[type]!, required: required);
+
+    bodies['extension'] = '''
+\tExtension string `proxy:"extension"`
+\tLink      string `proxy:"link"`
+\tUDP       bool   `proxy:"udp,omitempty"`
+''';
 
     test('every type the core parses has its struct', () {
       expect(bodies.keys, customProxyTypes);
@@ -1249,6 +1256,26 @@ void main() {
       ).withField(ProxyField.obfs, null).definition,
       {'type': 'hysteria2'},
     );
+  });
+
+  test('an extension proxy edits its id, link and UDP flag', () {
+    final proxy = CustomProxy.fromDefinition({
+      'name': 'Flux',
+      'type': 'extension',
+      'extension': 'openflux',
+      'link': 'openflux://v1/abc',
+      'udp': true,
+    });
+    expect(proxy.fields, [ProxyField.extensionId, ProxyField.link]);
+    expect(proxy.options, contains(ProxyField.udp));
+    expect(proxy.requiredKeys, {'extension', 'link'});
+    expect(proxy.typeLabel, 'OpenFlux');
+    expect(proxy.withField(ProxyField.extensionId, null).definition, {
+      'name': 'Flux',
+      'type': 'extension',
+      'link': 'openflux://v1/abc',
+      'udp': true,
+    });
   });
 
   test('a new type keeps what it reads alike and starts from the values '

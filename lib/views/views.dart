@@ -5,6 +5,7 @@ export 'connection/requests.dart';
 export 'dashboard/dashboard.dart';
 export 'dashboard/simple/simple_dashboard.dart' show DashboardPage;
 export 'developer.dart';
+export 'extensions.dart';
 export 'donate.dart';
 export 'disclaimer.dart';
 export 'logs.dart';

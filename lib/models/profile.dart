@@ -700,12 +700,16 @@ extension ProfileExtension on Profile {
                   providerConfig: providerConfig,
                 ),
                 requiresReview:
+                    payload.summary.extensionIds.isNotEmpty ||
                     payload.summary.hasLosses &&
-                    !preferences.client.importPolicy.allows(
-                      payload.format,
-                      payload.summary,
-                      sourceScope: subscriptionImportScope(url, ageSecretKey),
-                    ),
+                        !preferences.client.importPolicy.allows(
+                          payload.format,
+                          payload.summary,
+                          sourceScope: subscriptionImportScope(
+                            url,
+                            ageSecretKey,
+                          ),
+                        ),
               );
             } on SubscriptionException catch (error) {
               commonPrint.log(
@@ -845,14 +849,16 @@ extension ProfileExtension on Profile {
       globalNodes: globalNodes,
       describeExtensions: describeExtensions,
     );
+    final needsReview =
+        prepared.summary.extensionIds.isNotEmpty ||
+        prepared.summary.hasLosses &&
+            !subscriptionPreferences.client.importPolicy.allows(
+              prepared.payload.format,
+              prepared.summary,
+              sourceScope: subscriptionImportScope(url, ageSecretKey),
+            );
     final accepted =
-        !prepared.summary.hasLosses ||
-        subscriptionPreferences.client.importPolicy.allows(
-          prepared.payload.format,
-          prepared.summary,
-          sourceScope: subscriptionImportScope(url, ageSecretKey),
-        ) ||
-        approveLosses != null && await approveLosses(prepared);
+        !needsReview || approveLosses != null && await approveLosses(prepared);
     if (!accepted) throw const SubscriptionUpdateCancelled();
     return commitPreparedUpdate(
       prepared,

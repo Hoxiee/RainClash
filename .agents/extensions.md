@@ -1,8 +1,9 @@
 # Protocol Extensions
 
-Status: the Core runtime, catalog/describe seam, SDK, and desktop installation are usable; the app surface is not
-complete. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the original
-design history, not the current checklist.
+Status: the Core runtime, catalog/describe seam, SDK, desktop installation, and desktop app surface are usable.
+Signed production catalog installs stay disabled until the release public key is pinned; Android installation is still
+unsupported. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the
+original design history, not the current checklist.
 
 ## Current Pieces
 
@@ -18,7 +19,11 @@ design history, not the current checklist.
 - `lib/subscriptions/imports/subscription/extension_catalog.dart` holds the runtime catalog cache and keeps the
   bundled snapshot as the offline fallback. Import asks Core to describe extension links when it is reachable.
 - Installs from the signed catalog are marked verified; local developer archives are marked unverified. The
-  Extensions page still does not exist.
+  desktop Extensions page refreshes the catalog, installs/updates/removes extensions, retries failed processes, and
+  shows readiness, process count, version, license, maturity, and errors. Proxy cards and import review show missing
+  or failed extension state with install/retry actions; the custom-proxy form edits `extension`, `link`, and `udp`.
+- `pinnedCatalogKeyBase64` is still empty. Copy `catalog.pub` from the release output into
+  `core/extensions/catalog_key.go` before shipping a build that enables signed installs.
 
 ## Invariants
 
@@ -77,12 +82,12 @@ Android signed installation still requires the APK/native-library model in secti
 
 ### 3. App surface
 
-- [ ] Add the Extensions settings page with installed/available/updating/error states.
-- [ ] Show an install action and a direct reason on proxy cards and import review for missing/incompatible extensions.
-- [ ] Add `extension` to the custom-proxy form only when its fields are supported; the YAML schema already knows the
+- [x] Add the Extensions settings page with installed/available/updating/error states.
+- [x] Show an install action and a direct reason on proxy cards and import review for missing/incompatible extensions.
+- [x] Add `extension` to the custom-proxy form only when its fields are supported; the YAML schema already knows the
       type.
-- [ ] Surface retry and per-extension process state; `Manager.Retry` exists but has no RPC or UI.
-- [ ] Keep the existing protocol label fallback for unknown extension ids.
+- [x] Surface retry and per-extension process state through the Core RPC and the Extensions page.
+- [x] Keep the existing protocol label fallback for unknown extension ids.
 
 ### 4. Platforms
 

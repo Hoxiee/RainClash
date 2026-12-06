@@ -852,7 +852,10 @@ enum ProxyField {
   mptcp(['mptcp'], ProxyFieldKind.toggle),
   interfaceName(['interface-name']),
   routingMark(['routing-mark'], ProxyFieldKind.number),
-  ipVersion(['ip-version'], ProxyFieldKind.choice);
+  ipVersion(['ip-version'], ProxyFieldKind.choice),
+  extensionId(['extension']),
+  link(['link']),
+  udp(['udp'], ProxyFieldKind.toggle);
 
   final List<String> path;
   final ProxyFieldKind kind;

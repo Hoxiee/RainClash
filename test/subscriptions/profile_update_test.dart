@@ -371,6 +371,43 @@ void main() {
     });
   }
 
+  test('extension nodes require explicit approval before writing', () async {
+    const source =
+        'proxies:\n'
+        '  - name: flux\n'
+        '    type: extension\n'
+        '    extension: openflux\n'
+        '    link: openflux://v1/abc\n';
+    final profile = Profile.normal(url: 'https://subs.example.test/extensions');
+
+    await expectLater(
+      profile.update(
+        defaultUserAgent: 'RainClash/test',
+        transport: _SubscriptionTransport(source, const {}),
+        validate: (_, _) async => '',
+      ),
+      throwsA(isA<SubscriptionUpdateCancelled>()),
+    );
+    expect(
+      await File(await appPath.getProfilePath(profile.id.toString())).exists(),
+      isFalse,
+    );
+
+    var reviewed = false;
+    final updated = await profile.update(
+      defaultUserAgent: 'RainClash/test',
+      transport: _SubscriptionTransport(source, const {}),
+      approveLosses: (prepared) async {
+        reviewed = true;
+        expect(prepared.summary.extensionIds, ['openflux']);
+        return true;
+      },
+      validate: (_, _) async => '',
+    );
+    expect(reviewed, isTrue);
+    expect(updated.lastUpdateDate, isNotNull);
+  });
+
   test('lossy conversion requires explicit approval before writing', () async {
     const source =
         '{"inbounds":[{"port":1080}],"dns":{"servers":["1.1.1.1"]},"routing":{"rules":[]},"outbounds":[{"tag":"edge","protocol":"vless","settings":{"vnext":[{"address":"edge.example","port":443,"users":[{"id":"11111111-1111-4111-8111-111111111111","encryption":"none"}]}]},"streamSettings":{"network":"tcp"}}]}';

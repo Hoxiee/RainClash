@@ -58,6 +58,24 @@ void main() {
       expect(result.summary.remoteProviders, 1);
     });
 
+    test('collects the extension protocols a Clash profile uses', () {
+      const source =
+          'proxies:\n'
+          '  - name: flux\n'
+          '    type: extension\n'
+          '    extension: openflux\n'
+          '    link: openflux://v1/abc\n'
+          '  - name: other\n'
+          '    type: extension\n'
+          '    extension: openflux\n'
+          '    link: openflux://v1/def\n'
+          '  - name: edge\n'
+          '    type: ss\n';
+      final result = convertSubscriptionImport(_bytes(source));
+      expect(result.summary.nodes, 3);
+      expect(result.summary.extensionIds, ['openflux']);
+    });
+
     test('does not classify arbitrary JSON outbounds as a Core config', () {
       final result = convertSubscriptionImport(
         _bytes('{"outbounds":[{"type":"mystery","server":"example.com"}]}'),

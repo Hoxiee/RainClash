@@ -22,6 +22,7 @@ import 'package:rainclash/views/config/user_agents.dart';
 import 'package:rainclash/features/features.dart';
 import 'package:rainclash/views/connection/requests.dart';
 import 'package:rainclash/views/developer.dart';
+import 'package:rainclash/views/extensions.dart';
 import 'package:rainclash/views/disclaimer.dart';
 import 'package:rainclash/views/hotkey.dart';
 import 'package:rainclash/views/hotkey_desktop.dart';
@@ -39,6 +40,7 @@ import 'package:material_ui/material_ui.dart';
 
 ToolPage? toolPageOf(Widget widget) => switch (widget) {
   ApplicationSettingView() => ToolPage.application,
+  ExtensionsView() => ToolPage.extensions,
   GeneralView() => ToolPage.general,
   WebDashboardView() => ToolPage.webDashboard,
   AdvancedConfigView() => ToolPage.advanced,
@@ -82,6 +84,7 @@ ToolPage? toolPageOf(Widget widget) => switch (widget) {
 
 Widget buildToolPage(ToolPage page, BuildContext context) => switch (page) {
   ToolPage.application => const ApplicationSettingView(),
+  ToolPage.extensions => const ExtensionsView(),
   ToolPage.general => const GeneralView(),
   ToolPage.webDashboard => const WebDashboardView(),
   ToolPage.advanced => const AdvancedConfigView(),

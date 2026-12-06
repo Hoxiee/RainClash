@@ -1,10 +1,14 @@
 import 'package:rainclash/common/common.dart';
+import 'package:rainclash/models/models.dart';
 import 'package:rainclash/subscriptions/imports/import.dart';
 import 'package:rainclash/subscriptions/imports/routing/skipped_node.dart';
+import 'package:rainclash/providers/providers.dart';
+import 'package:rainclash/state.dart';
 import 'package:rainclash/ui/code_label.dart';
 
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'client_labels.dart';
@@ -66,6 +70,7 @@ Future<SubscriptionImportApproval?> approveSubscriptionImportAt(
   String sourceScope = '',
 }) {
   if (!summary.hasLosses &&
+      summary.extensionIds.isEmpty &&
       (summary.nodes > 0 ||
           summary.groups > 0 ||
           summary.remoteProviders > 0)) {
@@ -98,7 +103,7 @@ Future<SubscriptionImportApproval?> approveSubscriptionImportAt(
   );
 }
 
-class SubscriptionImportReviewPage extends StatefulWidget {
+class SubscriptionImportReviewPage extends ConsumerStatefulWidget {
   const SubscriptionImportReviewPage({
     super.key,
     required this.format,
@@ -111,12 +116,12 @@ class SubscriptionImportReviewPage extends StatefulWidget {
   final String sourceScope;
 
   @override
-  State<SubscriptionImportReviewPage> createState() =>
+  ConsumerState<SubscriptionImportReviewPage> createState() =>
       _SubscriptionImportReviewPageState();
 }
 
 class _SubscriptionImportReviewPageState
-    extends State<SubscriptionImportReviewPage> {
+    extends ConsumerState<SubscriptionImportReviewPage> {
   static const _collapsedSkipped = 5;
 
   bool _remember = false;
@@ -166,6 +171,15 @@ class _SubscriptionImportReviewPageState
                     lost: skipped.length,
                     format: widget.format.label,
                   ),
+                  if (summary.extensionIds.isNotEmpty)
+                    generateSection(
+                      title: l10n.extensionsNeeded,
+                      footer: l10n.extensionsNeededDescription,
+                      items: [
+                        for (final id in summary.extensionIds)
+                          _ExtensionNeedRow(id: id),
+                      ],
+                    ),
                   if (skipped.isNotEmpty)
                     AnimatedSize(
                       duration: context.motionDuration(commonDuration),
@@ -367,6 +381,67 @@ class _ShareBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ExtensionNeedRow extends ConsumerWidget {
+  const _ExtensionNeedRow({required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.appLocalizations;
+    final state = ref.watch(extensionsProvider);
+    final catalog = state.value;
+    ExtensionInfo? installed;
+    ExtensionInfo? available;
+    for (final entry in catalog?.installed ?? const <ExtensionInfo>[]) {
+      if (entry.id == id) installed = entry;
+    }
+    for (final entry in catalog?.available ?? const <ExtensionInfo>[]) {
+      if (entry.id == id) available = entry;
+    }
+    final info = installed ?? available;
+    final failed =
+        installed != null &&
+        (installed.readiness == 'failed' || installed.lastError.isNotEmpty);
+    final name = info?.name.isNotEmpty == true ? info!.name : id;
+    final reason = state.hasError
+        ? l10n.extensionsUnavailable
+        : installed == null
+        ? l10n.extensionsMissing(id)
+        : failed
+        ? installed.lastError.isNotEmpty
+              ? installed.lastError
+              : l10n.extensionsStateFailed
+        : null;
+    return ListItem(
+      leading: const GlyphIcon(AppGlyphs.puzzle),
+      title: Text(name),
+      subtitle: reason == null ? null : Text(reason),
+      trailing: system.isDesktop && installed == null && available != null
+          ? FilledButton.tonal(
+              onPressed: state.isLoading
+                  ? null
+                  : () => globalState.safeRun(
+                      () => ref.read(extensionsProvider.notifier).install(id),
+                      title: l10n.extensionsInstallAction,
+                      silence: false,
+                    ),
+              child: Text(l10n.extensionsInstallAction),
+            )
+          : failed
+          ? TextButton(
+              onPressed: () => globalState.safeRun(
+                () => ref.read(extensionsProvider.notifier).retry(id),
+                title: l10n.extensionsRetryAction,
+                silence: false,
+              ),
+              child: Text(l10n.extensionsRetryAction),
+            )
+          : null,
     );
   }
 }

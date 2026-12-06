@@ -44,6 +44,7 @@ class SubscriptionImportSummary {
     this.rejectCoreFallback = false,
     this.excludedPackages = const [],
     this.includedPackages = const [],
+    this.extensionIds = const [],
   });
 
   final int nodes;
@@ -61,6 +62,9 @@ class SubscriptionImportSummary {
   /// The Clash config's `tun.exclude-package` and `tun.include-package`.
   final List<String> excludedPackages;
   final List<String> includedPackages;
+
+  /// Extension protocols used by the imported nodes.
+  final List<String> extensionIds;
 }
 
 class SubscriptionImportResult {
@@ -262,6 +266,7 @@ SubscriptionImportResult _convert(
         hasSecurityLoss: converted is SecurityLossyConversion
             ? (converted as SecurityLossyConversion).hasSecurityLoss
             : false,
+        extensionIds: outputSummary.extensionIds,
       ),
     );
   } on SubscriptionImportException {
@@ -420,12 +425,18 @@ SubscriptionImportSummary _clashSummary(Object? value) {
         .toList();
   }
 
+  final extensionIds = <String>{
+    for (final item in value['proxies'] as List? ?? const [])
+      if (item is Map && item['type'] == 'extension')
+        if (item['extension'] case final String id when id.isNotEmpty) id,
+  }.toList();
   return SubscriptionImportSummary(
     nodes: nodesCount,
     groups: groupsCount,
     remoteProviders: providersCount,
     excludedPackages: packages('exclude-package'),
     includedPackages: packages('include-package'),
+    extensionIds: List.unmodifiable(extensionIds),
   );
 }
 
@@ -437,6 +448,7 @@ SubscriptionImportSummary _lossSummary(
   int remoteProviders = 0,
   bool hasOtherLosses = false,
   bool hasSecurityLoss = false,
+  List<String> extensionIds = const [],
 }) => SubscriptionImportSummary(
   nodes: nodes,
   groups: groups,
@@ -456,6 +468,7 @@ SubscriptionImportSummary _lossSummary(
       hasSecurityLoss,
   hasOtherLosses: hasOtherLosses,
   hasSecurityLoss: hasSecurityLoss,
+  extensionIds: extensionIds,
 );
 
 const _xrayIgnoredSections = {

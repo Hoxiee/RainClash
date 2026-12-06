@@ -1,0 +1,16 @@
+v: 1
+kind: feature
+state: active
+risk: critical
+must:
+  desktop-install: Catalog install, update, remove, and retry stay in Core; the app only requests them and shows readiness, errors, and unverified local archives.
+  trust-boundary: Signed installs verify the pinned Ed25519 catalog, artifact hash, size, and paths; local developer installs remain unverified, and Android installation stays unsupported.
+  runtime-continuity: A missing, failed, or incompatible extension never prevents a profile from loading; desktop cards and import review name the reason and offer install or retry.
+  review-gate: Imports and updates that use extension protocols open review before commit; cancelling leaves the profile unchanged.
+  form-contract: Extension proxies edit `extension`, `link`, and optional `udp`, and unknown protocol ids keep a readable fallback label.
+watch: [core/extensions/**, lib/models/extension.dart, lib/providers/extensions.dart, lib/views/extensions.dart, lib/subscriptions/imports/subscription/extension_catalog.dart, lib/subscriptions/imports/import.dart, lib/subscriptions/compatibility/import_review.dart, lib/views/proxies/card.dart, lib/views/profiles/custom/custom_proxies.dart, lib/models/clash_config.dart, lib/enum/enum.dart, lib/views/profiles/edit.dart, lib/models/profile.dart, 'arb/fragments/extensions/**', test/models/extension_test.dart, test/views/extensions_test.dart, test/widgets/proxy_card_extensions_test.dart, test/subscriptions/imports_test.dart, test/subscriptions/profile_update_test.dart, test/subscriptions/compatibility/import_review_test.dart, test/providers/custom_state_test.dart]
+checks:
+  extension-core: [trust-boundary, desktop-install]
+  extension-app: [runtime-continuity, review-gate, form-contract]
+deps: [core.integration]
+drop: Upstream provides the same extension runtime, pinned trust boundary, and app surface.

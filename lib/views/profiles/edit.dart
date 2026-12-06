@@ -282,11 +282,15 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     setState(() => _saving = true);
     try {
       SubscriptionImportApproval? approval = const SubscriptionImportApproval();
-      if (!profile.subscriptionPreferences.client.importPolicy.allows(
-        prepared.payload.format,
-        prepared.summary,
-        sourceScope: subscriptionImportScope(profile.url, profile.ageSecretKey),
-      )) {
+      if (prepared.summary.extensionIds.isNotEmpty ||
+          !profile.subscriptionPreferences.client.importPolicy.allows(
+            prepared.payload.format,
+            prepared.summary,
+            sourceScope: subscriptionImportScope(
+              profile.url,
+              profile.ageSecretKey,
+            ),
+          )) {
         final page = SubscriptionImportReviewPage(
           format: prepared.payload.format,
           summary: prepared.summary,

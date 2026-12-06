@@ -2,20 +2,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rainclash/common/app_localizations.dart';
 import 'package:rainclash/subscriptions/compatibility/import_policy.dart';
 import 'package:rainclash/subscriptions/compatibility/import_review.dart';
+import 'package:rainclash/models/models.dart';
+import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/subscriptions/imports/import.dart';
 import 'package:rainclash/subscriptions/imports/routing/skipped_node.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../helpers/test_app.dart';
+
+class _FakeExtensions extends Extensions {
+  _FakeExtensions(this.catalog);
+
+  final ExtensionCatalog catalog;
+
+  @override
+  Future<ExtensionCatalog> build() async => catalog;
+}
 
 Future<Future<SubscriptionImportApproval?>> _open(
   WidgetTester tester,
   SubscriptionImportSummary summary, {
   String sourceScope = '',
+  List<Override> overrides = const [],
 }) async {
   late BuildContext host;
   await tester.pumpWidget(
     TestApp(
       wrapInProviderScope: true,
+      overrides: overrides,
       child: Builder(
         builder: (context) {
           host = context;
@@ -137,5 +151,32 @@ void main() {
     await tester.tap(find.text(l10n.close));
     await tester.pumpAndSettle();
     expect(await result, isNull);
+  });
+
+  testWidgets('shows a missing extension with an install action', (
+    tester,
+  ) async {
+    const catalog = ExtensionCatalog(
+      available: [
+        ExtensionInfo(
+          id: 'openflux',
+          name: 'OpenFlux',
+          version: '0.1.0',
+          schemes: ['openflux'],
+          udp: true,
+        ),
+      ],
+    );
+    await _open(
+      tester,
+      const SubscriptionImportSummary(nodes: 1, extensionIds: ['openflux']),
+      overrides: [
+        extensionsProvider.overrideWith(() => _FakeExtensions(catalog)),
+      ],
+    );
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.extensionsNeeded), findsOneWidget);
+    expect(find.text('OpenFlux'), findsOneWidget);
+    expect(find.text(l10n.extensionsInstallAction), findsOneWidget);
   });
 }

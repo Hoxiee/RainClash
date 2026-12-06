@@ -168,3 +168,20 @@ class ExtensionDescription {
     'error': error,
   };
 }
+
+int compareExtensionVersions(String a, String b) {
+  final left = a.split('.');
+  final right = b.split('.');
+  for (var index = 0; index < left.length || index < right.length; index++) {
+    final l = index < left.length ? left[index] : '';
+    final r = index < right.length ? right[index] : '';
+    final ln = int.tryParse(l);
+    final rn = int.tryParse(r);
+    if (ln != null && rn != null && ln != rn) return ln.compareTo(rn);
+    if (ln == null || rn == null) {
+      final compared = l.compareTo(r);
+      if (compared != 0) return compared;
+    }
+  }
+  return 0;
+}
