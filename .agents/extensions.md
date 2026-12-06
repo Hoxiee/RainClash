@@ -29,17 +29,17 @@ original design history, not the current checklist.
 
 ### 0. Correctness and lifecycle
 
-- [ ] Track UDP front connections with the same `active` lifecycle as TCP, so idle eviction cannot stop a live UDP
+- [x] Track UDP front connections with the same `active` lifecycle as TCP, so idle eviction cannot stop a live UDP
       association.
-- [ ] Carry `udp` from the catalog/`describe` result into the imported extension node. Today imported OpenFlux/qWDTT
+- [x] Carry `udp` from the catalog/`describe` result into the imported extension node. Today imported OpenFlux/qWDTT
       nodes default to TCP-only.
-- [ ] Add a supervisor test for UDP traffic staying alive past the idle timeout and for LRU eviction.
-- [ ] When the newest installed version is corrupt, fall back to the highest valid compatible version instead of
+- [x] Add a supervisor test for UDP traffic staying alive past the idle timeout and for LRU eviction.
+- [x] When the newest installed version is corrupt, fall back to the highest valid compatible version instead of
       selecting it before hash verification.
-- [ ] Fence `StopAll` with a closing state and wait for starts already in flight; do not let a start recreate the
+- [x] Fence `StopAll` with a closing state and wait for starts already in flight; do not let a start recreate the
       egress after shutdown.
-- [ ] Give a process that emits `fatal` but does not exit a bounded kill path.
-- [ ] Add concurrency/race coverage for start/stop, process death, and egress shutdown.
+- [x] Give a process that emits `fatal` but does not exit a bounded kill path.
+- [x] Add concurrency/race coverage for start/stop, process death, and egress shutdown.
 
 ### 1. Capability and catalog seam
 

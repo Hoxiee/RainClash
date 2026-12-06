@@ -103,12 +103,15 @@ func setDefault[T comparable](value *T, fallback T) {
 type Manager struct {
 	cfg Config
 
-	mu     sync.Mutex
-	nodes  map[string]*node
-	dying  map[*process]struct{}
-	egress *egressServer
-	seen   map[string]struct{}
-	sweep  *time.Timer
+	mu      sync.Mutex
+	nodes   map[string]*node
+	dying   map[*process]struct{}
+	egress  *egressServer
+	seen    map[string]struct{}
+	sweep   *time.Timer
+	closing bool
+	stopped chan struct{}
+	starts  sync.WaitGroup
 }
 
 func New(cfg Config) *Manager {
@@ -194,9 +197,18 @@ func (m *Manager) sweepRemoved() {
 	}
 }
 
-// StopAll stops every process and waits for them to exit, killing those still alive after the grace period.
+// StopAll is terminal: it waits for starts in flight and fences every later start.
 func (m *Manager) StopAll() {
 	m.mu.Lock()
+	if m.closing {
+		stopped := m.stopped
+		m.mu.Unlock()
+		<-stopped
+		return
+	}
+	m.closing = true
+	m.stopped = make(chan struct{})
+	defer close(m.stopped)
 	if m.sweep != nil {
 		m.sweep.Stop()
 		m.sweep = nil
@@ -205,27 +217,11 @@ func (m *Manager) StopAll() {
 		m.stopLocked(n, "Core shutdown")
 		m.removeLocked(n)
 	}
-	waiting := make([]*process, 0, len(m.dying))
-	for p := range m.dying {
-		waiting = append(waiting, p)
-	}
 	egress := m.egress
 	m.egress = nil
 	m.mu.Unlock()
 
-	deadline := time.NewTimer(m.cfg.StopGrace + time.Second)
-	defer deadline.Stop()
-wait:
-	for _, p := range waiting {
-		select {
-		case <-p.exited:
-		case <-deadline.C:
-			for _, p := range waiting {
-				p.kill()
-			}
-			break wait
-		}
-	}
+	m.starts.Wait()
 	if egress != nil {
 		egress.close()
 	}
@@ -251,8 +247,7 @@ func (m *Manager) List() []Installed {
 		inst, err := findInstallation(home, id)
 		if err == nil {
 			entry.Version = inst.Version
-			err = verifyExecutable(inst)
-			entry.Verified = err == nil
+			entry.Verified = true
 		}
 		if err != nil {
 			entry.LastError = err.Error()

@@ -728,3 +728,156 @@ func TestRedactorHidesLinkAndCredentials(t *testing.T) {
 		t.Fatalf("leaked: %s", got)
 	}
 }
+
+func udpMetadata(t *testing.T, echo *net.UDPAddr) *C.Metadata {
+	t.Helper()
+	return &C.Metadata{NetWork: C.UDP, DstIP: netip.MustParseAddr("127.0.0.1"), DstPort: uint16(echo.Port)}
+}
+
+func listenUDP(t *testing.T, proxy C.Proxy, echo *net.UDPAddr) C.PacketConn {
+	t.Helper()
+	pc, err := proxy.ListenPacketContext(context.Background(), udpMetadata(t, echo))
+	if err != nil {
+		t.Fatalf("listen packet: %v", err)
+	}
+	return pc
+}
+
+func TestUDPAssociationPreventsIdleStop(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, func(c *Config) { c.IdleTimeout = 200 * time.Millisecond })
+	proxy := parseNode(t, map[string]any{"link": "fake://ok/udp-idle"})
+	pc := listenUDP(t, proxy, echoUDP(t))
+	pid := readPid(t, home, "fake://ok/udp-idle")
+	time.Sleep(400 * time.Millisecond)
+	if state, _ := stateOf(m, "fake://ok/udp-idle"); state != stateReady {
+		t.Fatalf("stopped with an open UDP association: %s", state)
+	}
+	if processGone(pid) {
+		t.Fatal("UDP process died before its association closed")
+	}
+	pc.Close()
+	waitFor(t, "idle stop after UDP close", 3*time.Second, func() bool {
+		state, _ := stateOf(m, "fake://ok/udp-idle")
+		return state == stateIdle && liveCount(m) == 0
+	})
+	if !processGone(pid) {
+		t.Fatal("idle process still alive after UDP close")
+	}
+}
+
+func TestActiveUDPPreventsEviction(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, func(c *Config) { c.MaxLive = 1 })
+	first := parseNode(t, map[string]any{"name": "first", "link": "fake://ok/udp-first"})
+	second := parseNode(t, map[string]any{"name": "second", "link": "fake://ok/udp-second"})
+	echo := echoUDP(t)
+	pc := listenUDP(t, first, echo)
+	if _, err := second.ListenPacketContext(context.Background(), udpMetadata(t, echo)); err == nil ||
+		!strings.Contains(err.Error(), "already in use") {
+		t.Fatalf("active UDP process evicted: %v", err)
+	}
+	pc.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	pc2, err := second.ListenPacketContext(ctx, udpMetadata(t, echo))
+	if err != nil {
+		t.Fatalf("dial queued for the evicted UDP slot: %v", err)
+	}
+	pc2.Close()
+	if state, _ := stateOf(m, "fake://ok/udp-first"); state != stateIdle {
+		t.Fatalf("first node %s", state)
+	}
+}
+
+func TestCorruptNewestVersionFallsBackToTheHighestValidOne(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{version: "1.2.0"})
+	install(t, home, installOptions{version: "1.10.0", wrongHash: true})
+	install(t, home, installOptions{version: "2.0.0", protocol: []int{2}})
+	inst, err := findInstallation(home, "fake")
+	if err != nil || inst.Version != "1.2.0" {
+		t.Fatalf("picked %+v %v", inst.Manifest, err)
+	}
+	m, _ := newManager(t, home, nil)
+	list := m.List()
+	if len(list) != 1 || list[0].Version != "1.2.0" || !list[0].Verified {
+		t.Fatalf("list: %+v", list)
+	}
+}
+
+func TestFatalEventKillsAHangingProcess(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, func(c *Config) { c.StopGrace = 200 * time.Millisecond })
+	proxy := parseNode(t, map[string]any{"link": "fake://fatal-hang"})
+	started := time.Now()
+	_, _ = proxy.DialContext(context.Background(), tcpMetadata(t, "127.0.0.1:1"))
+	pid := readPid(t, home, "fake://fatal-hang")
+	waitFor(t, "fatal process exit", 3*time.Second, func() bool {
+		state, _ := stateOf(m, "fake://fatal-hang")
+		return state == stateFailed
+	})
+	if !processGone(pid) {
+		t.Fatal("process that emitted fatal outlived its grace period")
+	}
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Fatalf("fatal kill took %s", elapsed)
+	}
+	if _, reason := stateOf(m, "fake://fatal-hang"); !strings.Contains(reason, "fatal after ready") {
+		t.Fatalf("reason %q", reason)
+	}
+}
+
+func TestStopAllFencesNewStartsAndEgress(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, nil)
+	proxy := parseNode(t, map[string]any{"link": "fake://ok/after-stop"})
+	m.StopAll()
+	_, err := proxy.DialContext(context.Background(), tcpMetadata(t, "127.0.0.1:1"))
+	if err == nil || !strings.Contains(err.Error(), "stopped") {
+		t.Fatalf("dial after StopAll: %v", err)
+	}
+	m.mu.Lock()
+	egress := m.egress
+	m.mu.Unlock()
+	if egress != nil {
+		t.Fatal("egress was recreated after StopAll")
+	}
+}
+
+func TestConcurrentStopAllWaitsForInFlightStart(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, func(c *Config) { c.ReadyTimeout = time.Minute })
+	proxy := parseNode(t, map[string]any{"link": "fake://slow-ready/stop-race"})
+	done := make(chan error, 1)
+	go func() {
+		_, err := proxy.DialContext(context.Background(), tcpMetadata(t, "127.0.0.1:1"))
+		done <- err
+	}()
+	pid := readPid(t, home, "fake://slow-ready/stop-race")
+	var stops sync.WaitGroup
+	for range 4 {
+		stops.Add(1)
+		go func() {
+			defer stops.Done()
+			m.StopAll()
+		}()
+	}
+	stops.Wait()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "stopped") {
+			t.Fatalf("dial: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("waiting dial was not released by StopAll")
+	}
+	if !processGone(pid) {
+		t.Fatal("process outlived concurrent StopAll")
+	}
+}

@@ -173,6 +173,7 @@ func (m *Manager) readEvents(n *node, p *process) {
 			m.mu.Lock()
 			p.fatal = message
 			m.mu.Unlock()
+			time.AfterFunc(m.cfg.StopGrace, p.kill)
 		}
 	}
 	_, _ = io.Copy(io.Discard, p.stdout)
@@ -267,12 +268,31 @@ func (d frontDialer) DialContext(ctx context.Context, network, address string) (
 }
 
 func (d frontDialer) ListenPacket(ctx context.Context, network, _ string, rAddrPort netip.AddrPort) (net.PacketConn, error) {
+	if !d.m.track(d.n, d.p) {
+		return nil, errProcessGone
+	}
 	local := "127.0.0.1:0"
 	if rAddrPort.Addr().Is6() && !rAddrPort.Addr().Is4In6() {
 		local = "[::1]:0"
 	}
 	var config net.ListenConfig
-	return config.ListenPacket(ctx, network, local)
+	conn, err := config.ListenPacket(ctx, network, local)
+	if err != nil {
+		d.m.release(d.n, d.p)
+		return nil, err
+	}
+	return &trackedPacketConn{PacketConn: conn, release: func() { d.m.release(d.n, d.p) }}, nil
+}
+
+type trackedPacketConn struct {
+	net.PacketConn
+	once    sync.Once
+	release func()
+}
+
+func (c *trackedPacketConn) Close() error {
+	c.once.Do(c.release)
+	return c.PacketConn.Close()
 }
 
 type trackedConn struct {

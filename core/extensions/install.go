@@ -39,7 +39,7 @@ func extensionsRoot(home string) string {
 	return filepath.Join(home, extensionsDirName)
 }
 
-// findInstallation picks the highest installed version of id that speaks ProtocolVersion.
+// findInstallation picks the highest installed version of id that speaks ProtocolVersion and verifies on disk.
 func findInstallation(home, id string) (installation, error) {
 	if !validID.MatchString(id) {
 		return installation{}, fmt.Errorf("invalid extension id %q", id)
@@ -52,7 +52,7 @@ func findInstallation(home, id string) (installation, error) {
 	if err != nil {
 		return installation{}, err
 	}
-	var best *installation
+	var candidates []installation
 	var incompatible []int
 	for _, entry := range entries {
 		if !entry.IsDir() || entry.Name() == dataDirName {
@@ -67,12 +67,23 @@ func findInstallation(home, id string) (installation, error) {
 			incompatible = append(incompatible, manifest.Protocol...)
 			continue
 		}
-		if best == nil || compareVersions(manifest.Version, best.Version) > 0 {
-			best = &installation{Manifest: manifest, dir: dir}
-		}
+		candidates = append(candidates, installation{Manifest: manifest, dir: dir})
 	}
-	if best != nil {
-		return *best, nil
+	sort.Slice(candidates, func(i, j int) bool {
+		return compareVersions(candidates[i].Version, candidates[j].Version) > 0
+	})
+	var invalid error
+	for _, candidate := range candidates {
+		if err := verifyExecutable(candidate); err != nil {
+			if invalid == nil {
+				invalid = err
+			}
+			continue
+		}
+		return candidate, nil
+	}
+	if invalid != nil {
+		return installation{}, invalid
 	}
 	if len(incompatible) > 0 {
 		return installation{}, fmt.Errorf("installed version speaks protocol %v, this Core speaks %v", incompatible, SupportedProtocols)

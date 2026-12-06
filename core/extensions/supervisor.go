@@ -117,6 +117,10 @@ func (m *Manager) acquire(ctx context.Context, a *Adapter) (*process, error) {
 		return nil, unavailable(a.id, a.invalid)
 	}
 	m.mu.Lock()
+	if m.closing {
+		m.mu.Unlock()
+		return nil, unavailable(a.id, errStopped.Error())
+	}
 	n := m.nodeLocked(a)
 	waited := false
 	for {
@@ -231,6 +235,9 @@ func (m *Manager) evictLocked() bool {
 }
 
 func (m *Manager) startLocked(n *node) error {
+	if m.closing {
+		return errStopped
+	}
 	if m.liveLocked() >= m.cfg.MaxLive && !m.evictLocked() {
 		return fmt.Errorf("%d %w", m.cfg.MaxLive, errFull)
 	}
@@ -242,7 +249,11 @@ func (m *Manager) startLocked(n *node) error {
 	n.lastUse = time.Now()
 	gen := n.gen
 	m.logf(LevelInfo, "%s starting", n.tag)
-	m.cfg.Spawn("extension "+n.tag, func() { m.run(n, gen) })
+	m.starts.Add(1)
+	m.cfg.Spawn("extension "+n.tag, func() {
+		defer m.starts.Done()
+		m.run(n, gen)
+	})
 	return nil
 }
 
@@ -278,6 +289,9 @@ func (m *Manager) removeLocked(n *node) {
 }
 
 func (m *Manager) egressLocked() (*egressServer, error) {
+	if m.closing {
+		return nil, errStopped
+	}
 	if m.egress == nil {
 		egress, err := newEgressServer(m)
 		if err != nil {

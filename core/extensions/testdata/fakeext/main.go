@@ -1,6 +1,7 @@
 // fakeext is the extension the supervisor tests build and run. Its link picks the behaviour: fake://ok,
-// fake://crash, fake://crash-once, fake://slow-ready, fake://fatal, fake://stubborn (ignores the stop request). A path after the mode
-// only makes links distinct. It reaches targets only through the egress it is given.
+// fake://crash, fake://crash-once, fake://slow-ready, fake://fatal, fake://fatal-hang (emits fatal after ready and
+// ignores the stop request), fake://stubborn (ignores the stop request). A path after the mode only makes links
+// distinct. It reaches targets only through the egress it is given.
 package main
 
 import (
@@ -75,7 +76,7 @@ func run() {
 	}
 	fmt.Fprintf(os.Stderr, "starting %s with egress %s\n", request.Link, request.Egress.Password)
 
-	if mode != "stubborn" {
+	if mode != "stubborn" && mode != "fatal-hang" {
 		go func() {
 			_, _ = io.Copy(io.Discard, reader)
 			os.Exit(0)
@@ -98,6 +99,9 @@ func run() {
 	}
 	front := newFront(request.Egress)
 	emit(map[string]any{"event": "ready", "socks5": front.addr, "username": front.user, "password": front.pass, "udp": true})
+	if mode == "fatal-hang" {
+		emit(map[string]any{"event": "fatal", "message": "fatal after ready"})
+	}
 	select {}
 }
 
