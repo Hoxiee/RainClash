@@ -1,20 +1,24 @@
 # Protocol Extensions
 
-Status: the Core runtime, catalog/describe seam, and the SDK are usable on desktop; installation and the app surface
-are not complete. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the
-original design history, not the current checklist.
+Status: the Core runtime, catalog/describe seam, SDK, and desktop installation are usable; the app surface is not
+complete. This file is the working roadmap. `project/_new/design/extensions/SPEC.md` and `PHASE1.md` are the original
+design history, not the current checklist.
 
 ## Current Pieces
 
 - `core/extensions/` owns the `extension` outbound, supervisor, egress SOCKS5 endpoint, local discovery,
-  `getExtensions`, and `describeExtensions`.
+  `getExtensions`, `describeExtensions`, and the signed desktop installer. Installation is serialized in Core; Dart
+  only requests it.
 - `../rainclash-extensions` owns the process contract SDK and the `openflux`, `qwdtt`, `naive`, and `olcrtc` wrappers.
-  Its `manifest.json` and the shared `protocol.json` fixture are the wire contract.
+  Its `manifest.json` and the shared `protocol.json` fixture are the wire contract; `release.sh` builds, archives,
+  catalogs and signs releases.
 - `<core home>/extensions/catalog.json` is the cached catalog of available entries; Core merges it with installed
-  manifests for `getExtensions`.
+  manifests for `getExtensions`. `catalog.json.sig` is verified against the key pinned in
+  `core/extensions/catalog_key.go` before installation.
 - `lib/subscriptions/imports/subscription/extension_catalog.dart` holds the runtime catalog cache and keeps the
   bundled snapshot as the offline fallback. Import asks Core to describe extension links when it is reachable.
-- `getExtensions` and `describeExtensions` are exposed to Dart; the Extensions page still does not exist.
+- Installs from the signed catalog are marked verified; local developer archives are marked unverified. The
+  Extensions page still does not exist.
 
 ## Invariants
 
@@ -23,7 +27,9 @@ original design history, not the current checklist.
 - Protocol traffic goes through the egress SOCKS5 endpoint. Core owns lifecycle and process state; Dart does not mirror
   it.
 - Extension processes are trusted code. Never download or start an extension without verifying the signed catalog and
-  the artifact hash; a hash stored in the same unsigned manifest is only corruption detection.
+  the artifact hash; a hash stored in the same unsigned manifest is only corruption detection. `verified` means the
+  extension came through the signed catalog; a local developer install is always unverified even when its manifest
+  hash matches.
 - The Go Core is pinned to the app. Extensions may have their own release cadence, but their contract must remain
   compatible with the Core protocol advertised in `CoreInfo.extensionProtocol`.
 
@@ -57,15 +63,17 @@ original design history, not the current checklist.
 
 ### 2. Installation and trust
 
-- [ ] Define the install/update/remove API and one owner for desktop and Android. Do not duplicate download logic in
+- [x] Define the install/update/remove API and one owner for desktop and Android. Do not duplicate download logic in
       the app and Core.
-- [ ] Verify the signed catalog with a pinned Ed25519 key; verify size, hash, and paths before extraction.
-- [ ] Install atomically into a versioned directory and keep the previous valid version for rollback.
-- [ ] Reject symlinks and non-local executable paths; enforce restrictive directory permissions.
-- [ ] Expose install, update, remove, and retry actions to Dart.
-- [ ] Mark local developer installs as unverified in the API and every UI surface.
-- [ ] Add a release pipeline for the extension repository: reproducible builds, manifests, checksums, signatures, and
+- [x] Verify the signed catalog with a pinned Ed25519 key; verify size, hash, and paths before extraction.
+- [x] Install atomically into a versioned directory and keep the previous valid version for rollback.
+- [x] Reject symlinks and non-local executable paths; enforce restrictive directory permissions.
+- [x] Expose install, update, remove, and retry actions to Dart.
+- [x] Mark local developer installs as unverified in the API and every UI surface.
+- [x] Add a release pipeline for the extension repository: reproducible builds, manifests, checksums, signatures, and
       platform artifacts.
+
+Android signed installation still requires the APK/native-library model in section 4; the desktop API is complete.
 
 ### 3. App surface
 
