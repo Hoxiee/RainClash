@@ -71,6 +71,7 @@ const (
 	telegramProxySelfTestMethod    CoreMethod = "telegramProxySelfTest"
 	telegramProxyResetMethod       CoreMethod = "telegramProxyResetConnections"
 	getExtensionsMethod            CoreMethod = "getExtensions"
+	describeExtensionsMethod       CoreMethod = "describeExtensions"
 	updateDnsMethod                CoreMethod = "updateDns"
 	crashMethod                    CoreMethod = "crash"
 	setupConfigMethod              CoreMethod = "setupConfig"

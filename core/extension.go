@@ -39,6 +39,10 @@ func logExtension(level extensions.Level, format string, args ...any) {
 	}
 }
 
-func handleGetExtensions() []extensions.Installed {
-	return extensionManager.List()
+func handleGetExtensions() extensions.Catalog {
+	return extensionManager.Catalog()
+}
+
+func handleDescribeExtensions(args extensions.DescribeArgs) []extensions.Description {
+	return extensionManager.Describe(args.Links)
 }

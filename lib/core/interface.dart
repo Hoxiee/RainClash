@@ -222,6 +222,10 @@ mixin CoreInterface {
 
   FutureOr<CoreMemoryStats?> getMemoryStats();
 
+  Future<Map<String, dynamic>> getExtensions();
+
+  Future<List<Map<String, dynamic>>> describeExtensions(List<String> links);
+
   FutureOr<void> resetTraffic();
 
   FutureOr<void> startLog();
@@ -1176,5 +1180,29 @@ abstract class CoreHandlerInterface with CoreInterface {
       method: CoreMethod.getMemoryStats,
     );
     return data == null ? null : CoreMemoryStats.fromJson(data);
+  }
+
+  @override
+  Future<Map<String, dynamic>> getExtensions() async {
+    return await _invokeMethod<Map<String, dynamic>>(
+          method: CoreMethod.getExtensions,
+        ) ??
+        const {};
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> describeExtensions(
+    List<String> links,
+  ) async {
+    final data = await _invokeMethod<List<dynamic>>(
+      method: CoreMethod.describeExtensions,
+      arguments: {'links': links},
+    );
+    return data == null
+        ? const []
+        : data
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList(growable: false);
   }
 }

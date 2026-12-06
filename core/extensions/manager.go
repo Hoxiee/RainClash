@@ -229,11 +229,19 @@ func (m *Manager) StopAll() {
 
 // Installed is one entry of the getExtensions answer.
 type Installed struct {
-	ID        string `json:"id"`
-	Version   string `json:"version"`
-	Verified  bool   `json:"verified"`
-	Processes int    `json:"processes"`
-	LastError string `json:"lastError"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name,omitempty"`
+	Version   string   `json:"version"`
+	Protocol  []int    `json:"protocol,omitempty"`
+	Schemes   []string `json:"schemes,omitempty"`
+	UDP       bool     `json:"udp,omitempty"`
+	License   string   `json:"license,omitempty"`
+	Upstream  string   `json:"upstream,omitempty"`
+	Maturity  string   `json:"maturity,omitempty"`
+	Verified  bool     `json:"verified"`
+	Processes int      `json:"processes"`
+	Readiness string   `json:"readiness"`
+	LastError string   `json:"lastError"`
 }
 
 func (m *Manager) List() []Installed {
@@ -243,10 +251,17 @@ func (m *Manager) List() []Installed {
 	}
 	result := []Installed{}
 	for _, id := range installedIDs(home) {
-		entry := Installed{ID: id}
+		entry := Installed{ID: id, Readiness: "idle"}
 		inst, err := findInstallation(home, id)
 		if err == nil {
+			entry.Name = inst.Name
 			entry.Version = inst.Version
+			entry.Protocol = inst.Protocol
+			entry.Schemes = inst.Schemes
+			entry.UDP = inst.UDP
+			entry.License = inst.License
+			entry.Upstream = inst.Upstream
+			entry.Maturity = inst.Maturity
 			entry.Verified = true
 		}
 		if err != nil {
@@ -266,6 +281,7 @@ func (m *Manager) List() []Installed {
 			if n.proc != nil {
 				result[i].Processes++
 			}
+			result[i].Readiness = mergeReadiness(result[i].Readiness, n.state)
 			if !installErr && n.lastErr != "" && n.errAt.After(latest) {
 				latest = n.errAt
 				result[i].LastError = n.lastErr
@@ -274,6 +290,27 @@ func (m *Manager) List() []Installed {
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
 	return result
+}
+
+func mergeReadiness(current string, state nodeState) string {
+	rank := func(value string) int {
+		switch value {
+		case "failed":
+			return 3
+		case "backoff":
+			return 2
+		case "starting":
+			return 1
+		case "ready":
+			return 0
+		default:
+			return -1
+		}
+	}
+	if rank(state.String()) > rank(current) {
+		return state.String()
+	}
+	return current
 }
 
 func unavailable(id, reason string) error {

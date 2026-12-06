@@ -64,6 +64,8 @@ enum CoreMethod {
   telegramProxySelfTest,
   telegramProxyResetConnections,
   getMemoryStats,
+  getExtensions,
+  describeExtensions,
   crash,
   setupConfig,
   clearEffect,

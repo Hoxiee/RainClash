@@ -652,6 +652,23 @@ final class RpcCoreApi implements CoreApi, RainClashCoreApi {
   Future<CoreInfo?> coreInfo() async => null;
 
   @override
+  Future<ExtensionCatalog> extensions() => _call(
+    'extensions.list',
+    (result) => ExtensionCatalog.fromJson(_object(result)),
+  );
+
+  @override
+  Future<List<ExtensionDescription>> describeExtensions(List<String> links) =>
+      _call(
+        'extensions.describe',
+        (result) => [
+          for (final item in result as List? ?? const [])
+            if (item is Map) ExtensionDescription.fromJson(_object(item)),
+        ],
+        params: {'links': links},
+      );
+
+  @override
   Future<bool> startListener() async {
     await startEngine();
     return true;

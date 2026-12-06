@@ -200,6 +200,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	telegramProxySelfTestMethod:  withArguments(handleTelegramProxySelfTest),
 	telegramProxyResetMethod:     acknowledged(resetTelegramProxyConnections),
 	getExtensionsMethod:          withoutArguments(handleGetExtensions),
+	describeExtensionsMethod:     withArguments(handleDescribeExtensions),
 	getMemoryStatsMethod:         withoutArguments(handleGetMemoryStats),
 	startLogMethod:               acknowledged(handleStartLog),
 	stopLogMethod:                acknowledged(handleStopLog),

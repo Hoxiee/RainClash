@@ -634,6 +634,11 @@ class CoreController {
     return api.memoryStats();
   }
 
+  Future<ExtensionCatalog> getExtensions() => api.extensions();
+
+  Future<List<ExtensionDescription>> describeExtensions(List<String> links) =>
+      api.describeExtensions(links);
+
   void resetTraffic() {
     api.resetTrafficLegacy();
   }

@@ -14,15 +14,44 @@ const (
 	CommandVersion  = "version"
 )
 
+type Artifact struct {
+	Target            string `json:"target"`
+	URL               string `json:"url"`
+	SHA256            string `json:"sha256,omitempty"`
+	Size              int64  `json:"size,omitempty"`
+	Package           string `json:"package,omitempty"`
+	SigningCertSHA256 string `json:"signingCertSha256,omitempty"`
+}
+
+// CatalogEntry is the metadata shared by a catalog release and an installed manifest.
+type CatalogEntry struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name,omitempty"`
+	Version   string     `json:"version"`
+	Protocol  []int      `json:"protocol"`
+	Schemes   []string   `json:"schemes"`
+	UDP       bool       `json:"udp,omitempty"`
+	License   string     `json:"license,omitempty"`
+	Upstream  string     `json:"upstream,omitempty"`
+	Maturity  string     `json:"maturity,omitempty"`
+	Artifacts []Artifact `json:"artifacts,omitempty"`
+}
+
 // Manifest is <core home>/extensions/<id>/<version>/manifest.json. Executable is relative to that directory and
 // SHA256 is the lowercase hex digest of the executable, checked before every start.
 type Manifest struct {
-	ID         string   `json:"id"`
-	Version    string   `json:"version"`
-	Protocol   []int    `json:"protocol"`
-	Schemes    []string `json:"schemes"`
-	Executable string   `json:"executable"`
-	SHA256     string   `json:"sha256"`
+	ID         string     `json:"id"`
+	Name       string     `json:"name,omitempty"`
+	Version    string     `json:"version"`
+	Protocol   []int      `json:"protocol"`
+	Schemes    []string   `json:"schemes"`
+	UDP        bool       `json:"udp,omitempty"`
+	License    string     `json:"license,omitempty"`
+	Upstream   string     `json:"upstream,omitempty"`
+	Maturity   string     `json:"maturity,omitempty"`
+	Artifacts  []Artifact `json:"artifacts,omitempty"`
+	Executable string     `json:"executable"`
+	SHA256     string     `json:"sha256"`
 }
 
 // Egress is the Core's loopback SOCKS5 endpoint every protocol socket of the extension must go through: TCP

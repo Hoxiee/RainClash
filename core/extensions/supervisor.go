@@ -376,6 +376,9 @@ func (m *Manager) prepare(home string, n *node) (installation, string, error) {
 	if err := verifyExecutable(inst); err != nil {
 		return installation{}, "", err
 	}
+	if err := m.checkVersion(inst); err != nil {
+		return installation{}, "", err
+	}
 	data := dataDir(home, n.id, n.link)
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return installation{}, "", err

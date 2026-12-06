@@ -12,6 +12,8 @@ import 'package:rainclash/models/models.dart'
         CoreMemoryStats,
         Delay,
         DnsQuery,
+        ExtensionCatalog,
+        ExtensionDescription,
         ExternalProvider,
         Group,
         Log,
@@ -48,6 +50,12 @@ CoreCapabilities capabilitiesOf(CapabilitiesInfo info) => CoreCapabilities(
 );
 
 CoreMemoryStats memoryOf(CoreStats stats) => CoreMemoryStats(rss: stats.rss);
+
+ExtensionCatalog extensionCatalogOf(JsonMap json) =>
+    ExtensionCatalog.fromJson(json);
+
+ExtensionDescription extensionDescriptionOf(JsonMap json) =>
+    ExtensionDescription.fromJson(json);
 
 Log logOf(LogEntry entry) => Log(
   logLevel: LogLevel.values.firstWhere(

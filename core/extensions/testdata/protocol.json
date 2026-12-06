@@ -2,9 +2,22 @@
   "protocol": 1,
   "manifest": {
     "id": "openflux",
+    "name": "OpenFlux",
     "version": "0.1.0",
     "protocol": [1],
     "schemes": ["openflux"],
+    "udp": true,
+    "license": "GPL-3.0-or-later",
+    "upstream": "https://github.com/p1neappleXpress/OpenFlux",
+    "maturity": "stable",
+    "artifacts": [
+      {
+        "target": "linux-amd64",
+        "url": "https://example.invalid/openflux",
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "size": 1024
+      }
+    ],
     "executable": "openflux-ext",
     "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
   },

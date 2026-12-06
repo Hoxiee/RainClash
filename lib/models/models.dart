@@ -7,6 +7,7 @@ export 'connection_query.dart';
 export 'config.dart';
 export 'notification.dart';
 export 'core.dart';
+export 'extension.dart';
 export 'ip_quality.dart';
 export 'profile.dart';
 export 'provider_settings.dart';

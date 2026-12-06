@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -80,8 +81,11 @@ func install(t *testing.T, home string, opts installOptions) string {
 			t.Fatal(err)
 		}
 	}
-	manifest, _ := json.Marshal(Manifest{ID: "fake", Version: opts.version, Protocol: opts.protocol,
-		Schemes: []string{"fake"}, Executable: "fakeext", SHA256: digest})
+	manifest, _ := json.Marshal(Manifest{
+		ID: "fake", Name: "Fake", Version: opts.version, Protocol: opts.protocol,
+		Schemes: []string{"fake"}, UDP: true, License: "MIT",
+		Executable: "fakeext", SHA256: digest,
+	})
 	if err := os.WriteFile(filepath.Join(dir, manifestName), manifest, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +320,9 @@ func TestReadyNodeCarriesTCPAndUDPThroughTheEgress(t *testing.T) {
 		t.Fatalf("stderr not redacted:\n%s", logs)
 	}
 	list := m.List()
-	if len(list) != 1 || list[0].ID != "fake" || !list[0].Verified || list[0].Processes != 1 || list[0].Version != "1.0.0" {
+	if len(list) != 1 || list[0].ID != "fake" || !list[0].Verified || list[0].Processes != 1 ||
+		list[0].Version != "1.0.0" || list[0].Name != "Fake" || !list[0].UDP ||
+		list[0].Readiness != "ready" || !slices.Equal(list[0].Schemes, []string{"fake"}) {
 		t.Fatalf("list: %+v", list)
 	}
 }
@@ -879,5 +885,88 @@ func TestConcurrentStopAllWaitsForInFlightStart(t *testing.T) {
 	}
 	if !processGone(pid) {
 		t.Fatal("process outlived concurrent StopAll")
+	}
+}
+
+func TestCatalogMergesAvailableEntriesWithInstalledState(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	catalog, _ := json.Marshal(catalogFile{Entries: []CatalogEntry{{
+		ID: "newproto", Name: "New Protocol", Version: "0.1.0", Protocol: []int{1},
+		Schemes: []string{"newproto"}, UDP: true, License: "MIT", Upstream: "https://example.invalid",
+		Maturity: "beta", Artifacts: []Artifact{{Target: "linux-amd64", URL: "https://example.invalid/a", Size: 7}},
+	}}})
+	if err := os.WriteFile(filepath.Join(home, "extensions", catalogName), catalog, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t, home, nil)
+	got := m.Catalog()
+	if len(got.Available) != 1 || got.Available[0].ID != "newproto" || got.Available[0].Name != "New Protocol" ||
+		!got.Available[0].UDP || len(got.Available[0].Artifacts) != 1 {
+		t.Fatalf("available: %+v", got.Available)
+	}
+	if len(got.Installed) != 1 || got.Installed[0].ID != "fake" || !got.Installed[0].Verified {
+		t.Fatalf("installed: %+v", got.Installed)
+	}
+}
+
+func TestDescribeUsesTheInstalledExtension(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, nil)
+	links := []string{"fake://ok", "unknown://value"}
+	got := m.Describe(links)
+	if len(got) != 2 || got[0].Extension != "fake" || got[0].Name != "fake://ok" || !got[0].UDP ||
+		got[0].Server != "127.0.0.1" || got[0].Error != "" {
+		t.Fatalf("describe fake: %+v", got)
+	}
+	if got[1].Extension != "" || !strings.Contains(got[1].Error, "no extension serves scheme") {
+		t.Fatalf("describe unknown: %+v", got[1])
+	}
+}
+
+func TestDescribeReportsAnAvailableButUninstalledExtension(t *testing.T) {
+	home := t.TempDir()
+	catalog, _ := json.Marshal(catalogFile{Entries: []CatalogEntry{{
+		ID: "newproto", Name: "New Protocol", Version: "0.1.0", Protocol: []int{1}, Schemes: []string{"newproto"},
+	}}})
+	if err := os.MkdirAll(filepath.Join(home, "extensions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "extensions", catalogName), catalog, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t, home, nil)
+	got := m.Describe([]string{"newproto://value"})
+	if len(got) != 1 || got[0].Extension != "newproto" || !strings.Contains(got[0].Error, "not installed") {
+		t.Fatalf("describe: %+v", got)
+	}
+}
+
+func TestVersionCommandRejectsAnIncompatibleExtension(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "extensions", "fake", "1.0.0")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	executable := "#!/bin/sh\nprintf '%s\\n' '{\"id\":\"fake\",\"version\":\"1.0.0\",\"protocol\":[2]}'\n"
+	if err := os.WriteFile(filepath.Join(dir, "fakeext"), []byte(executable), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(executable))
+	manifest, _ := json.Marshal(Manifest{
+		ID: "fake", Version: "1.0.0", Protocol: []int{1}, Schemes: []string{"fake"},
+		Executable: "fakeext", SHA256: hex.EncodeToString(sum[:]),
+	})
+	if err := os.WriteFile(filepath.Join(dir, manifestName), manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t, home, nil)
+	inst, err := findInstallation(home, "fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.checkVersion(inst); err == nil || !strings.Contains(err.Error(), "protocol [2]") {
+		t.Fatalf("version: %v", err)
 	}
 }
