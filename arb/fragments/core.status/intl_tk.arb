@@ -9,7 +9,6 @@
   "coreArchitecture": "Arhitektura",
   "coreBuildTags": "Ýygnama baýdaklary",
   "coreLaunchMode": "Işlediş usuly",
-  "coreModeLibrary": "Prosesiň içindäki kitaphana",
   "coreModeProcess": "Aýratyn proses",
   "coreModeHelper": "Helper arkaly proses",
   "coreWorkingDirectory": "Maglumat katalogy",

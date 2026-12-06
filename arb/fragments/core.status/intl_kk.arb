@@ -9,7 +9,6 @@
   "coreArchitecture": "Архитектура",
   "coreBuildTags": "Жинақтау жалаушалары",
   "coreLaunchMode": "Іске қосу тәсілі",
-  "coreModeLibrary": "Кірістірілген кітапхана",
   "coreModeProcess": "Бөлек процесс",
   "coreModeHelper": "Helper арқылы процесс",
   "coreWorkingDirectory": "Деректер каталогы",

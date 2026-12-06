@@ -326,13 +326,15 @@ class _CoreDetailViewState extends ConsumerState<CoreDetailView> {
 
   String _launchMode(CoreInfo info) {
     final l10n = context.appLocalizations;
-    if (info.platform == 'android') return l10n.coreModeLibrary;
-    return switch (ref.read(coreHandlerProvider).processOwner) {
+    final owner = ref.read(coreHandlerProvider).processOwner;
+    if (owner == null) {
+      return info.platform == 'android' ? l10n.coreModeProcess : l10n.unknown;
+    }
+    return switch (owner) {
       CoreProcessOwner.direct => l10n.coreModeProcess,
       CoreProcessOwner.helper => l10n.coreModeHelper,
       CoreProcessOwner.windowsElevated => l10n.coreModeElevated,
       CoreProcessOwner.macosHelper => l10n.coreModePrivilegedHelper,
-      null => l10n.unknown,
     };
   }
 

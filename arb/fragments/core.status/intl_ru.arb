@@ -9,7 +9,6 @@
   "coreArchitecture": "Архитектура",
   "coreBuildTags": "Флаги сборки",
   "coreLaunchMode": "Способ запуска",
-  "coreModeLibrary": "Встроенная библиотека",
   "coreModeProcess": "Отдельный процесс",
   "coreModeHelper": "Процесс через Helper",
   "coreWorkingDirectory": "Каталог данных",

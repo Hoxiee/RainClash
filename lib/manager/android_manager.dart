@@ -192,6 +192,13 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   }
 
   @override
+  void onCoreLost() {
+    ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+    unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
+    super.onCoreLost();
+  }
+
+  @override
   void onServiceStopped() {
     unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
     super.onServiceStopped();

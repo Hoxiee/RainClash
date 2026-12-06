@@ -9,7 +9,6 @@
   "coreArchitecture": "Architecture",
   "coreBuildTags": "Build flags",
   "coreLaunchMode": "Execution mode",
-  "coreModeLibrary": "In-process library",
   "coreModeProcess": "Separate process",
   "coreModeHelper": "Process via Helper",
   "coreWorkingDirectory": "Data directory",

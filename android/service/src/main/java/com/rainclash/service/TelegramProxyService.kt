@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.google.gson.Gson
@@ -22,7 +23,7 @@ import com.rainclash.common.GlobalState
 import com.rainclash.common.ensureNotificationChannel
 import com.rainclash.common.startForeground
 import com.rainclash.common.toPendingIntent
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -95,7 +96,9 @@ object TelegramProxy {
             addProperty("method", method)
             add("arguments", arguments)
         }
-        Core.invokeMethod(data.toString()) {}
+        CoreBridge.invokeMethod(data.toString(), onResult = {}, onError = { error ->
+            Log.w("RainClash", "Telegram proxy call failed: $error")
+        })
     }
 }
 

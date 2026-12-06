@@ -9,11 +9,12 @@ import android.os.IBinder
 import android.os.Looper
 import com.rainclash.common.GlobalState
 import com.rainclash.common.intent
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
 import com.rainclash.service.ManagedService
 import com.rainclash.service.NetworkObserver
 import com.rainclash.service.ProxyService
 import com.rainclash.service.ServiceConfig
+import com.rainclash.service.TelegramProxy
 import com.rainclash.service.VpnService
 import com.rainclash.service.models.VpnOptions
 import kotlinx.coroutines.Dispatchers
@@ -26,11 +27,34 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 object ServiceController {
     private val lock = Mutex()
     private var binding: ManagedServiceBinding? = null
+
+    init {
+        CoreBridge.addCoreLostListener {
+            GlobalState.launch {
+                val token = ServiceState.captureRequestToken()
+                val wasRunning = lock.withLock {
+                    if (runtime == null) {
+                        reapplyTelegramProxy()
+                        return@withLock false
+                    }
+                    GlobalState.log("Core process was lost")
+                    tearDownServices()
+                    release()
+                    reapplyTelegramProxy()
+                    true
+                }
+                if (wasRunning) {
+                    ServiceState.handleServiceLost(token)
+                }
+            }
+        }
+    }
 
     @Volatile
     internal var runtime: ServiceRuntime? = null
@@ -46,13 +70,15 @@ object ServiceController {
         clearBinding()
         runtime = null
         ServiceConfig.onDemandPaused.value = false
-        Core.stopListener()
+        CoreBridge.stopListener()
     }
 
-    fun invokeMethod(data: String, callback: (ByteArray) -> Unit): Result<Unit> = runCatching {
-        Core.invokeMethod(data) { result ->
-            callback(result ?: ByteArray(0))
-        }
+    fun invokeMethod(
+        data: String,
+        callback: (ByteArray) -> Unit,
+        onError: (String) -> Unit,
+    ): Result<Unit> = runCatching {
+        CoreBridge.invokeMethod(data, callback, onError)
     }
 
     suspend fun quickSetup(
@@ -60,18 +86,33 @@ object ServiceController {
         setupParams: String,
     ): Result<String> = runCatching {
         NetworkObserver.start()
-        suspendCancellableCoroutine { continuation ->
-            Core.quickSetup(initParams, setupParams) { result ->
-                continuation.resume(result.orEmpty())
+        check(connectCore()) { "Core service is not connected" }
+        val response = withTimeoutOrNull(CORE_SETUP_TIMEOUT_MILLIS) {
+            suspendCancellableCoroutine { continuation ->
+                CoreBridge.quickSetup(
+                    initParams = initParams,
+                    setupParams = setupParams,
+                    onResult = { result ->
+                        if (continuation.isActive) continuation.resume(result)
+                    },
+                    onError = { message ->
+                        if (continuation.isActive) continuation.resume(message)
+                    },
+                )
             }
         }
+        response ?: "Core setup timed out"
     }
 
     fun setEventListener(callback: ((ByteArray) -> Unit)?): Result<Unit> = runCatching {
-        Core.updateEventListener(callback)
+        CoreBridge.setEventListener(callback)
     }
 
     suspend fun start(options: VpnOptions): Boolean = lock.withLock {
+        if (!connectCore()) {
+            GlobalState.log("Unable to connect to the core process")
+            return@withLock false
+        }
         VpnUserStop.clear()
         ServiceConfig.updateVpnOptions(options)
         val nextIntent = if (options.enable) {
@@ -108,12 +149,18 @@ object ServiceController {
             return@withLock false
         }
 
-        Core.startListener()
+        CoreBridge.startListener()
         runtime = ServiceRuntime(
             vpn = options.enable,
             startedAtMillis = runtime?.startedAtMillis ?: System.currentTimeMillis(),
         )
+        reapplyTelegramProxy()
         true
+    }
+
+    // TelegramProxyService survives a Core restart; hand its desired state to the new Core.
+    private fun reapplyTelegramProxy() {
+        TelegramProxy.desiredParams?.let(TelegramProxy::invoke)
     }
 
     suspend fun setOnDemandPaused(paused: Boolean, fullStop: Boolean): Boolean = lock.withLock {
@@ -123,7 +170,11 @@ object ServiceController {
         if (applied) {
             ServiceConfig.onDemandPaused.value = paused
             if (paused && ServiceConfig.vpnOptions?.onDemandCloseConnections == true) {
-                Core.invokeMethod("{\"method\":\"closeConnections\",\"arguments\":null}") {}
+                CoreBridge.invokeMethod(
+                    "{\"method\":\"closeConnections\",\"arguments\":null}",
+                    onResult = {},
+                    onError = { error -> GlobalState.log("Unable to close connections: $error") },
+                )
             }
         }
         applied
@@ -155,6 +206,20 @@ object ServiceController {
                 }
         }
     }
+
+    // The core process normally binds during engine startup; native starts
+    // (Always-on VPN, QS tile) can reach the service first.
+    private suspend fun connectCore(): Boolean =
+        withTimeoutOrNull(CORE_CONNECT_TIMEOUT_MILLIS) {
+            suspendCancellableCoroutine { continuation ->
+                CoreBridge.connect(GlobalState.application) { connected ->
+                    if (continuation.isActive) continuation.resume(connected)
+                }
+            }
+        } ?: false
+
+    private const val CORE_CONNECT_TIMEOUT_MILLIS = 10_000L
+    private const val CORE_SETUP_TIMEOUT_MILLIS = 60_000L
 
     private fun handleServiceDisconnected(
         disconnectedBinding: ManagedServiceBinding,

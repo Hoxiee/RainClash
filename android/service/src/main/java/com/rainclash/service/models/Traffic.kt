@@ -1,7 +1,7 @@
 package com.rainclash.service.models
 
 import com.rainclash.common.GlobalState
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
 import com.google.gson.Gson
 
 private val gson = Gson()
@@ -36,7 +36,7 @@ val Traffic.speedText: String
 val Traffic.totalText: String
     get() = "${up.formatBytes}↑  ${down.formatBytes}↓"
 
-fun Core.getTrafficState(onlyStatisticsProxy: Boolean): Traffic? {
+fun CoreBridge.getTrafficState(onlyStatisticsProxy: Boolean): Traffic? {
     return runCatching {
         gson.fromJson(getTraffic(onlyStatisticsProxy), Traffic::class.java)
     }.onFailure { error ->
@@ -44,7 +44,7 @@ fun Core.getTrafficState(onlyStatisticsProxy: Boolean): Traffic? {
     }.getOrNull()
 }
 
-fun Core.getTotalTrafficState(onlyStatisticsProxy: Boolean): Traffic? {
+fun CoreBridge.getTotalTrafficState(onlyStatisticsProxy: Boolean): Traffic? {
     return runCatching {
         gson.fromJson(getTotalTraffic(onlyStatisticsProxy), Traffic::class.java)
     }.onFailure { error ->
@@ -52,6 +52,6 @@ fun Core.getTotalTrafficState(onlyStatisticsProxy: Boolean): Traffic? {
     }.getOrNull()
 }
 
-fun Core.getSpeedTrafficText(onlyStatisticsProxy: Boolean): String {
+fun CoreBridge.getSpeedTrafficText(onlyStatisticsProxy: Boolean): String {
     return getTrafficState(onlyStatisticsProxy)?.speedText.orEmpty()
 }

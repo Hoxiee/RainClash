@@ -9,7 +9,6 @@
   "coreArchitecture": "Arquitectura",
   "coreBuildTags": "Etiquetas de compilación",
   "coreLaunchMode": "Modo de ejecución",
-  "coreModeLibrary": "Biblioteca en el proceso",
   "coreModeProcess": "Proceso independiente",
   "coreModeHelper": "Proceso mediante Helper",
   "coreWorkingDirectory": "Directorio de datos",

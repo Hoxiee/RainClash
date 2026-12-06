@@ -9,7 +9,6 @@
   "coreArchitecture": "架构",
   "coreBuildTags": "构建标志",
   "coreLaunchMode": "运行方式",
-  "coreModeLibrary": "进程内动态库",
   "coreModeProcess": "独立进程",
   "coreModeHelper": "通过 Helper 运行",
   "coreWorkingDirectory": "数据目录",

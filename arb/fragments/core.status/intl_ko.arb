@@ -9,7 +9,6 @@
   "coreArchitecture": "아키텍처",
   "coreBuildTags": "빌드 플래그",
   "coreLaunchMode": "실행 방식",
-  "coreModeLibrary": "프로세스 내 라이브러리",
   "coreModeProcess": "별도 프로세스",
   "coreModeHelper": "Helper를 통한 프로세스",
   "coreWorkingDirectory": "데이터 폴더",

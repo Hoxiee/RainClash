@@ -4,6 +4,8 @@ import com.rainclash.ServiceController
 import com.rainclash.ServiceState
 import com.rainclash.service.ServiceConfig
 import com.rainclash.common.Components
+import com.rainclash.common.GlobalState
+import com.rainclash.core.CoreBridge
 import com.rainclash.models.SharedState
 import com.rainclash.service.NetworkObserver
 import com.rainclash.service.TelegramProxy
@@ -27,9 +29,11 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var scope: CoroutineScope
     private val gson = Gson()
     private var commandRevision = 0
+    private val coreLostListener = { notifyCoreLost() }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        CoreBridge.cleanupRequests(binding.applicationContext)
         messenger = binding.binaryMessenger
         channel = MethodChannel(messenger, SERVICE_CHANNEL)
         channel.setMethodCallHandler(this)
@@ -51,13 +55,15 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             messenger.makeBackgroundTaskQueue(),
         )
         coreChannel.setMethodCallHandler(::onCoreMethodCall)
+        CoreBridge.addCoreLostListener(coreLostListener)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         coreChannel.setMethodCallHandler(null)
-        scope.cancel()
+        CoreBridge.removeCoreLostListener(coreLostListener)
         ServiceController.setEventListener(null)
+        scope.cancel()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -99,6 +105,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun initialize(result: MethodChannel.Result) {
+        CoreBridge.connect(GlobalState.application)
         NetworkObserver.start()
         ServiceController.setEventListener(::sendEvent)
             .onSuccess { result.success("") }
@@ -116,9 +123,11 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             result.error("INVALID_ARGUMENT", "Method call payload must be a string", null)
             return
         }
-        ServiceController.invokeMethod(data) { response ->
-            result.success(response)
-        }.onFailure { error ->
+        ServiceController.invokeMethod(
+            data = data,
+            callback = { response -> result.success(response) },
+            onError = { message -> result.error("CORE_ERROR", message, null) },
+        ).onFailure { error ->
             result.error("CORE_ERROR", error.message, null)
         }
     }
@@ -157,6 +166,12 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     // Read on the platform thread, where start and stop arrive: revision and intent are one instant.
+    private fun notifyCoreLost() {
+        scope.launch(Dispatchers.Main) {
+            channel.invokeMethod("coreLost", null)
+        }
+    }
+
     fun notifyStopped() {
         scope.launch(Dispatchers.Main) {
             if (!ServiceState.isRunRequested) {

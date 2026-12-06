@@ -7,12 +7,14 @@ import android.net.ProxyInfo
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import androidx.core.content.getSystemService
 import com.rainclash.common.AccessControlMode
 import com.rainclash.common.GlobalState
 import com.rainclash.common.R as CommonR
 import com.rainclash.common.VpnTakeover
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
+import com.rainclash.core.ITunCallbacks
 import com.rainclash.service.models.CIDR
 import com.rainclash.service.models.VpnOptions
 import com.rainclash.service.models.getIpv4RouteAddress
@@ -21,6 +23,7 @@ import com.rainclash.service.models.toCIDR
 import com.rainclash.service.models.tunMtu
 import com.rainclash.service.models.tunOptions
 import com.rainclash.service.modules.ServiceModules
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import android.net.VpnService as SystemVpnService
@@ -91,16 +94,6 @@ class VpnService : SystemVpnService(), ManagedService {
             }
         }
 
-    override fun onLowMemory() {
-        Core.forceGC()
-        super.onLowMemory()
-    }
-
-    override fun onTrimMemory(level: Int) {
-        trimCoreMemory(level)
-        super.onTrimMemory(level)
-    }
-
     inner class LocalBinder : Binder() {
         val service: VpnService
             get() = this@VpnService
@@ -150,7 +143,7 @@ class VpnService : SystemVpnService(), ManagedService {
                     ),
                 )
             }
-            establish()?.detachFd()
+            establish()
                 ?: error("VPN establishment was rejected by the system")
         }
         VpnTakeover.clear()
@@ -163,11 +156,43 @@ class VpnService : SystemVpnService(), ManagedService {
                 // then hangs until it times out. Tear the VPN down instead of
                 // reporting a start that only looks successful.
                 check(
-                    Core.startTun(
+                    CoreBridge.startTun(
                         fd = fd,
-                        protect = this::protect,
-                        resolveUid = this::resolveUid,
-                        resolvePackage = this::resolvePackage,
+                        callbacks = object : ITunCallbacks.Stub() {
+                            override fun protect(fd: ParcelFileDescriptor?): Boolean {
+                                if (fd == null) return false
+                                return try {
+                                    this@VpnService.protect(fd.fd)
+                                } catch (_: Exception) {
+                                    false
+                                } finally {
+                                    runCatching { fd.close() }
+                                }
+                            }
+
+                            override fun resolveUid(
+                                protocol: Int,
+                                sourceHost: String?,
+                                sourcePort: Int,
+                                targetHost: String?,
+                                targetPort: Int,
+                            ): Int = runCatching {
+                                this@VpnService.resolveUid(
+                                    protocol,
+                                    InetSocketAddress(
+                                        InetAddress.getByName(sourceHost.orEmpty()),
+                                        sourcePort,
+                                    ),
+                                    InetSocketAddress(
+                                        InetAddress.getByName(targetHost.orEmpty()),
+                                        targetPort,
+                                    ),
+                                )
+                            }.getOrDefault(-1)
+
+                            override fun resolvePackage(uid: Int): String =
+                                this@VpnService.resolvePackage(uid)
+                        },
                         stack = options.stack,
                         address = options.tunAddress,
                         dns = options.tunDns,
@@ -177,6 +202,8 @@ class VpnService : SystemVpnService(), ManagedService {
             } catch (error: Exception) {
                 stopTunLocked()
                 throw error
+            } finally {
+                fd.close()
             }
         }
     }
@@ -283,7 +310,7 @@ class VpnService : SystemVpnService(), ManagedService {
         if (!paused) {
             if (!tunRunning) handleStart(requireNotNull(startedOptions))
         }
-        val applied = Core.setOnDemandPaused(paused, fullStop)
+        val applied = CoreBridge.setOnDemandPaused(paused, fullStop)
         if (applied && paused) stopTunLocked()
         applied
     }
@@ -314,7 +341,7 @@ class VpnService : SystemVpnService(), ManagedService {
 
     private fun stopTunLocked() {
         if (tunRunning) {
-            Core.stopTun()
+            CoreBridge.stopTun()
             tunRunning = false
         }
     }

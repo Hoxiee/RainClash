@@ -7,10 +7,11 @@ import (
 	"github.com/metacubex/mihomo/constant"
 )
 
-// Android copies a reply into the Java heap three times and the desktop IPC
+// Android carries replies through a Binder transaction, whose shared 1 MiB
+// budget leaves no room for the envelope and the Java copies; the desktop IPC
 // frame stops at maxIPCFrameSize. The directory name is mirrored in Dart.
 const (
-	responseSpillThreshold = 1 << 20
+	responseSpillThreshold = 256 << 10
 	spilledResponseDirName = "responses"
 )
 

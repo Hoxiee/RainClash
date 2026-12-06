@@ -13,10 +13,11 @@ import 'interface.dart';
 import 'method.dart';
 import 'spill.dart';
 
-class CoreLib extends CoreHandlerInterface {
+class CoreLib extends CoreHandlerInterface with ServiceListener {
   static CoreLib? _instance;
 
   final Service? _service;
+  bool _listening = false;
   final _lifecycleScheduler = SerialTaskScheduler();
 
   Completer<bool> _connectedCompleter = Completer<bool>();
@@ -27,7 +28,10 @@ class CoreLib extends CoreHandlerInterface {
   bool _initialized = false;
   bool _closed = false;
 
-  CoreLib._internal() : _service = service;
+  CoreLib._internal() : _service = service {
+    _service?.addListener(this);
+    _listening = _service != null;
+  }
 
   @visibleForTesting
   CoreLib.scoped(Service this._service);
@@ -175,7 +179,19 @@ class CoreLib extends CoreHandlerInterface {
 
   Future<CoreLifecycleResult> _close() async {
     _closed = true;
+    if (_listening) {
+      _listening = false;
+      _service?.removeListener(this);
+    }
     return _stop(allowClosed: true);
+  }
+
+  @override
+  void onCoreLost() {
+    if (_closed) return;
+    _connectionGeneration++;
+    _resetConnection();
+    _initialized = false;
   }
 
   // The foreground service owns the relay here: it has to outlive this engine and

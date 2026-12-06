@@ -17,6 +17,10 @@ import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
 
 class _CoreInfoHandler extends CoreHandlerInterface {
+  _CoreInfoHandler({this.platform = 'linux'});
+
+  final String platform;
+
   @override
   Future<CoreLifecycleResult> start() async => const CoreLifecycleResult(
     revision: 1,
@@ -44,7 +48,7 @@ class _CoreInfoHandler extends CoreHandlerInterface {
             'rainCoreVersion': 'v1.19.34-rain.2',
             'mihomoVersion': 'v1.19.34',
             'goVersion': 'go1.27.0',
-            'platform': 'linux',
+            'platform': platform,
             'architecture': 'amd64',
             'buildTime': '2026-10-02T08:05:06.123Z',
             'tags': ['with_gvisor'],
@@ -71,7 +75,7 @@ class _IncompleteCoreInfoHandler extends _CoreInfoHandler {
             'rainCoreVersion': 'v1.19.34-rain.2',
             'mihomoVersion': 'v1.19.34',
             'goVersion': 'go1.27.0',
-            'platform': 'linux',
+            'platform': platform,
             'architecture': 'amd64',
             'buildTime': '2026-10-02T08:05:06.123Z',
             'tags': ['with_gvisor'],
@@ -162,6 +166,42 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('/home/rainclash/.config'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Android names the separate Core process as its launch mode', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        coreHandlerProvider.overrideWithValue(
+          CoreController.scoped(_CoreInfoHandler(platform: 'android')),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          includeNavigatorKey: false,
+          homeBuilder: (child) => Scaffold(body: child),
+          child: const CoreDetailView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Execution mode'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Separate process'), findsOneWidget);
+    expect(find.text('In-process library'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

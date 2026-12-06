@@ -35,6 +35,8 @@ abstract mixin class ServiceListener {
 
   void onServiceStopped() {}
 
+  void onCoreLost() {}
+
   void onOnDemandPause(bool paused) {}
 
   void onTelegramProxyStopped() {}
@@ -78,6 +80,9 @@ class Service {
             'on-demand pause',
             (listener) => listener.onOnDemandPause(call.arguments == true),
           );
+          break;
+        case 'coreLost':
+          _dispatch('core loss', (listener) => listener.onCoreLost());
           break;
         case 'telegramProxyStopped':
           _dispatch(

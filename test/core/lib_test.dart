@@ -118,6 +118,17 @@ void main() {
       expect(service.calls, ['init', 'syncState']);
     });
 
+    test('a lost core starts a fresh connection through init again', () async {
+      await lib.start();
+      service.calls.clear();
+
+      lib.onCoreLost();
+      final result = await lib.start();
+
+      expect(result.outcome, CoreLifecycleOutcome.applied);
+      expect(service.calls, ['init', 'syncState']);
+    });
+
     test('coalesces a second start while already connected', () async {
       await lib.start();
       service.calls.clear();

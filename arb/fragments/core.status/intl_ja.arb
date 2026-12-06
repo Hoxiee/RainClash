@@ -9,7 +9,6 @@
   "coreArchitecture": "アーキテクチャ",
   "coreBuildTags": "ビルドフラグ",
   "coreLaunchMode": "実行方式",
-  "coreModeLibrary": "プロセス内ライブラリ",
   "coreModeProcess": "独立したプロセス",
   "coreModeHelper": "Helper 経由のプロセス",
   "coreWorkingDirectory": "データフォルダー",

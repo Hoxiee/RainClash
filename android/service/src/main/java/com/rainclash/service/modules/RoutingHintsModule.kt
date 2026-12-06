@@ -7,7 +7,7 @@ import android.os.PowerManager
 import androidx.core.content.getSystemService
 import com.google.gson.Gson
 import com.rainclash.common.receiveBroadcastFlow
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -47,7 +47,7 @@ internal class RoutingHintsModule(
             }.map { snapshot() }
                 .onStart { emit(snapshot()) }
                 .distinctUntilChanged()
-                .collect { hints -> Core.setRcxHints(gson.toJson(hints)) }
+                .collect { hints -> CoreBridge.setRcxHints(gson.toJson(hints)) }
         }
     }
 
@@ -78,5 +78,5 @@ internal fun sendNetworkHint(transport: String, id: String, metered: Boolean, po
     val hints = NetworkHints(NetworkHint(transport, id, portal), metered)
     if (hints == lastNetworkHints) return
     lastNetworkHints = hints
-    Core.setRcxHints(gson.toJson(hints))
+    CoreBridge.setRcxHints(gson.toJson(hints))
 }

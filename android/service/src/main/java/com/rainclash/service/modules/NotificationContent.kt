@@ -1,6 +1,6 @@
 package com.rainclash.service.modules
 
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
 import com.rainclash.service.models.NotificationParams
 import com.rainclash.service.models.Traffic
 import com.rainclash.service.models.getTrafficState
@@ -48,10 +48,10 @@ internal val NotificationParams.extended: ExtendedNotificationParams
     get() {
         val detailed = settings.visibility == "detailed"
         val types = if (detailed) settings.components.map { it.type }.toSet() else emptySet()
-        val speed = if ("speed" in types) Core.getTrafficState(onlyStatisticsProxy) else null
-        val total = if ("sessionTraffic" in types) Core.getTotalTrafficState(onlyStatisticsProxy) else null
+        val speed = if ("speed" in types) CoreBridge.getTrafficState(onlyStatisticsProxy) else null
+        val total = if ("sessionTraffic" in types) CoreBridge.getTotalTrafficState(onlyStatisticsProxy) else null
         val server = serverGroup?.takeIf { "currentServer" in types }?.let {
-            runCatching { Core.getNotificationServer(it) }.getOrNull()
+            runCatching { CoreBridge.getNotificationServer(it) }.getOrNull()
         }
         return ExtendedNotificationParams(
             if (detailed) title.ifBlank { "RainClash" } else "RainClash",

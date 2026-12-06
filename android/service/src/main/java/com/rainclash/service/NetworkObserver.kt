@@ -17,7 +17,7 @@ import android.os.HandlerThread
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import com.rainclash.common.GlobalState
-import com.rainclash.core.Core
+import com.rainclash.core.CoreBridge
 import com.rainclash.service.modules.TrustedNetworkMatcher
 import com.rainclash.service.modules.sendNetworkHint
 import kotlinx.coroutines.Job
@@ -213,7 +213,7 @@ object NetworkObserver {
             .distinct()
         if (dnsList != currentDnsList) {
             currentDnsList = dnsList
-            Core.updateDNS(dnsList.joinToString(","))
+            CoreBridge.updateDns(dnsList.joinToString(","))
         }
         val network = preferred?.key ?: return
         connectivity?.getNetworkCapabilities(network)?.let { capabilities ->
@@ -231,7 +231,7 @@ object NetworkObserver {
         // Sockets protected onto the network we left stay bound to it; closing
         // them makes apps reconnect now instead of after a TCP timeout.
         if (currentNetwork != null && currentNetwork != network) {
-            Core.resetNetwork()
+            CoreBridge.resetNetwork()
         }
         currentNetwork = network
     }

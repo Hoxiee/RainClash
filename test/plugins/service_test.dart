@@ -34,6 +34,13 @@ class _RecordingStopListener with ServiceListener {
   void onServiceStopped() => stops++;
 }
 
+class _RecordingCoreLostListener with ServiceListener {
+  var losses = 0;
+
+  @override
+  void onCoreLost() => losses++;
+}
+
 class _ThrowingListener with ServiceListener {
   var called = false;
 
@@ -243,6 +250,21 @@ void main() {
     }
 
     int lastRevision() => calls.last.arguments as int;
+
+    test('core loss reaches listeners through the service channel', () async {
+      final lost = _RecordingCoreLostListener();
+      Service().addListener(lost);
+      addTearDown(() => Service().removeListener(lost));
+
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(const MethodCall('coreLost')),
+            null,
+          );
+
+      expect(lost.losses, 1);
+    });
 
     setUp(() {
       mockChannel((_) async => true);
