@@ -7,6 +7,7 @@
         <service
             android:name=".CoreService"
             android:exported="false"
-            android:process=":core" />
+            android:process=":core"
+            android:stopWithTask="false" />
     </application>
 </manifest>

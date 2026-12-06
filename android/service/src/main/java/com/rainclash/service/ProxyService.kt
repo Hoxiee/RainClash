@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
+import com.rainclash.core.CoreBridge
 import com.rainclash.service.modules.ServiceModules
 
 class ProxyService : Service(), ManagedService {
@@ -28,6 +29,7 @@ class ProxyService : Service(), ManagedService {
     override fun start() {
         try {
             modules.start()
+            CoreBridge.hold(this, this)
         } catch (error: Exception) {
             stop()
             throw error
@@ -42,5 +44,11 @@ class ProxyService : Service(), ManagedService {
         }
     }
 
-    private fun cleanup() = modules.stop()
+    private fun cleanup() {
+        try {
+            modules.stop()
+        } finally {
+            CoreBridge.releaseHold(this)
+        }
+    }
 }

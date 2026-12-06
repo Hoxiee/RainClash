@@ -8,6 +8,8 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -44,6 +46,8 @@ object CoreBridge {
     private val coreLostListeners =
         java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val activeSetups = mutableSetOf<LiveSetup>()
+    private val heldBy: MutableSet<Any> =
+        Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
 
     fun addCoreLostListener(listener: () -> Unit) {
         coreLostListeners.addIfAbsent(listener)
@@ -142,6 +146,40 @@ object CoreBridge {
                 this.context = context.applicationContext
             }
         }
+    }
+
+    // A bound-only service dies with the UI task; keep it started while a run needs it.
+    fun hold(owner: Any, context: Context? = null) {
+        context?.let(::attach)
+        var appContext: Context? = null
+        var shouldStart = false
+        synchronized(lock) {
+            appContext = this.context ?: return
+            shouldStart = heldBy.isEmpty()
+            heldBy.add(owner)
+        }
+        if (!shouldStart) return
+        val target = appContext ?: return
+        try {
+            target.startService(Intent(target, CoreService::class.java))
+        } catch (error: Exception) {
+            synchronized(lock) { heldBy.remove(owner) }
+            Log.w(TAG, "Unable to keep the core service started: ${error.message}")
+        }
+    }
+
+    fun releaseHold(owner: Any) {
+        var appContext: Context? = null
+        var shouldStop = false
+        synchronized(lock) {
+            if (!heldBy.remove(owner)) return
+            appContext = context
+            shouldStop = heldBy.isEmpty()
+        }
+        if (!shouldStop) return
+        val target = appContext ?: return
+        runCatching { target.stopService(Intent(target, CoreService::class.java)) }
+            .onFailure { Log.w(TAG, "Unable to release the core service: ${it.message}") }
     }
 
     /// The process that stages requests also clears files a previous UI run

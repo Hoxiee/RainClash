@@ -168,6 +168,7 @@ class TelegramProxyService : Service() {
         getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
         handler.removeCallbacks(resetRunnable)
         releaseWakeLock()
+        CoreBridge.releaseHold(this)
         super.onDestroy()
     }
 
@@ -186,6 +187,7 @@ class TelegramProxyService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        CoreBridge.hold(this, this)
         TelegramProxy.invoke(params)
         handler.removeCallbacks(renewWakeLock)
         renewWakeLock.run()

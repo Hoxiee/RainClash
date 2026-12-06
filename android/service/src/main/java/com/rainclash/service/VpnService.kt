@@ -294,6 +294,7 @@ class VpnService : SystemVpnService(), ManagedService {
         synchronized(tunLock) { acceptingPause = true }
         try {
             modules.start()
+            CoreBridge.hold(this, this)
             val options = requireNotNull(ServiceConfig.vpnOptions) { "VPN options are missing" }
             synchronized(tunLock) {
                 startedOptions = options
@@ -332,6 +333,7 @@ class VpnService : SystemVpnService(), ManagedService {
             modules.stop()
         } finally {
             stopTun()
+            CoreBridge.releaseHold(this)
         }
     }
 

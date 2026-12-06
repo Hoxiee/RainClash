@@ -195,6 +195,16 @@ class CoreService : Service() {
 
     override fun onBind(intent: Intent): IBinder = binder
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
+        START_NOT_STICKY
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        // No client means the UI process is gone; an orphan started Core must
+        // not outlive the foreground service that asked to keep it.
+        stopSelf()
+        return super.onUnbind(intent)
+    }
+
     override fun onLowMemory() {
         Core.forceGC()
         super.onLowMemory()

@@ -30,7 +30,10 @@ Android lib mode:
   and the TUN descriptor plus its `protect`/UID/package callbacks cross the binder. `CoreBridge` queues calls made
   before the process is connected and reports a lost core so `ServiceController` can tear the VPN down. The binding
   lasts for the UI process, not a VPN run: provider, delay and subscription calls made while stopped still reach the
-  same initialized core, and only process death ends it.
+  same initialized core, and only process death ends it. A foreground VPN/proxy/Telegram run also starts
+  `CoreService` through `CoreBridge.hold`; the started service keeps the core process independent of the UI task, and
+  `releaseHold` returns it to its ordinary lifetime when the last consumer stops. `CoreService` stops itself when its
+  last client unbinds, so a started core cannot outlive the UI process as an orphan.
 - `Core.kt` is the only caller of the generated `Mobile` class, and only `CoreService` calls `Core.kt`; no UI-process
   code loads `libclash.so`. Flutter still crosses MethodChannels through `lib/plugins/service.dart` and Android's
   `ServicePlugin`: `${packageName}/service` for lifecycle commands and Core events, `${packageName}/core` for Core
