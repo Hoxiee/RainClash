@@ -13,7 +13,7 @@
       "highlights": [
         {
           "title": "Conflict diagnostics",
-          "description": "Diagnostics find conflicting VPNs, DPI bypass tools, hosts entries and proxies and fix them.",
+          "description": "Diagnostics find conflicting VPNs, DPI tools, hosts entries and proxies and fix them.",
           "kind": "shield"
         },
         {
@@ -45,7 +45,7 @@
       "highlights": [
         {
           "title": "Диагностика конфликтов",
-          "description": "Диагностика находит конфликтующие VPN, средства обхода DPI, записи hosts и прокси и исправляет их.",
+          "description": "Диагностика находит конфликтующие VPN, DPI-инструменты, записи hosts и прокси и исправляет их.",
           "kind": "shield"
         },
         {
