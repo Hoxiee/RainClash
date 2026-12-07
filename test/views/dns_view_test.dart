@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_app.dart';
+import '../helpers/test_database.dart';
 import '../helpers/test_profiles.dart';
 
 const _profileId = 1;
@@ -24,6 +25,15 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late ProviderContainer container;
+  late TestDatabaseHandle testDatabase;
+
+  setUp(() {
+    testDatabase = useTestDatabase();
+  });
+
+  tearDown(() async {
+    await restoreTestDatabase(testDatabase);
+  });
 
   Future<void> pumpView(WidgetTester tester, {bool profile = false}) async {
     tester.view.physicalSize = const Size(1200, 1000);
@@ -110,7 +120,7 @@ void main() {
   ) async {
     await pumpView(tester);
     final l = currentAppLocalizations;
-    container.read(systemActionProvider.notifier).applyRegion('RU');
+    await container.read(systemActionProvider.notifier).applyRegion('RU');
     await tester.pumpAndSettle();
     expect(config().dnsOverrideKeys, isEmpty);
     setKeys({DnsOverrideKey.ipv6});

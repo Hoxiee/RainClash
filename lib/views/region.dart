@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:collection/collection.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/ip_sources.dart';
@@ -106,7 +108,14 @@ class _RegionViewState extends ConsumerState<RegionView> {
   void _select(String? code) => setState(() => _selectedRegionCode = code);
 
   void _apply() {
-    ref.read(systemActionProvider.notifier).applyRegion(_selectedRegionCode);
+    unawaited(_applyRegion());
+  }
+
+  Future<void> _applyRegion() async {
+    await ref
+        .read(systemActionProvider.notifier)
+        .applyRegion(_selectedRegionCode);
+    if (!mounted) return;
     Navigator.of(context).maybePop();
   }
 

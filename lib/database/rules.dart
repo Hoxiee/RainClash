@@ -91,6 +91,50 @@ class RulesDao extends DatabaseAccessor<Database> with _$RulesDaoMixin {
     return query.map((item) => item.toRule());
   }
 
+  /// Removes [remove] from the global rules and puts [add] above the rest.
+  /// Rules the user added with another target stay.
+  Future<void> replaceGlobalRegionRules({
+    required Iterable<String> remove,
+    required Iterable<String> add,
+  }) async {
+    final removeValues = remove.toSet();
+    final existing = await queryGlobalRules().get();
+    final staleIds = [
+      for (final rule in existing)
+        if (removeValues.contains(rule.rawValue)) rule.id,
+    ];
+    final stale = staleIds.toSet();
+    final present = {
+      for (final rule in existing)
+        if (!stale.contains(rule.id)) rule.rawValue,
+    };
+    final missing = [
+      for (final raw in add)
+        if (Rule.parse(raw) case final rule
+            when !present.contains(rule.rawValue))
+          rule,
+    ];
+    if (staleIds.isEmpty && missing.isEmpty) return;
+    String? topOrder;
+    for (final rule in existing) {
+      if (!stale.contains(rule.id)) {
+        topOrder = rule.order;
+        break;
+      }
+    }
+    final orders = missing.isEmpty
+        ? const <String>[]
+        : indexing.generateNKeysBetween(null, topOrder, missing.length);
+    await attachedDatabase.transaction(() async {
+      if (staleIds.isNotEmpty) {
+        await (delete(rules)..where((t) => t.id.isIn(staleIds))).go();
+      }
+      for (final (index, rule) in missing.indexed) {
+        await putRule(rule.copyWith(order: orders[index]));
+      }
+    });
+  }
+
   SimpleSelectStatement<$RulesTable, RawRule> _ownedBy(int? profileId) {
     return rules.select()
       ..where(

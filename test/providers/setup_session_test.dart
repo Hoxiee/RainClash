@@ -54,6 +54,7 @@ class _TestSetupSession extends SetupSession {
   int saveCalls = 0;
   int startCalls = 0;
   int applyCalls = 0;
+  bool cleared = false;
   final refreshed = <(int, String?)>[];
   Future<bool> Function()? onRefresh;
 
@@ -83,6 +84,11 @@ class _TestSetupSession extends SetupSession {
   @override
   Future<void> addDirectRules(List<String> rawRules) async {
     directRules.add(rawRules);
+  }
+
+  @override
+  Future<void> clearDirectRules() async {
+    cleared = true;
   }
 
   @override
@@ -871,6 +877,7 @@ void main() {
           .read(setupSessionProvider.notifier)
           .finish(connect: false, autoRun: false);
       expect(declined.directRules, isEmpty);
+      expect(declined.cleared, isTrue);
 
       final neutral = _TestSetupSession();
       final second = makeHarness(
@@ -881,6 +888,7 @@ void main() {
           .read(setupSessionProvider.notifier)
           .finish(connect: false, autoRun: false);
       expect(neutral.directRules, isEmpty);
+      expect(neutral.cleared, isTrue);
     });
 
     test('connect starts the connection when it is not running', () async {

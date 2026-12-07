@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_app.dart';
+import '../helpers/test_database.dart';
 import '../helpers/test_profiles.dart';
 
 class _ToggleCase {
@@ -84,8 +85,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late ProviderContainer container;
+  late TestDatabaseHandle testDatabase;
 
   setUp(() {
+    testDatabase = useTestDatabase();
     container = ProviderContainer(
       overrides: [profilesProvider.overrideWith(TestProfiles.new)],
     );
@@ -100,7 +103,10 @@ void main() {
     container.read(viewSizeProvider.notifier).value = const Size(1200, 1000);
   });
 
-  tearDown(() => container.dispose());
+  tearDown(() async {
+    container.dispose();
+    await restoreTestDatabase(testDatabase);
+  });
 
   Future<void> pumpItem(WidgetTester tester, Widget item) async {
     tester.view.physicalSize = const Size(1200, 1000);
@@ -138,13 +144,13 @@ void main() {
   });
 
   group('regional settings', () {
-    void region(String? code) =>
+    Future<void> region(String? code) =>
         container.read(systemActionProvider.notifier).applyRegion(code);
 
     testWidgets('Android shows the region MTU and keeps an explicit choice', (
       tester,
     ) async {
-      region('RU');
+      await region('RU');
       final before = container.read(patchClashConfigProvider);
       await pumpItem(tester, tunItems(isMipsStack: false).first);
       expect(find.text('1500'), findsOneWidget);
@@ -158,7 +164,7 @@ void main() {
       expect(patch.tunOverride.mtu, before.tunOverride.mtu);
       expect(patch.tunOverrideKeys, before.tunOverrideKeys);
       for (final code in ['CN', 'IR', null]) {
-        region(code);
+        await region(code);
         await tester.pumpAndSettle();
         expect(find.text('1420'), findsOneWidget);
       }
@@ -167,7 +173,7 @@ void main() {
     testWidgets('desktop lists the region MTU as an ordinary entry', (
       tester,
     ) async {
-      region('RU');
+      await region('RU');
       await pumpItem(
         tester,
         const TunSection(isDesktop: true, isLinux: false, isWindows: false),
@@ -180,7 +186,7 @@ void main() {
     });
 
     testWidgets('bypass footers no longer list domains', (tester) async {
-      region('CN');
+      await region('CN');
       await pumpItem(tester, const SystemProxySection());
       expect(find.textContaining('zhihu'), findsNothing);
       expect(
@@ -190,7 +196,7 @@ void main() {
       container
           .read(networkSettingProvider.notifier)
           .update((state) => state.copyWith(bypassDomain: ['manual.example']));
-      region('RU');
+      await region('RU');
       expect(container.read(networkSettingProvider).bypassDomain, [
         'manual.example',
       ]);
@@ -200,7 +206,7 @@ void main() {
       tester,
     ) async {
       final l = currentAppLocalizations;
-      region('RU');
+      await region('RU');
       tester.view.physicalSize = const Size(1200, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
