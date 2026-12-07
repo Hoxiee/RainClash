@@ -47,12 +47,13 @@
       "groups": [
         {
           "title": {
-            "ru": "Профили стран",
-            "en": "Country profiles",
-            "zh-CN": "国家配置"
+            "ru": "Профили и приложения",
+            "en": "Profiles and apps",
+            "zh-CN": "配置与应用"
           },
           "pages": [
-            "README.md"
+            "README.md",
+            "apps.md"
           ]
         }
       ]
