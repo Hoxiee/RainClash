@@ -54,7 +54,7 @@
   "setupUnknownError": "L’opération n’a pas abouti. Réessayez ou consultez les détails.",
   "setupReceiptRegion": "Région",
   "setupRegionTitle": "D’où vous connectez-vous ?",
-  "setupRegionStepDescription": "RainClash adapte le DNS, la MTU et les routes directes aux réseaux de votre pays. La langue de l’interface ne change pas.",
+  "setupRegionStepDescription": "RainClash ajoute des routes directes pour votre pays et peut garder les applications locales hors du VPN. La langue de l’interface ne change pas.",
   "setupRegionUnchosen": "Sans choix, vos réglages régionaux actuels restent tels quels.",
   "setupRecommended": "Recommandé",
   "setupDirectTitle": "Sites et applications locaux en direct",

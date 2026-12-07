@@ -2,7 +2,7 @@
   "appRegion": "应用地区",
   "regionalAdaptation": "地区适配",
   "regionTitle": "地区配置",
-  "regionIntro": "根据你所在的国家选择 DNS 服务器、TUN MTU、绕过列表和服务检查。界面语言不会改变。",
+  "regionIntro": "应用你所在国家的绕过列表、TUN MTU、IP 查询服务和服务检查。界面语言不会改变。",
   "regionCustomPreserved": "你自己修改过的值会保持不变。",
   "regionNoChanges": "设置不会改变。",
   "regionApply": "应用地区配置",
@@ -36,7 +36,7 @@
   "regionChangeServices": "服务检查",
   "restoreDefaults": "恢复默认",
   "networkRestoreDefaultsTip": "绕过列表和 TUN MTU 将恢复为所选地区的默认值。",
-  "dnsRestoreDefaultsTip": "将删除所有 DNS 覆写，并重新设置所选地区的 DNS 服务器。",
+  "dnsRestoreDefaultsTip": "将删除所有 DNS 覆写，并重新使用配置本身的 DNS。",
   "serviceAutoCheckActive": "自动检查已启用的服务",
   "serviceAutoCheckAll": "检查所有服务",
   "serviceCheckOnlyWhenConnected": "仅在连接时检查"

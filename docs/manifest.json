@@ -36,6 +36,28 @@
       ]
     },
     {
+      "id": "regions",
+      "dir": "regions",
+      "slug": "regions",
+      "title": {
+        "ru": "Регионы",
+        "en": "Regions",
+        "zh-CN": "地区设置"
+      },
+      "groups": [
+        {
+          "title": {
+            "ru": "Профили стран",
+            "en": "Country profiles",
+            "zh-CN": "国家配置"
+          },
+          "pages": [
+            "README.md"
+          ]
+        }
+      ]
+    },
+    {
       "id": "providers",
       "dir": "providers",
       "slug": "providers",

@@ -2,7 +2,7 @@
   "appRegion": "アプリの地域",
   "regionalAdaptation": "地域設定",
   "regionTitle": "地域プロファイル",
-  "regionIntro": "お住まいの国に合わせて DNS サーバー、TUN の MTU、バイパス一覧、サービス確認を設定します。表示言語は変わりません。",
+  "regionIntro": "お住まいの国のバイパス一覧、TUN の MTU、IP 確認サービス、サービス確認を適用します。表示言語は変わりません。",
   "regionCustomPreserved": "自分で変更した値はそのまま残ります。",
   "regionNoChanges": "設定は変更されません。",
   "regionApply": "地域を適用",
@@ -36,7 +36,7 @@
   "regionChangeServices": "サービス確認",
   "restoreDefaults": "デフォルトに戻す",
   "networkRestoreDefaultsTip": "バイパス一覧と TUN の MTU を、選択中の地域の既定値に戻します。",
-  "dnsRestoreDefaultsTip": "DNS のオーバーライドをすべて削除し、選択中の地域の DNS サーバーを再設定します。",
+  "dnsRestoreDefaultsTip": "DNS のオーバーライドをすべて削除し、プロファイル本来の DNS を再び使用します。",
   "serviceAutoCheckActive": "有効なサービスを自動確認",
   "serviceAutoCheckAll": "すべてのサービスを確認",
   "serviceCheckOnlyWhenConnected": "接続時のみ確認"
