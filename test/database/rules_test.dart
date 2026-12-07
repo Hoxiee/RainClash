@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:rainclash/common/regional/country_profile.dart';
 import 'package:rainclash/database/database.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,5 +37,39 @@ void main() {
     final rules = await database.rulesDao.queryAddedRules(1).get();
 
     expect(rules.map((rule) => rule.id), [1, 2, 3, 4]);
+  });
+
+  test('region rules are replaced while user rules stay', () async {
+    await database.rulesDao.putRule(
+      Rule.parse('DOMAIN-SUFFIX,example.com,DIRECT').copyWith(order: 'a0'),
+    );
+    await database.rulesDao.putRule(
+      Rule.parse('GEOSITE,category-ru,DIRECT').copyWith(order: 'b0'),
+    );
+    await database.rulesDao.putRule(
+      Rule.parse('GEOIP,RU,DIRECT,no-resolve').copyWith(order: 'c0'),
+    );
+
+    await database.rulesDao.replaceGlobalRegionRules(
+      remove: shippedRegionalDirectRules,
+      add: directRulesForCode('IR'),
+    );
+
+    var rules = await database.rulesDao.queryGlobalRules().get();
+    expect(rules.map((rule) => rule.rawValue), [
+      'GEOSITE,category-ir,DIRECT',
+      'GEOIP,IR,DIRECT,no-resolve',
+      'DOMAIN-SUFFIX,example.com,DIRECT',
+    ]);
+
+    await database.rulesDao.replaceGlobalRegionRules(
+      remove: shippedRegionalDirectRules,
+      add: const [],
+    );
+
+    rules = await database.rulesDao.queryGlobalRules().get();
+    expect(rules.map((rule) => rule.rawValue), [
+      'DOMAIN-SUFFIX,example.com,DIRECT',
+    ]);
   });
 }

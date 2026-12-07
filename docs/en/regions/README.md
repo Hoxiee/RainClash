@@ -13,7 +13,7 @@ A region profile keeps the sites and, on Android, the apps of your country outsi
 | TUN MTU | China starts at 9000; the other shipped regions at 1500. |
 | Android app selection | **Smart selection** matches installed apps against lists shipped with the app: package names, package prefixes and SDK class signatures. |
 
-Direct rules are added by the first-run setup when the direct-routes option is on, or by a region preset in the rules editor. Changing the region later under **Settings → App region** applies the regional defaults for the bypass list, TUN MTU, service checks and IP lookup services; values you changed yourself stay. It does not add or remove direct rules. Add the new region's preset and remove the old rules if they no longer apply.
+Direct rules are added by the first-run setup when the direct-routes option is on, or by a region preset in the rules editor. Changing the region later under **Settings → App region** applies the regional defaults for the bypass list, TUN MTU, service checks and IP lookup services, and replaces the previous region's direct rules with the new region's rules. Values you changed yourself stay. The direct-routes switch from the first-run setup controls whether the new region's rules are added.
 
 ## Shipped regions
 
@@ -32,7 +32,7 @@ A skip list keeps global apps such as Telegram, Google, Chrome, Netflix, Spotify
 ## Apply a region
 
 - **First connection.** The setup wizard detects the region from the device time zone and locale, then preselects it. The region step adds direct rules, applies the bypass list and service defaults, and can keep local apps out of the VPN.
-- **Later.** **Settings → App region** changes the regional defaults. Values you changed yourself stay as they are.
+- **Later.** **Settings → App region** changes the regional defaults and replaces the region's direct rules. Values you changed yourself stay as they are.
 - **Existing profile.** The rules editor's presets add the region's direct rules to the list you are editing.
 - **Android apps.** **Access control settings → Smart selection** scans installed apps, previews how many go direct and how many use the VPN, and replaces both manual lists only after you confirm. The access mode does not change.
 

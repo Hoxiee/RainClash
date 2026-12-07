@@ -17,8 +17,9 @@ class SystemAction extends _$SystemAction {
     return ref.read(packagesProvider);
   }
 
-  void applyRegion(String? code) {
+  Future<void> applyRegion(String? code, {bool replaceRules = true}) async {
     final regionCode = sanitizeRegionCode(code);
+    final directRoutes = ref.read(appSettingProvider).setupDirectRoutes;
     final next = withRegionDefaults(
       from: ref.read(appSettingProvider).regionCode,
       to: regionCode,
@@ -32,6 +33,11 @@ class SystemAction extends _$SystemAction {
     ref
         .read(appSettingProvider.notifier)
         .update((state) => state.copyWith(regionCode: regionCode));
+    if (!replaceRules) return;
+    await database.rulesDao.replaceGlobalRegionRules(
+      remove: shippedRegionalDirectRules,
+      add: directRoutes ? directRulesForCode(regionCode) : const [],
+    );
   }
 
   Future<List<String>> getDomesticPackageNames(String regionCode) async {

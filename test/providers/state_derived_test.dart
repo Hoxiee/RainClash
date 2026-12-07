@@ -20,12 +20,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
 
+import '../helpers/test_database.dart';
 import '../helpers/test_profiles.dart';
 
 void main() {
   late ProviderContainer container;
+  late TestDatabaseHandle testDatabase;
 
   setUp(() {
+    testDatabase = useTestDatabase();
     navigationPort = navigation;
     addTearDown(() => navigationPort = null);
     container = ProviderContainer(
@@ -33,8 +36,9 @@ void main() {
     );
   });
 
-  tearDown(() {
+  tearDown(() async {
     container.dispose();
+    await restoreTestDatabase(testDatabase);
   });
 
   test('group derivation sanitizes runtime state and respects clash mode', () {
@@ -1149,7 +1153,7 @@ void main() {
     final setupPatch = container.read(setupPatchProvider);
     await container.read(vpnOptionsProvider.future);
 
-    container.read(systemActionProvider.notifier).applyRegion('RU');
+    await container.read(systemActionProvider.notifier).applyRegion('RU');
 
     final patchConfig = container.read(patchClashConfigProvider);
     expect(patchConfig.dnsOverrideKeys, isEmpty);
@@ -1162,7 +1166,7 @@ void main() {
       container.read(networkSettingProvider).bypassDomain,
     );
 
-    container.read(systemActionProvider.notifier).applyRegion(null);
+    await container.read(systemActionProvider.notifier).applyRegion(null);
     expect(container.read(patchClashConfigProvider), rawPatchConfig);
     expect(container.read(setupPatchProvider), setupPatch);
     expect(

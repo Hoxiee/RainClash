@@ -17,15 +17,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_app.dart';
+import '../helpers/test_database.dart';
 import '../helpers/test_profiles.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late ProviderContainer container;
+  late TestDatabaseHandle testDatabase;
   late Future<RegionDetectionResult?> Function() detect;
 
   setUp(() {
+    testDatabase = useTestDatabase();
     detect = () async =>
         const RegionDetectionResult('CN', RegionDetectionSource.timeZone);
     container = ProviderContainer(
@@ -49,7 +52,10 @@ void main() {
     );
   });
 
-  tearDown(() => container.dispose());
+  tearDown(() async {
+    container.dispose();
+    await restoreTestDatabase(testDatabase);
+  });
 
   Future<void> pumpRegionView(
     WidgetTester tester, {
@@ -180,7 +186,7 @@ void main() {
   );
 
   testWidgets('unchanged saved region disables apply', (tester) async {
-    container.read(systemActionProvider.notifier).applyRegion('RU');
+    await container.read(systemActionProvider.notifier).applyRegion('RU');
     await pumpRegionView(tester);
     expect(tester.widget<prism.IconButton>(applyButton()).onPressed, isNull);
     expect(find.text('What changes'), findsNothing);
@@ -189,7 +195,7 @@ void main() {
   testWidgets('cancelling a country preview leaves stored settings unchanged', (
     tester,
   ) async {
-    container.read(systemActionProvider.notifier).applyRegion('RU');
+    await container.read(systemActionProvider.notifier).applyRegion('RU');
     final stored = container.read(configProvider);
     await pumpRegionView(tester, inSheet: true);
     await choose(tester, 'Iran');

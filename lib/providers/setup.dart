@@ -304,30 +304,16 @@ class SetupSession extends Notifier<SetupSessionState> {
     );
   }
 
-  /// Puts the region's direct rules above the global rules, skipping those
-  /// already present so a repeated setup does not stack copies.
   @protected
-  Future<void> addDirectRules(List<String> rawRules) async {
-    final existing = await database.rulesDao.queryGlobalRules().get();
-    final present = {for (final rule in existing) rule.rawValue};
-    final missing = [
-      for (final raw in rawRules)
-        if (Rule.parse(raw) case final rule
-            when !present.contains(rule.rawValue))
-          rule,
-    ];
-    if (missing.isEmpty) return;
-    final orders = indexing.generateNKeysBetween(
-      null,
-      existing.firstOrNull?.order,
-      missing.length,
+  Future<void> addDirectRules(List<String> rawRules) {
+    return database.rulesDao.replaceGlobalRegionRules(
+      remove: shippedRegionalDirectRules,
+      add: rawRules,
     );
-    await database.transaction(() async {
-      for (final (index, rule) in missing.indexed) {
-        await database.rulesDao.putRule(rule.copyWith(order: orders[index]));
-      }
-    });
   }
+
+  @protected
+  Future<void> clearDirectRules() => addDirectRules(const []);
 
   void offerLink(String link) => state = state.copyWith(pendingLink: link);
   void consumeLink() => state = state.copyWith(clearLink: true);
@@ -369,7 +355,13 @@ class SetupSession extends Notifier<SetupSessionState> {
     final directRules = draft.regionChosen && draft.directRoutes
         ? directRulesForCode(draft.regionCode)
         : const <String>[];
-    if (directRules.isNotEmpty) await addDirectRules(directRules);
+    if (draft.regionChosen) {
+      if (directRules.isNotEmpty) {
+        await addDirectRules(directRules);
+      } else {
+        await clearDirectRules();
+      }
+    }
     if (!ref.mounted) return false;
     final directApps = offersDirectApps
         ? draft.directApps ?? const <String>[]
@@ -377,7 +369,9 @@ class SetupSession extends Notifier<SetupSessionState> {
     ref.read(currentProfileIdProvider.notifier).value = draft.profileId;
     if (draft.regionChosen &&
         draft.regionCode != ref.read(appSettingProvider).regionCode) {
-      ref.read(systemActionProvider.notifier).applyRegion(draft.regionCode);
+      await ref
+          .read(systemActionProvider.notifier)
+          .applyRegion(draft.regionCode, replaceRules: false);
     }
     if (isAndroid) {
       ref

@@ -78,6 +78,13 @@ CountryProfile profileForCode(String? code) =>
 List<String> directRulesForCode(String? code) =>
     _profiles[normalizedRegionCode(code)]?.directRules ?? const [];
 
+/// Every direct rule a shipped region can add. Replacing this set before the
+/// active region's rules keeps a region change from leaving the old country
+/// behind.
+final Set<String> shippedRegionalDirectRules = {
+  for (final code in shippedCountryCodes) ...directRulesForCode(code),
+};
+
 bool hasProfileForCode(String? code) =>
     _profiles.containsKey(normalizedRegionCode(code));
 
