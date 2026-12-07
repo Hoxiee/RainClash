@@ -91,7 +91,7 @@ class Migration {
 
   /// One-off setting changes for upgrades, apart from [currentVersion], which
   /// backups carry and an older app refuses when it is newer than its own.
-  static const upgradeVersion = 5;
+  static const upgradeVersion = 6;
 
   static const Map<int, Config Function(Config config)> _upgrades = {
     1: _resetThemeColors,
@@ -99,6 +99,7 @@ class Migration {
     3: _followSystemColors,
     4: _turnOffSidebarBlur,
     5: _linkSiteLockPresets,
+    6: _enableProcessLookup,
   };
 
   Future<Config> run() async {
@@ -258,6 +259,16 @@ Config _followSystemColors(Config config) {
 // Releases stored sidebar blur on while its switch stayed hidden.
 Config _turnOffSidebarBlur(Config config) =>
     config.copyWith(themeProps: config.themeProps.copyWith(sidebarBlur: false));
+
+// Process rules arrived with lookup off; the platform default turns it on.
+Config _enableProcessLookup(Config config) {
+  if (config.patchClashConfig.findProcessMode != FindProcessMode.off) {
+    return config;
+  }
+  return config.copyWith.patchClashConfig(
+    findProcessMode: defaultFindProcessMode,
+  );
+}
 
 // Releases copied a preset's entries into the lock. A lock still holding a
 // shipped copy follows that preset instead and keeps only entries of its own.

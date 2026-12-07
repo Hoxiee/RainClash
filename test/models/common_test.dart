@@ -15,10 +15,7 @@ void main() {
       final config = PatchClashConfig.fromJson({'find-process-mode': 'strict'});
       expect(config.findProcessMode, FindProcessMode.strict);
       expect(config.toJson()['find-process-mode'], 'strict');
-      expect(
-        config.setupOnly.findProcessMode,
-        defaultClashConfig.findProcessMode,
-      );
+      expect(config.setupOnly.findProcessMode, defaultFindProcessMode);
     },
   );
 
