@@ -16,6 +16,10 @@ const defaultGeneralOverrideKeys = {GeneralOverrideKey.unifiedDelay};
 
 const defaultClashConfig = PatchClashConfig();
 
+FindProcessMode get defaultFindProcessMode => system.isWindows || system.isLinux
+    ? FindProcessMode.always
+    : FindProcessMode.strict;
+
 const defaultTun = Tun();
 const defaultDns = Dns();
 const defaultNtp = Ntp();
@@ -2154,6 +2158,11 @@ Map<String, Object?> _withLegacyGeneralOverrideKeys(Map<String, Object?> json) {
   };
 }
 
+Map<String, Object?> _withDefaultFindProcessMode(Map<String, Object?> json) {
+  if (json.containsKey('find-process-mode')) return json;
+  return {...json, 'find-process-mode': defaultFindProcessMode.name};
+}
+
 @freezed
 abstract class PatchClashConfig with _$PatchClashConfig {
   const factory PatchClashConfig({
@@ -2166,7 +2175,7 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(false) @JsonKey(name: 'allow-lan') bool allowLan,
     @Default(LogLevel.error) @JsonKey(name: 'log-level') LogLevel logLevel,
     @Default(true) bool ipv6,
-    @Default(FindProcessMode.off)
+    @Default(FindProcessMode.strict)
     @JsonKey(name: 'find-process-mode', unknownEnumValue: FindProcessMode.off)
     FindProcessMode findProcessMode,
     @Default(InterfaceNameMode.clear)
@@ -2224,14 +2233,18 @@ abstract class PatchClashConfig with _$PatchClashConfig {
 
   factory PatchClashConfig.fromJson(Map<String, Object?> json) =>
       _$PatchClashConfigFromJson(
-        _withLegacyGeneralOverrideKeys(
-          _withLegacyTunOverride(_withLegacyDnsOverrideKeys(json)),
+        _withDefaultFindProcessMode(
+          _withLegacyGeneralOverrideKeys(
+            _withLegacyTunOverride(_withLegacyDnsOverrideKeys(json)),
+          ),
         ),
       );
 
   factory PatchClashConfig.safeFormJson(Map<String, Object?>? json) {
     if (json == null) {
-      return defaultClashConfig;
+      return defaultClashConfig.copyWith(
+        findProcessMode: defaultFindProcessMode,
+      );
     }
     return decodeSalvaging('clash config', json, PatchClashConfig.fromJson);
   }
@@ -2277,7 +2290,7 @@ extension PatchClashConfigExt on PatchClashConfig {
     tun: defaultClashConfig.tun,
     mixedPort: defaultClashConfig.mixedPort,
     allowLan: defaultClashConfig.allowLan,
-    findProcessMode: defaultClashConfig.findProcessMode,
+    findProcessMode: defaultFindProcessMode,
     mode: defaultClashConfig.mode,
     logLevel: defaultClashConfig.logLevel,
     ipv6: defaultClashConfig.ipv6,

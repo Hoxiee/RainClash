@@ -392,6 +392,23 @@ void main() {
         expect((await upgrade(5)).first.preset, isEmpty);
       });
 
+      test('turns on process lookup stored off, once', () async {
+        Future<PatchClashConfig> upgrade(int from) async {
+          final configMap = _createConfigMap();
+          final clash = configMap['patchClashConfig']! as Map<String, Object?>;
+          clash['find-process-mode'] = 'off';
+          final store = _FakeMigrationStore(
+            configMap: configMap,
+            version: Migration.currentVersion,
+            upgradeVersion: from,
+          );
+          return (await Migration(store: store).run()).patchClashConfig;
+        }
+
+        expect((await upgrade(5)).findProcessMode, defaultFindProcessMode);
+        expect((await upgrade(6)).findProcessMode, FindProcessMode.off);
+      });
+
       test('applies the steps after a marker to a restored config', () {
         final config = Config.realFromJson(
           _createConfigMap(),

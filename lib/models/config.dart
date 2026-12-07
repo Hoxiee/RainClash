@@ -738,9 +738,12 @@ abstract class Config with _$Config {
       decodeSalvaging('config', json, Config.strictFromJson);
 
   factory Config.strictFromJson(Map<String, Object?> json) =>
-      _withPlatformSystemProxy(
-        _withLegacyOverrideDns(
-          _$ConfigFromJson(_withLegacyTestUrl(_withLegacyRouteMode(json))),
+      _withPlatformFindProcessMode(
+        _withPlatformSystemProxy(
+          _withLegacyOverrideDns(
+            _$ConfigFromJson(_withLegacyTestUrl(_withLegacyRouteMode(json))),
+            json,
+          ),
           json,
         ),
         json,
@@ -755,6 +758,9 @@ abstract class Config with _$Config {
         appSettingProps: AppSettingProps(
           dashboardWidgets: platformDefaultDashboardWidgets,
         ),
+        patchClashConfig: defaultClashConfig.copyWith(
+          findProcessMode: defaultFindProcessMode,
+        ),
       );
     }
     return Config.fromJson(json);
@@ -766,6 +772,14 @@ Config _withPlatformSystemProxy(Config config, Map<String, Object?> json) {
   if (network is Map && network.containsKey('systemProxy')) return config;
   if (config.networkProps.systemProxy == system.isMacOS) return config;
   return config.copyWith.networkProps(systemProxy: system.isMacOS);
+}
+
+Config _withPlatformFindProcessMode(Config config, Map<String, Object?> json) {
+  final patch = json['patchClashConfig'];
+  if (patch is Map && patch.containsKey('find-process-mode')) return config;
+  final mode = defaultFindProcessMode;
+  if (config.patchClashConfig.findProcessMode == mode) return config;
+  return config.copyWith.patchClashConfig(findProcessMode: mode);
 }
 
 const _legacyOverrideDnsKey = 'overrideDns';

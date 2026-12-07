@@ -780,7 +780,9 @@ void main() {
         tun: const Tun(enable: false, stack: TunStack.gvisor, mtu: 1500),
         mixedPort: 8899,
         allowLan: true,
-        findProcessMode: FindProcessMode.always,
+        findProcessMode: defaultFindProcessMode == FindProcessMode.always
+            ? FindProcessMode.strict
+            : FindProcessMode.always,
         mode: Mode.global,
         logLevel: LogLevel.debug,
         ipv6: false,
@@ -793,7 +795,9 @@ void main() {
         geoXUrl: {...defaultGeoXUrl, GeoResource.MMDB: 'https://mmdb.test'},
       );
 
-      final defaults = defaultClashConfig.toJson();
+      final defaults = defaultClashConfig
+          .copyWith(findProcessMode: defaultFindProcessMode)
+          .toJson();
       final liveKeys = liveParams(
         defaultClashConfig,
       ).toJson().keys.where(defaults.containsKey);
@@ -1070,6 +1074,44 @@ void main() {
         );
       }
     });
+
+    test(
+      'desktop starts with process lookup always, mobile only on demand',
+      () {
+        final previous = system.debugOperatingSystem;
+        addTearDown(() => system.debugOperatingSystem = previous);
+        for (final (os, expected) in [
+          ('windows', FindProcessMode.always),
+          ('linux', FindProcessMode.always),
+          ('macos', FindProcessMode.strict),
+          ('android', FindProcessMode.strict),
+        ]) {
+          system.debugOperatingSystem = os;
+          expect(
+            Config.realFromJson(null).patchClashConfig.findProcessMode,
+            expected,
+          );
+          expect(
+            Config.fromJson(
+              const <String, Object?>{},
+            ).patchClashConfig.findProcessMode,
+            expected,
+          );
+          expect(
+            PatchClashConfig.fromJson(
+              const <String, Object?>{},
+            ).findProcessMode,
+            expected,
+          );
+        }
+        expect(
+          PatchClashConfig.fromJson(const <String, Object?>{
+            'find-process-mode': 'off',
+          }).findProcessMode,
+          FindProcessMode.off,
+        );
+      },
+    );
 
     test('a legacy bypass-private route mode drops the routes it ignored', () {
       final config = Config.realFromJson({

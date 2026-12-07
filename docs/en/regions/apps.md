@@ -27,7 +27,7 @@ There is no per-app switch. Add a rule under **Rules**:
 | `PROCESS-NAME-REGEX,(?i)^app.*,DIRECT` | Every process name matching the expression. |
 | `DOMAIN-SUFFIX,example.com,DIRECT` | The app's destinations, whatever the process. |
 
-Process rules need **Find process** set to **Always** or **When required by rules** under **General**; it is off by default. Keep the rule above the rule that would otherwise catch the traffic. A process rule follows the program that opens the connection; a domain rule follows the destination. Use a process rule when the app talks to many domains, and a domain rule when the process name changes between launches.
+Process rules need **Find process** set to **Always** or **When required by rules** under **General**. Windows and Linux start on **Always**; other platforms start on **When required by rules**. An upgrade turns a stored **Off** on once, at the platform default. Keep the rule above the rule that would otherwise catch the traffic. A process rule follows the program that opens the connection; a domain rule follows the destination. Use a process rule when the app talks to many domains, and a domain rule when the process name changes between launches.
 
 ## When the app still fails
 

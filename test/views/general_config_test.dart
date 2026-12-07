@@ -59,7 +59,8 @@ void main() {
     ]) {
       await tester.tap(find.text(l.findProcessMode));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(label));
+      // The current value repeats the selected label on the page.
+      await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();
       expect(config().findProcessMode, mode);
       expect(config().setupOnly, setupOnly);
