@@ -34,7 +34,9 @@ Future<YamlMap> _configOf(
 
 void main() {
   test('leaves the profile alone without picked keys', () async {
-    final config = await _configOf(const PatchClashConfig());
+    final config = await _configOf(
+      const PatchClashConfig(generalOverrideKeys: {}),
+    );
 
     for (final MapEntry(:key, :value) in _profile.entries) {
       expect(config[key], value, reason: key);

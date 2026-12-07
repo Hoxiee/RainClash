@@ -11,6 +11,9 @@ part 'generated/clash_config.freezed.dart';
 
 part 'generated/clash_config.g.dart';
 
+/// mihomo leaves unified-delay off, which changes every measured delay.
+const defaultGeneralOverrideKeys = {GeneralOverrideKey.unifiedDelay};
+
 const defaultClashConfig = PatchClashConfig();
 
 const defaultTun = Tun();
@@ -2211,7 +2214,7 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(false) @JsonKey(name: 'geo-auto-update') bool geoAutoUpdate,
     @Default(24) @JsonKey(name: 'geo-update-interval') int geoUpdateInterval,
     @Default(defaultTestUrl) @JsonKey(name: 'test-url') String testUrl,
-    @Default({})
+    @Default(defaultGeneralOverrideKeys)
     @JsonKey(
       name: _generalOverrideKeysJsonKey,
       fromJson: _generalOverrideKeysFromJson,

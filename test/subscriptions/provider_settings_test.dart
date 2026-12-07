@@ -508,7 +508,10 @@ void main() {
 
       final returned = returnProviderSettings(config, _input(const {}));
 
-      expect(returned.patchClashConfig.generalOverrideKeys, isEmpty);
+      expect(
+        returned.patchClashConfig.generalOverrideKeys,
+        defaultGeneralOverrideKeys,
+      );
       expect(returned.patchClashConfig.dnsOverrideKeys, isEmpty);
       expect(returned.patchClashConfig.tunOverrideKeys, isEmpty);
       expect(returned.patchClashConfig.ipv6, isFalse);

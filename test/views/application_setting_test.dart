@@ -176,7 +176,7 @@ void main() {
     expect(container.read(providerSettingsProvider).userOwned, isEmpty);
     expect(
       container.read(patchClashConfigProvider).generalOverrideKeys,
-      isEmpty,
+      defaultGeneralOverrideKeys,
     );
     expect(container.read(patchClashConfigProvider).dnsOverrideKeys, isEmpty);
     expect(container.read(patchClashConfigProvider).tunOverrideKeys, isEmpty);
