@@ -13,7 +13,7 @@ A region profile keeps the sites and, on Android, the apps of your country outsi
 | TUN MTU | China starts at 9000; the other shipped regions at 1500. |
 | Android app selection | **Smart selection** matches installed apps against lists shipped with the app: package names, package prefixes and SDK class signatures. |
 
-Direct rules are added by the first-run setup when the direct-routes option is on, or by a region preset in the rules editor. Changing the region later under **Settings → App region** applies the regional defaults for the bypass list, TUN MTU, service checks and IP lookup services, and replaces the previous region's direct rules with the new region's rules. Values you changed yourself stay. The direct-routes switch from the first-run setup controls whether the new region's rules are added.
+Direct rules are added by the first-run setup when the direct-routes option is on, or by a region preset in the rules editor. Changing the region later under **Settings → App region** applies the regional defaults for the bypass list, TUN MTU, service checks and IP lookup services, and replaces the shipped regional direct rules with the new region's rules. Values you changed yourself stay. The direct-routes switch from the first-run setup controls whether the new region's rules are added.
 
 ## Shipped regions
 
