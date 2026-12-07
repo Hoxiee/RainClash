@@ -2,7 +2,7 @@
   "appRegion": "App region",
   "regionalAdaptation": "Regional adaptation",
   "regionTitle": "Region profile",
-  "regionIntro": "Picks DNS servers, TUN MTU, the bypass list and service checks for your country. The interface language does not change.",
+  "regionIntro": "Applies the bypass list, TUN MTU, IP lookup services and service checks for your country. The interface language does not change.",
   "regionCustomPreserved": "Values you changed yourself stay as they are.",
   "regionNoChanges": "Your settings stay unchanged.",
   "regionApply": "Apply region",
@@ -36,7 +36,7 @@
   "regionChangeServices": "Service checks",
   "restoreDefaults": "Restore defaults",
   "networkRestoreDefaultsTip": "The bypass list and TUN MTU return to the defaults of the selected region.",
-  "dnsRestoreDefaultsTip": "All DNS overrides are removed, and the DNS servers of the selected region are set again.",
+  "dnsRestoreDefaultsTip": "All DNS overrides are removed, and the profile's own DNS is used again.",
   "serviceAutoCheckActive": "Automatically check enabled services",
   "serviceAutoCheckAll": "Check all services",
   "serviceCheckOnlyWhenConnected": "Only check when connected"

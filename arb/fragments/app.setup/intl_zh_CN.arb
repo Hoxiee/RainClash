@@ -54,7 +54,7 @@
   "setupUnknownError": "操作未完成。请重试或查看详情。",
   "setupReceiptRegion": "地区",
   "setupRegionTitle": "你在哪里连接？",
-  "setupRegionStepDescription": "RainClash 会根据你所在国家的网络调整 DNS、MTU 和直连路由。界面语言保持不变。",
+  "setupRegionStepDescription": "RainClash 会添加你所在国家的直连路由，并可将本地应用置于 VPN 之外。界面语言保持不变。",
   "setupRegionUnchosen": "如果不选择，当前的地区设置保持不变。",
   "setupRecommended": "推荐",
   "setupDirectTitle": "本地网站和应用直连",

@@ -54,7 +54,7 @@
   "setupUnknownError": "Amal yakunlanmadi. Qayta urinib ko‘ring yoki tafsilotlarni oching.",
   "setupReceiptRegion": "Hudud",
   "setupRegionTitle": "Qayerdan ulanasiz?",
-  "setupRegionStepDescription": "RainClash DNS, MTU va to‘g‘ridan-to‘g‘ri yo‘nalishlarni mamlakatingiz tarmoqlariga moslaydi. Interfeys tili o‘zgarmaydi.",
+  "setupRegionStepDescription": "RainClash mamlakatingiz uchun to‘g‘ridan-to‘g‘ri yo‘nalishlarni qo‘shadi va mahalliy ilovalarni VPN tashqarisida saqlashi mumkin. Interfeys tili o‘zgarmaydi.",
   "setupRegionUnchosen": "Hech narsa tanlamasangiz, joriy hududiy sozlamalar o‘zgarmaydi.",
   "setupRecommended": "Tavsiya etiladi",
   "setupDirectTitle": "Mahalliy saytlar va ilovalar — to‘g‘ridan-to‘g‘ri",

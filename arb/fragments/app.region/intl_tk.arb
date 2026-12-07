@@ -2,7 +2,7 @@
   "appRegion": "Programma sebiti",
   "regionalAdaptation": "Sebitleýin uýgunlaşma",
   "regionTitle": "Sebit profili",
-  "regionIntro": "Ýurduňyz üçin DNS serwerlerini, TUN MTU-ny, aýlanyp geçiş sanawyny we hyzmat barlaglaryny saýlaýar. Interfeýsiň dili üýtgemeýär.",
+  "regionIntro": "Ýurduňyz üçin aýlanyp geçiş sanawyny, TUN MTU-ny, IP barlag hyzmatlaryny we hyzmat barlaglaryny ulanýar. Interfeýsiň dili üýtgemeýär.",
   "regionCustomPreserved": "Özüňiz üýtgeden bahalar şol durşuna galýar.",
   "regionNoChanges": "Sazlamalar üýtgemeýär.",
   "regionApply": "Sebiti ulan",
@@ -36,7 +36,7 @@
   "regionChangeServices": "Hyzmat barlaglary",
   "restoreDefaults": "Deslapky bahalary dikelt",
   "networkRestoreDefaultsTip": "Aýlanyp geçiş sanawy we TUN MTU saýlanan sebitiň deslapky bahalaryna gaýdýar.",
-  "dnsRestoreDefaultsTip": "Ähli DNS çalyşmalary aýrylýar we saýlanan sebitiň DNS serwerleri täzeden bellenilýär.",
+  "dnsRestoreDefaultsTip": "Ähli DNS çalyşmalary aýrylýar we profiliň öz DNS-i täzeden ulanylýar.",
   "serviceAutoCheckActive": "Işjeň hyzmatlary awtomatik barla",
   "serviceAutoCheckAll": "Ähli hyzmatlary barla",
   "serviceCheckOnlyWhenConnected": "Diňe birikdirilende barla"

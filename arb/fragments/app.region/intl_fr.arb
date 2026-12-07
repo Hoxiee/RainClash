@@ -2,7 +2,7 @@
   "appRegion": "Région de l’application",
   "regionalAdaptation": "Adaptation régionale",
   "regionTitle": "Profil régional",
-  "regionIntro": "Choisit les serveurs DNS, le MTU TUN, la liste d’exclusions et les vérifications de services pour votre pays. La langue de l’interface ne change pas.",
+  "regionIntro": "Applique la liste d’exclusions, le MTU TUN, les services de vérification d’IP et les vérifications de services de votre pays. La langue de l’interface ne change pas.",
   "regionCustomPreserved": "Les valeurs que vous avez modifiées vous-même sont conservées.",
   "regionNoChanges": "Vos réglages ne changent pas.",
   "regionApply": "Appliquer la région",
@@ -36,7 +36,7 @@
   "regionChangeServices": "Vérifications des services",
   "restoreDefaults": "Restaurer les valeurs par défaut",
   "networkRestoreDefaultsTip": "La liste d’exclusions et le MTU TUN reviennent aux valeurs de la région sélectionnée.",
-  "dnsRestoreDefaultsTip": "Toutes les substitutions DNS sont supprimées et les serveurs DNS de la région sélectionnée sont rétablis.",
+  "dnsRestoreDefaultsTip": "Toutes les substitutions DNS sont supprimées et le DNS du profil est utilisé de nouveau.",
   "serviceAutoCheckActive": "Vérifier automatiquement les services actifs",
   "serviceAutoCheckAll": "Vérifier tous les services",
   "serviceCheckOnlyWhenConnected": "Vérifier uniquement en connexion"

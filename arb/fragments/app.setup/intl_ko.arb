@@ -54,7 +54,7 @@
   "setupUnknownError": "작업이 완료되지 않았습니다. 다시 시도하거나 세부정보를 여세요.",
   "setupReceiptRegion": "지역",
   "setupRegionTitle": "어디에서 연결하나요?",
-  "setupRegionStepDescription": "RainClash가 DNS, MTU, 직접 경로를 해당 국가의 네트워크에 맞춥니다. 인터페이스 언어는 바뀌지 않습니다.",
+  "setupRegionStepDescription": "RainClash가 해당 국가의 직접 경로를 추가하고 지역 앱을 VPN 밖에 둘 수 있습니다. 인터페이스 언어는 바뀌지 않습니다.",
   "setupRegionUnchosen": "선택하지 않으면 현재 지역 설정이 그대로 유지됩니다.",
   "setupRecommended": "권장",
   "setupDirectTitle": "국내 사이트와 앱은 직접 연결",

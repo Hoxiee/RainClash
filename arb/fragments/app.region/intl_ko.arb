@@ -2,7 +2,7 @@
   "appRegion": "앱 지역",
   "regionalAdaptation": "지역 맞춤 설정",
   "regionTitle": "지역 프로필",
-  "regionIntro": "국가에 맞게 DNS 서버, TUN MTU, 우회 목록, 서비스 확인을 설정합니다. 인터페이스 언어는 바뀌지 않습니다.",
+  "regionIntro": "국가에 맞는 우회 목록, TUN MTU, IP 조회 서비스, 서비스 확인을 적용합니다. 인터페이스 언어는 바뀌지 않습니다.",
   "regionCustomPreserved": "직접 변경한 값은 그대로 유지됩니다.",
   "regionNoChanges": "설정이 변경되지 않습니다.",
   "regionApply": "지역 적용",
@@ -36,7 +36,7 @@
   "regionChangeServices": "서비스 확인",
   "restoreDefaults": "기본값으로 복원",
   "networkRestoreDefaultsTip": "우회 목록과 TUN MTU가 선택한 지역의 기본값으로 돌아갑니다.",
-  "dnsRestoreDefaultsTip": "모든 DNS 재정의가 삭제되고 선택한 지역의 DNS 서버가 다시 설정됩니다.",
+  "dnsRestoreDefaultsTip": "모든 DNS 재정의가 삭제되고 프로필 자체의 DNS가 다시 사용됩니다.",
   "serviceAutoCheckActive": "활성 서비스를 자동으로 확인",
   "serviceAutoCheckAll": "모든 서비스 확인",
   "serviceCheckOnlyWhenConnected": "연결 시에만 확인"
