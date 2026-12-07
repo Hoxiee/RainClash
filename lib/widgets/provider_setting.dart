@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/common/common.dart';
+import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/state.dart';
 import 'package:rainclash/subscriptions/provider_settings.dart';
@@ -45,7 +46,9 @@ final providerSettingsReturnAvailableProvider = Provider.autoDispose<bool>((
   final access = config.vpnProps.accessControlProps;
   return ref.watch(providerReleasedSettingsProvider).isNotEmpty ||
       config.providerSettings.userOwned.isNotEmpty ||
-      patch.generalOverrideKeys.isNotEmpty ||
+      patch.generalOverrideKeys
+          .difference(defaultGeneralOverrideKeys)
+          .isNotEmpty ||
       patch.dnsOverrideKeys.isNotEmpty ||
       patch.tunOverrideKeys.isNotEmpty ||
       access.acceptReleased.isNotEmpty ||

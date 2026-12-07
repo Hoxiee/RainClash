@@ -394,7 +394,7 @@ Config returnProviderSettings(
   if (returned != null) return restored;
   return restored.copyWith(
     patchClashConfig: restored.patchClashConfig.copyWith(
-      generalOverrideKeys: const {},
+      generalOverrideKeys: defaultGeneralOverrideKeys,
       dnsOverrideKeys: const {},
       tunOverrideKeys: const {},
     ),

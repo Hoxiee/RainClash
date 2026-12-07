@@ -1241,6 +1241,19 @@ void main() {
       expect(result.appSettingProps.onlyStatisticsProxy, false);
     });
 
+    test('a fresh config starts with the unified delay override active', () {
+      final patch = Config.realFromJson(null).patchClashConfig;
+
+      expect(patch.generalOverrideKeys, {GeneralOverrideKey.unifiedDelay});
+      expect(patch.unifiedDelay, isTrue);
+      expect(
+        patch
+            .toUpdateParams(authentication: const [], skipCertVerify: false)
+            .toJson()['unified-delay'],
+        isTrue,
+      );
+    });
+
     test('a fresh config ships valid, distinct default hotkeys', () {
       final defaults = Config.realFromJson(null).hotKeyActions;
 

@@ -238,7 +238,7 @@ void main() {
       expect(config.dns, defaults.dns);
       expect(config.dnsOverrideKeys, isEmpty);
       expect(config.tunOverrideKeys, isEmpty);
-      expect(config.generalOverrideKeys, isEmpty);
+      expect(config.generalOverrideKeys, defaults.generalOverrideKeys);
       expect(config.mode, Mode.global);
     },
   );

@@ -67,10 +67,13 @@ void main() {
     expect(find.text(l.findProcessModeDesc), findsOneWidget);
   });
 
-  testWidgets('lists no override until one is added', (tester) async {
+  testWidgets('lists only the default override until one is added', (
+    tester,
+  ) async {
     await pumpGeneralView(tester);
     final l = currentAppLocalizations;
 
+    expect(find.text(l.unifiedDelay), findsOneWidget);
     expect(find.text(l.tcpConcurrent), findsNothing);
     expect(find.text(l.testUrl), findsNothing);
     expect(find.textContaining(l.generalOverrideDesc), findsOneWidget);
@@ -82,7 +85,10 @@ void main() {
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
-    expect(config().generalOverrideKeys, {GeneralOverrideKey.tcpConcurrent});
+    expect(config().generalOverrideKeys, {
+      GeneralOverrideKey.unifiedDelay,
+      GeneralOverrideKey.tcpConcurrent,
+    });
     expect(config().tcpConcurrent, defaultClashConfig.tcpConcurrent);
     expect(find.text(l.tcpConcurrent), findsOneWidget);
   });
