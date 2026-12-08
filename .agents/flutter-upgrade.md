@@ -42,7 +42,8 @@ be checked against the new SDK with a plain `diff` of that file between the two 
   Windows 11 26200 with an Intel Arc integrated GPU) dragging a window edge freezes the window on its last frame:
   the EGL context is lost, no frame of the new size is ever produced, and every later frame is dropped while Dart
   keeps running. A dump shows no thread blocked; hiding and showing the window leaves it white until the app is
-  restarted. Upstream could not reproduce it and the issue is still open.
+  restarted. Upstream closed its issue as not reproducible on 2026-10-29, not as fixed. The Skia fallback
+  stays until the freeze is retested on a machine that reproduced it.
 - **3.50 status:** the embedder now asks for OpenGL ES 3 before falling back to ES 2
   ([#191516](https://github.com/flutter/flutter/pull/191516)) and uses offscreen MSAA where implicit MSAA is missing,
   but the freeze was not retested on a machine that reproduced it.
@@ -86,9 +87,9 @@ be checked against the new SDK with a plain `diff` of that file between the two 
   disagrees with its descriptor, the render target drops it, and `Canvas::SetupRenderPass` dereferences a null
   texture on the raster thread. Debug builds log `The texture and its descriptor disagree about its size` and
   `Store action needs resolve but no valid resolve texture specified` first; release builds just crash.
-- **Fix upstream:** [flutter/flutter#192522](https://github.com/flutter/flutter/pull/192522), still open; 3.50.1
-  ships the same `FlutterSurfaceManager.mm` as 3.47.9, whose `removeSurfaceForSize:` compares only the first cached
-  surface's size.
+- **Fix upstream:** [flutter/flutter#192522](https://github.com/flutter/flutter/pull/192522) merged on `master`
+  (2026-11-23). 3.50.2 ships the same `FlutterSurfaceManager.mm` as 3.50.1, so the guard stays until a stable
+  contains the fix.
 - **Workaround:** `BackBufferCacheGuard` in the `window` plugin's
   `macos/window/Sources/window/BackBufferCacheGuard.swift`, installed from `WindowPlugin.register`, replaces
   `-[FlutterBackBufferCache removeSurfaceForSize:]` at runtime and answers nil when the cached surface is not the
@@ -110,7 +111,7 @@ be checked against the new SDK with a plain `diff` of that file between the two 
   `FlutterWindow::MessageHandler` in `windows/runner/flutter_window.cpp` calls it before `HandleTopLevelWindowProc`;
   the Flutter runner template has no such call, so keep it when regenerating the runner.
 - **Remove when:** the engine hides the view together with its top-level window; `windows_lifecycle_manager.cc` is
-  unchanged from 3.47.9 to 3.50.1. Check with the proxy running and the window focused: hiding it to the tray and
+  unchanged from 3.47.9 to 3.50.2. Check with the proxy running and the window focused: hiding it to the tray and
   minimizing it must each log `AppLifecycleState.hidden`.
 
 ## macOS activation resumes a hidden window
@@ -124,7 +125,7 @@ be checked against the new SDK with a plain `diff` of that file between the two 
   (`applicationActivityChanged` in `WindowPlugin.swift`). A window brought back without another activation change
   would then wait on an occlusion notification macOS does not always post, keeping its last frame, so `show` and a
   deminiaturize hand the state back (`windowBecameVisible`).
-- **Remove when:** the engine ignores status item windows on activation; 3.50.1's `handleWillBecomeActive` still
+- **Remove when:** the engine ignores status item windows on activation; 3.50.2's `handleWillBecomeActive` still
   resumes for any visible window. Check without the workaround: minimize the window, switch to another app, then
   Cmd-Tab back without restoring it; the log must stay at `AppLifecycleState.hidden`.
 
@@ -138,7 +139,7 @@ be checked against the new SDK with a plain `diff` of that file between the two 
   follows the engine's `inactive`; the compositor focuses the window when it restores it, which the engine reports as
   `resumed`. A minimize the compositor starts itself (Super+H, the dock) is not covered.
 - **Remove when:** the Linux engine reports minimized windows on Wayland, which needs GTK 4 or xdg-shell's
-  `suspended` state; 3.50.1's `fl_window_state_monitor.cc` still reads only `GDK_WINDOW_STATE_ICONIFIED`. Check in a
+  `suspended` state; 3.50.2's `fl_window_state_monitor.cc` still reads only `GDK_WINDOW_STATE_ICONIFIED`. Check in a
   GNOME Wayland session without the workaround: minimizing from the caption button must log
   `AppLifecycleState.hidden`.
 
@@ -155,26 +156,6 @@ be checked against the new SDK with a plain `diff` of that file between the two 
 - **Remove when:** `fl_view_renderer_subsurface.cc` finds the new parent surface without an allocation. Check in a
   GNOME Wayland session without the workaround: close the window to the tray, show it from the tray at the same
   size; it must draw.
-
-## Linux Wayland subsurface deadlock
-
-- **Bug:** [flutter/flutter#196529](https://github.com/flutter/flutter/issues/196529), fixed on `master` by
-  [flutter/flutter#196945](https://github.com/flutter/flutter/pull/196945) (commit `7a76e165`, 2026-11-24) and not
-  in 3.50.1. The Linux engine's `FlViewRendererSubsurface` creates its Wayland subsurface with `wl_subsurface_set_sync`
-  and presents a frame while holding `frame_mutex`. A synchronized subsurface only reaches the compositor with a parent
-  surface commit, the EGL Wayland driver blocks in `eglSwapBuffers` until that happens, and the GTK thread is already
-  blocked in `size_allocate` on that same `frame_mutex` waiting for the frame. Any resize, such as niri's
-  `toggle-column-tabbed-display` (Super+W), freezes the window; the engine's 100 ms wait timeout is never reached
-  because it sits behind the mutex. Seen on NVIDIA and on Mesa V3D.
-- **Workaround:** `linux/runner/wayland_subsurface.cc` defines `wl_proxy_marshal_array_flags` in the runner and
-  `-rdynamic` exports it, so libwayland-client's internal call is interposed; the one `wl_subsurface.set_sync` request
-  is forwarded as `set_desync`, and every other request passes through unchanged. A desynchronized subsurface presents
-  without the parent commit, so the present returns and GTK is released.
-- **Side effect:** during a resize the subsurface is not latched to the toplevel commit, so its content can lag the
-  window edge by a frame. Upstream's fix instead keeps the resize synchronized and moves the present out of the mutex.
-- **Remove when:** the pinned SDK's `fl_view_renderer_subsurface.cc` contains `presented_width` (the #196945 fix).
-  Delete the runner source and the `-rdynamic`/`${CMAKE_DL_LIBS}` lines with it, then on NVIDIA Wayland toggle a
-  tabbed column repeatedly; the window must keep drawing.
 
 ## Liquid glass saves around the transform of a blurring layer
 

@@ -202,7 +202,7 @@ The [website](https://rainclash.pages.dev) publishes the documentation in Englis
 
 ## Build from source
 
-You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 (release builds use 3.50.1),
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 (release builds use 3.50.2),
 [Go](https://go.dev/dl/) 1.27 and [Rust](https://rustup.rs/) installed through rustup. Each platform builds on its own
 host, except Android, which builds anywhere.
 
