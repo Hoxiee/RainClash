@@ -4,7 +4,8 @@
 
 ## v0.1.1
 
-A hotfix for macOS 27 Core and TUN startup, with the current Flutter 3.50.2.
+A hotfix for macOS 27 Core and TUN startup, with the current Flutter 3.50.2. Thanks to @weazzy05 for finding
+bugs and helping with macOS.
 
 ### Improved
 
