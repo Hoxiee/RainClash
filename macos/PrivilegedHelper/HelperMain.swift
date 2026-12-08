@@ -16,7 +16,7 @@ private func runCoreExec() throws -> Never {
     var parentUid: uid_t = 0
     var parentPid: pid_t = 0
     guard RCSocketPeer(3, &parentUid, &parentPid), parentUid == 0,
-          parentPid == getppid(), parentPid > 1,
+          parentPid == 0 || parentPid == getppid(),
           let parentCode = RCCopySocketPeerCode(3) else {
         throw HelperFailure(code: "bootstrapInvalid", detail: "The managed bootstrap parent could not be authenticated.")
     }

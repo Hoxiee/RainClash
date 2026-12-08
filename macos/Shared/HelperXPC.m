@@ -168,9 +168,13 @@ BOOL RCSocketPeer(int fd, uid_t *uid, pid_t *pid) {
     socklen_t length = sizeof(credential);
     if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &credential, &length) != 0 ||
         credential.cr_version != XUCRED_VERSION) return NO;
-    length = sizeof(*pid);
-    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, pid, &length) != 0) return NO;
     *uid = credential.cr_uid;
+    // macOS 27 does not report a peer PID for these sockets. The UID and
+    // RCCopySocketPeerCode's audit token identify the peer; 0 means absent.
+    length = sizeof(*pid);
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, pid, &length) != 0) {
+        *pid = 0;
+    }
     return YES;
 }
 
