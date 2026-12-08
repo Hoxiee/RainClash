@@ -735,6 +735,45 @@ void main() {
     await lifecycle.close();
   });
 
+  test('start accepts a connection without a platform peer PID', () async {
+    final transport = FakeDesktopCoreTransport();
+    final launcher = FakeLauncher(owner: CoreProcessOwner.direct, pid: 42);
+    // macOS Unix sockets report no peer PID; the Rust uid check is the identity.
+    final lifecycle = _createLifecycle(
+      transport: transport,
+      resolver: MutableLauncherResolver(launcher),
+      verifyPeerPid: false,
+    );
+
+    final start = lifecycle.start();
+    transport.ready();
+    await launcher.started;
+    transport.connect(generation: 1);
+
+    final result = await start;
+    expect(result.session?.pid, 42);
+    expect(lifecycle.state, isA<DesktopCoreRunning>());
+    await _closeRunning(lifecycle, transport, launcher.lease, 1);
+  });
+
+  test('requested peer PID verification fails closed without one', () async {
+    final transport = FakeDesktopCoreTransport();
+    final launcher = FakeLauncher(owner: CoreProcessOwner.direct, pid: 42);
+    final lifecycle = _createLifecycle(
+      transport: transport,
+      resolver: MutableLauncherResolver(launcher),
+    );
+
+    final start = lifecycle.start();
+    transport.ready();
+    await launcher.started;
+    transport.connect(generation: 1);
+
+    await expectLater(start, throwsA(_hasCode('peer_pid_mismatch')));
+    expect(launcher.lease.stopCount, 1);
+    await lifecycle.close();
+  });
+
   test(
     'connection timeout while launcher is pending is handled once',
     () async {
@@ -780,12 +819,13 @@ void _afterMicrotasks(int count, void Function() action) {
 DesktopCoreLifecycle _createLifecycle({
   required FakeDesktopCoreTransport transport,
   required MutableLauncherResolver resolver,
+  bool verifyPeerPid = true,
 }) {
   return DesktopCoreLifecycle(
     transportFactory: () => transport,
     launcherResolver: resolver,
     sessionIdFactory: () => _sessionId,
-    verifyPeerPid: true,
+    verifyPeerPid: verifyPeerPid,
     timeouts: const DesktopCoreTimeouts(
       ready: Duration(seconds: 1),
       connection: Duration(seconds: 1),
