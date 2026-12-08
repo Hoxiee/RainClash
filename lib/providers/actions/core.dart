@@ -59,6 +59,10 @@ class CoreAction extends _$CoreAction {
         logLevel: LogLevel.warning,
       );
       _core.suspendPrivilege();
+      // The fallback Core runs without TUN; keep the toggle from claiming it.
+      ref
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.tun(enable: false));
       final result = await startLifecycle();
       if (silence) {
         _privilegeFailure = error;

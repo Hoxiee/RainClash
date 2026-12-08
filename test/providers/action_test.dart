@@ -360,6 +360,28 @@ void main() {
       },
     );
 
+    test('a privileged fallback clears the TUN request', () async {
+      final container = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          coreHandlerProvider.overrideWithValue(
+            CoreController.scoped(_MockCoreHandlerInterface()),
+          ),
+          coreActionProvider.overrideWith(_FallbackCoreAction.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.tun(enable: true));
+      final action =
+          container.read(coreActionProvider.notifier) as _FallbackCoreAction;
+
+      expect(await action.startCore(silence: true), isTrue);
+      expect(action.lifecycleStartCount, 2);
+      expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
+    });
+
     test('readiness waits for a restart without issuing a start', () async {
       final container = ProviderContainer(
         overrides: [
@@ -1221,6 +1243,27 @@ void main() {
       },
     );
   });
+}
+
+class _FallbackCoreAction extends CoreAction {
+  int lifecycleStartCount = 0;
+
+  @override
+  Future<void> initCore() async {}
+
+  @override
+  Future<CoreLifecycleResult> startLifecycle() async {
+    lifecycleStartCount++;
+    if (lifecycleStartCount == 1) {
+      throw const DesktopCoreFailure(
+        code: 'start_failed',
+        phase: DesktopCorePhase.starting,
+        revision: 1,
+        cause: DesktopPrivilegeException('helper_failed'),
+      );
+    }
+    return _restartResult;
+  }
 }
 
 class _TestCoreAction extends CoreAction {
