@@ -22,6 +22,11 @@
           "kind": "shield"
         },
         {
+          "title": "TUN state",
+          "description": "A failed privileged start turns TUN off instead of showing it as active.",
+          "kind": "shield"
+        },
+        {
           "title": "Flutter 3.50.2",
           "description": "Linux Wayland resizing no longer freezes or lags.",
           "kind": "speed"
@@ -45,6 +50,11 @@
         {
           "title": "TUN через Helper",
           "description": "Привилегированный Helper запускает Core и поднимает TUN без peer PID, который не отдаёт macOS 27.",
+          "kind": "shield"
+        },
+        {
+          "title": "Состояние TUN",
+          "description": "Если привилегированный Core не стартует, TUN выключается, а не показывается включённым.",
           "kind": "shield"
         },
         {

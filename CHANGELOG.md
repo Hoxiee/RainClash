@@ -17,6 +17,7 @@ A hotfix for macOS 27 Core and TUN startup, with the current Flutter 3.50.2.
   macOS omits the peer PID from a Unix socket.
 - **macOS 27 TUN**: the privileged Helper starts the Core and raises TUN again; it no longer rejects its own
   signed bootstrap when the system reports no peer PID.
+- **TUN state**: when the privileged Core cannot start, TUN turns off instead of showing an active tunnel.
 
 ## v0.1.0
 
