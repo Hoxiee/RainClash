@@ -71,7 +71,8 @@ class CoreService extends CoreHandlerInterface {
     lifecycle = DesktopCoreLifecycle(
       transportFactory: () => IpcCoreTransport(address: address),
       launcherResolver: privileges,
-      verifyPeerPid: true,
+      // Unix identity is the Rust peer uid check; macOS sockets carry no pid.
+      verifyPeerPid: system.isWindows,
     );
     return CoreService._(
       lifecycle: lifecycle,
