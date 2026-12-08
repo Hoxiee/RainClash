@@ -73,6 +73,8 @@ view:
     type: list
     sort: delay
 power-button:
+  logo: https://cdn.example.net/power-logo.svg
+  logo-dark: https://cdn.example.net/power-logo-dark.svg
   shape: [puffy, clover8Leaf]
   type: outline
 wallpaper:
@@ -233,7 +235,7 @@ cards:
 | Key | Type | Shown as |
 | --- | --- | --- |
 | `name` | text, 160 | Service name on the dashboard card and in the import dialog. |
-| `logo` | url | Logo on the simple dashboard and the profile's card. |
+| `logo` | url | Logo on the profile's card and in the import dialog; also the power button's fallback. |
 | `logo-dark` | url | Logo in the dark theme. Falls back to `logo`. |
 | `support-url` | url | Support action. Also accepts `https://t.me/…`, `https://telegram.me/…` and `tg://` links, such as `tg://resolve?domain=…`. |
 | `web-url` | url | Website action. |
@@ -430,15 +432,20 @@ view:
 | --- | --- | --- |
 | `shape` | One shape name, a list of names, or `random` | `cookie` |
 | `type` | `solid`, `tonal`, `outline` | `solid` |
+| `logo` | `https` image URL for the plate | The provider logo |
+| `logo-dark` | Same for the dark theme | `logo` |
 
 Shapes: `cookie`, `circle`, `scallop`, `sunny`, `flower`, `clover`, `burst`, `puffy`, `puffyDiamond`, `clover8Leaf`, `cookie4Sided`, `cookie6Sided`, `verySunny`, `square`, `diamond`, `pentagon`, `gem`, `pixelCircle`, `softBoom`, `boom`, `sharpBurst`.
 
 - Names are case-insensitive. Unknown shapes are ignored and duplicates add no chance. With no known shape, the button is `cookie`.
 - `random` means every shape, and only as the whole value.
 - A list is a pool: one shape is picked uniformly and holds for the app session, until the profile or the valid shapes change.
+- `logo` and `logo-dark` replace the provider logo only on the power button. Use a transparent mark there: the plate has no room for a wordmark or its own background. Without them the button uses the provider logo.
 
 ```yaml
 power-button:
+  logo: https://cdn.example.net/power-logo.svg
+  logo-dark: https://cdn.example.net/power-logo-dark.svg
   shape: [puffy, clover8Leaf]
   type: outline
 ```
@@ -803,6 +810,7 @@ The client picks the logo on the profile's card once, when the profile is added,
 - Logos are `https` only, at most 512 KiB, in a format the platform decodes or SVG. Site and Telegram icons smaller than 48 px are skipped.
 - Site icons come only from the page's own site, so no third-party icon service is asked. Telegram images come only from Telegram's hosts.
 - The logo and its dominant color are stored with the profile. Later updates do not open the provider's pages again; they only fetch `logo` and `logo-dark` again when their links change, so a provider changes its logo through the manifest. The color tints the card's background; text stays neutral. Local and custom profiles stay neutral.
+- `power-button.logo` and `logo-dark` are loaded by the dashboard through the image cache and never replace the profile's card logo.
 - These requests carry no device ID and no `Authorization`. The only cookie is a panel's own session cookie, sent back to that panel to read its branding.
 
 ## Boundaries

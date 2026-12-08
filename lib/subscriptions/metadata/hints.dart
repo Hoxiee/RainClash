@@ -215,6 +215,15 @@ class ProviderHints {
     );
   }
 
+  /// The separate mark for the power button's plate; null keeps the
+  /// profile's provider logo.
+  String? powerButtonLogoFor({required bool dark}) {
+    final pairs = config?.powerButton ?? const <String, String>{};
+    final logo = pairs['logo'];
+    final darkLogo = pairs['logo-dark'];
+    return dark ? darkLogo ?? logo : logo;
+  }
+
   /// Null when the provider sends no list or no name it lists is known, so
   /// the user's dashboard stays as it is.
   List<DashboardWidget>? get widgets {

@@ -952,6 +952,32 @@ void main() {
     },
   );
 
+  testWidgets('the power button prefers the hosted config logo', (
+    tester,
+  ) async {
+    useContainer(
+      hints: const ProviderHints(
+        SubscriptionMetadata({
+          'provider.logo': 'https://cdn.example.net/provider.svg',
+        }),
+        config: ProviderConfig(
+          cards: [],
+          powerLabels: {},
+          powerButton: {'logo': 'https://cdn.example.net/power.svg'},
+        ),
+      ),
+      profile: _subscription(
+        fields: {'provider.logo': 'https://cdn.example.net/provider.svg'},
+        info: const SubscriptionInfo(total: 10 * _gb, expire: 0),
+      ),
+    );
+    chooseSimple();
+    await pumpPage(tester);
+
+    final button = tester.widget<PowerButton>(find.byType(PowerButton));
+    expect(button.logo, 'https://cdn.example.net/power.svg');
+  });
+
   testWidgets('large windows center a bounded desktop layout', (tester) async {
     chooseSimple();
     Size? layoutSize;

@@ -124,6 +124,12 @@
             "tonal",
             "outline"
           ]
+        },
+        "logo": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "logo-dark": {
+          "$ref": "#/$defs/httpsUrl"
         }
       }
     },

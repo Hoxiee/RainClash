@@ -239,10 +239,15 @@ class _SimplePowerState extends ConsumerState<SimplePower> {
   @override
   Widget build(BuildContext context) {
     final dark = context.colorScheme.brightness == Brightness.dark;
-    final logo = ref.watch(
+    final providerLogo = ref.watch(
       currentProfileProvider.select(
         (profile) =>
             profile?.subscriptionSnapshot?.metadata.logoFor(dark: dark) ?? '',
+      ),
+    );
+    final powerLogo = ref.watch(
+      providerHintsProvider.select(
+        (hints) => hints?.powerButtonLogoFor(dark: dark),
       ),
     );
     final snowy = ref.watch(
@@ -273,7 +278,7 @@ class _SimplePowerState extends ConsumerState<SimplePower> {
             final tap? => () => act(tap),
             null => null,
           },
-          logo: logo,
+          logo: powerLogo ?? providerLogo,
           images: const AppProviderImages(),
           look: look,
           slotMachine: slotMachine,

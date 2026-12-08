@@ -61,6 +61,13 @@ void main() {
       enumOf(at(properties, ['power-button', 'properties', 'type'])),
       names(ProviderPowerType.values),
     );
+    for (final key in ['logo', 'logo-dark']) {
+      expect(
+        at(properties, ['power-button', 'properties', key])['\$ref'],
+        '#/\$defs/httpsUrl',
+        reason: key,
+      );
+    }
     expect(
       enumOf(at(properties, ['widgets', 'items'])),
       names(DashboardWidget.values),

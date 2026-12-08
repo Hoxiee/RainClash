@@ -360,7 +360,11 @@ view:
 view:
   proxies: {type: List, sort: delay}
   app: {navbar: floating, color: '#3F6FD8', black: true}
-power-button: {shape: [Puffy, gem], type: outline}
+power-button:
+  shape: [Puffy, gem]
+  type: outline
+  logo: https://cdn.example.net/power.svg
+  logo-dark: https://cdn.example.net/power-dark.svg
 wallpaper: {url: 'https://cdn.example.net/bg.webp', opacity: 12}
 widgets: [CurrentOutbound, serviceStatus]
 ''');
@@ -374,6 +378,14 @@ widgets: [CurrentOutbound, serviceStatus]
         ProviderPowerShape.gem,
       ]);
       expect(result.powerButton.type, ProviderPowerType.outline);
+      expect(
+        result.powerButtonLogoFor(dark: false),
+        'https://cdn.example.net/power.svg',
+      );
+      expect(
+        result.powerButtonLogoFor(dark: true),
+        'https://cdn.example.net/power-dark.svg',
+      );
       expect(result.background!.url.host, 'cdn.example.net');
       expect(result.background!.opacity, 0.12);
       expect(result.widgets, [
@@ -390,6 +402,47 @@ widgets: [CurrentOutbound, serviceStatus]
         hints('power-button: {shape: random}').powerButton.shapes,
         ProviderPowerShape.values,
       );
+    });
+
+    test('power button logos are https-only and fall back by theme', () {
+      final lightOnly = hints('''
+power-button: {logo: 'https://cdn.example.net/only.svg'}
+''');
+      expect(
+        lightOnly.powerButtonLogoFor(dark: false),
+        'https://cdn.example.net/only.svg',
+      );
+      expect(
+        lightOnly.powerButtonLogoFor(dark: true),
+        'https://cdn.example.net/only.svg',
+      );
+
+      final darkOnly = hints('''
+power-button: {logo-dark: 'https://cdn.example.net/dark.svg'}
+''');
+      expect(darkOnly.powerButtonLogoFor(dark: false), isNull);
+      expect(
+        darkOnly.powerButtonLogoFor(dark: true),
+        'https://cdn.example.net/dark.svg',
+      );
+
+      expect(
+        hints('power-button: {shape: gem}').powerButtonLogoFor(dark: false),
+        isNull,
+      );
+      for (final body in [
+        'power-button: {logo: "http://a.example/x"}',
+        'power-button: {logo: "data:image/svg+xml;base64,x"}',
+        'power-button: {logo: 3}',
+        'power-button: {logo-dark: "https://"}',
+      ]) {
+        expect(parse(doc(body)).warnings, hasLength(1), reason: body);
+        expect(
+          hints(body).powerButtonLogoFor(dark: true),
+          isNull,
+          reason: body,
+        );
+      }
     });
 
     test('an absent or invalid section leaves its hint empty', () {

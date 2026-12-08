@@ -215,7 +215,8 @@ class PowerButton extends StatefulWidget {
   /// The shape and fill of the running button, which the provider picks.
   final ProviderPowerButton look;
 
-  /// The provider's logo URL or data URI; empty draws the power glyph.
+  /// The power button's own logo URL or data URI; empty draws the power
+  /// glyph.
   final String logo;
   final ProviderImages images;
   final String label;

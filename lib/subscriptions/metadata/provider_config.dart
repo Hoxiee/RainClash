@@ -36,7 +36,8 @@ class ProviderConfig {
   /// Flat `group.key` pairs of the valid `view` entries, lowercased.
   final Map<String, String> view;
 
-  /// The valid `shape` and `type` entries of `power-button`, lowercased.
+  /// The valid `shape`, `type`, `logo` and `logo-dark` entries of
+  /// `power-button`; names and types are lowercased, links keep their case.
   final Map<String, String> powerButton;
   final ({String url, int opacity})? wallpaper;
   final ProviderSeasonal? seasonal;
@@ -370,9 +371,17 @@ Map<String, String> _powerButton(
           .join(',');
     } else if (key == 'type' && value is String) {
       pairs[key] = value.trim().toLowerCase();
+    } else if ((key == 'logo' || key == 'logo-dark') && value is String) {
+      final trimmed = value.trim();
+      final link = safeSubscriptionLink(trimmed, httpsOnly: true);
+      if (link != null && trimmed.length <= 1024) {
+        pairs[key] = link.toString();
+      } else {
+        warnings.add('Invalid value for ${item.key} in power-button');
+      }
     } else {
       warnings.add(
-        key == 'shape' || key == 'type'
+        key == 'shape' || key == 'type' || key == 'logo' || key == 'logo-dark'
             ? 'Invalid value for ${item.key} in power-button'
             : 'Unknown key ${item.key} in power-button',
       );

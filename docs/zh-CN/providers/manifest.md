@@ -73,6 +73,8 @@ view:
     type: list
     sort: delay
 power-button:
+  logo: https://cdn.example.net/power-logo.svg
+  logo-dark: https://cdn.example.net/power-logo-dark.svg
   shape: [puffy, clover8Leaf]
   type: outline
 wallpaper:
@@ -233,7 +235,7 @@ cards:
 | 键 | 类型 | 显示为 |
 | --- | --- | --- |
 | `name` | 文本，160 | 仪表盘卡片和导入对话框中的服务名称。 |
-| `logo` | url | 简易仪表盘和配置卡片上的徽标。 |
+| `logo` | url | 配置卡片和导入对话框中的徽标；电源按钮也会回退到它。 |
 | `logo-dark` | url | 深色主题下的徽标。回退到 `logo`。 |
 | `support-url` | url | 支持操作。也接受 `https://t.me/…`、`https://telegram.me/…` 和 `tg://` 链接，例如 `tg://resolve?domain=…`。 |
 | `web-url` | url | 网站操作。 |
@@ -430,15 +432,20 @@ view:
 | --- | --- | --- |
 | `shape` | 一个形状名称、名称列表，或 `random` | `cookie` |
 | `type` | `solid`、`tonal`、`outline` | `solid` |
+| `logo` | 用于按钮托盘的 `https` 图片 URL | 提供商徽标 |
+| `logo-dark` | 深色主题下的托盘图片 URL | `logo` |
 
 形状：`cookie`、`circle`、`scallop`、`sunny`、`flower`、`clover`、`burst`、`puffy`、`puffyDiamond`、`clover8Leaf`、`cookie4Sided`、`cookie6Sided`、`verySunny`、`square`、`diamond`、`pentagon`、`gem`、`pixelCircle`、`softBoom`、`boom`、`sharpBurst`。
 
 - 名称不区分大小写。未知形状会被忽略，重复项不会增加概率。没有任何已知形状时，按钮为 `cookie`。
 - `random` 表示所有形状，且只能作为整个值使用。
 - 列表是一个池：均匀随机选取一个形状，并在应用会话期间保持，直到配置或有效形状发生变化。
+- `logo` 和 `logo-dark` 只替换电源按钮上的提供商徽标。托盘没有空间容纳文字或它自己的背景，请在那里使用透明标志。未设置时按钮使用提供商徽标。
 
 ```yaml
 power-button:
+  logo: https://cdn.example.net/power-logo.svg
+  logo-dark: https://cdn.example.net/power-logo-dark.svg
   shape: [puffy, clover8Leaf]
   type: outline
 ```
@@ -803,6 +810,7 @@ chains:
 - 徽标仅限 `https`，最大 512 KiB，格式为平台可解码的格式或 SVG。小于 48 px 的站点和 Telegram 图标会被跳过。
 - 站点图标只来自页面自己的站点，因此不会询问任何第三方图标服务。Telegram 图片只来自 Telegram 的主机。
 - 徽标及其主色会随配置一起存储。之后的更新不会再次打开提供商的页面；只有当 `logo` 和 `logo-dark` 的链接变化时才会重新拉取它们，因此提供商通过清单更换徽标。主色用于为卡片背景着色；文字保持中性。本地配置和自定义配置保持中性。
+- `power-button.logo` 和 `logo-dark` 由仪表盘通过图片缓存加载，不会替换配置卡片上的徽标。
 - 这些请求不携带设备 ID 和 `Authorization`。唯一的 Cookie 是面板自己的会话 Cookie，它被送回该面板以读取其品牌信息。
 
 ## 边界

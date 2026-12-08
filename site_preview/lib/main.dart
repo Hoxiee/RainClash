@@ -542,7 +542,10 @@ class _HomeScreenState extends State<_HomeScreen>
               maxSize: 220,
               face: PowerFace.plain(link),
               onPressed: data.onToggle,
-              logo: data.metadata.logoFor(dark: dark) ?? '',
+              logo:
+                  hints.powerButtonLogoFor(dark: dark) ??
+                  data.metadata.logoFor(dark: dark) ??
+                  '',
               images: _PreviewData.images,
               look: (shape: hint.shapes.first, type: hint.type),
               status: _Anchor(
