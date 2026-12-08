@@ -82,3 +82,5 @@ XRAY_BIN=/path/to/xray SINGBOX_BIN=/path/to/sing-box python3 tool/rain_lab/run.p
 ```
 
 The command creates local test listeners and stops its peers after the run. The lab README documents the individual steps and cleanup command. Review the [import audit](https://github.com/Hoxiee/RainClash/blob/dev/tool/rain_lab/IMPORT_AUDIT.md), [peer audit](https://github.com/Hoxiee/RainClash/blob/dev/tool/rain_lab/PEER_AUDIT.md) and [rain-core provenance](https://github.com/Hoxiee/rain-core/blob/main/CREDITS.md) for the boundaries and patch credits.
+
+Custom XHTTP `session-table` alphabets must contain unique ASCII characters. Characters must be safe for the selected placement: path segments exclude separators and dot segments; headers exclude whitespace and control characters; cookies also exclude quotes, commas, semicolons and backslashes. Invalid tables or session lengths are configuration errors. XHTTP deadlines can be cleared and reused; a failed upload or a close that cannot drain accepted data is reported as a transport error.

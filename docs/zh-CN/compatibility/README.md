@@ -82,3 +82,5 @@ XRAY_BIN=/path/to/xray SINGBOX_BIN=/path/to/sing-box python3 tool/rain_lab/run.p
 ```
 
 命令创建本地测试监听器，并在结束后停止其服务器。实验室 README 提供逐步操作和清理命令。验证范围与补丁来源见[导入审计](https://github.com/Hoxiee/RainClash/blob/dev/tool/rain_lab/IMPORT_AUDIT.md)、[服务器审计](https://github.com/Hoxiee/RainClash/blob/dev/tool/rain_lab/PEER_AUDIT.md)和 [rain-core 致谢](https://github.com/Hoxiee/rain-core/blob/main/CREDITS.md)。
+
+自定义 XHTTP `session-table` 字母表只能包含不重复的 ASCII 字符。字符必须适合所选位置：路径段不允许分隔符和点段，标头不允许空白或控制字符，Cookie 还不允许引号、逗号、分号和反斜杠。无效的字母表或会话长度会导致配置错误。XHTTP deadline 可以清除并继续通信；上传失败或关闭时无法完成已接收数据的发送，会返回传输错误。
