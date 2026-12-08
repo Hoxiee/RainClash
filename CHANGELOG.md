@@ -4,8 +4,7 @@
 
 ## v0.1.1
 
-A hotfix for macOS 27 Core and TUN startup, with the current Flutter 3.50.2. Thanks to @weazzy05 for finding
-bugs and helping with macOS.
+Thanks to @weazzy05 for finding bugs and helping with macOS.
 
 ### Improved
 
@@ -14,11 +13,9 @@ bugs and helping with macOS.
 
 ### Fixed
 
-- **macOS 27 Core startup**: RainClash starts its Core again instead of stopping at a peer PID mismatch when
-  macOS omits the peer PID from a Unix socket.
-- **macOS 27 TUN**: the privileged Helper starts the Core and raises TUN again; it no longer rejects its own
-  signed bootstrap when the system reports no peer PID.
-- **TUN state**: when the privileged Core cannot start, TUN turns off instead of showing an active tunnel.
+- **macOS 27 startup and TUN**: RainClash starts its Core and raises TUN again; the app and the privileged Helper
+  no longer require the peer PID macOS 27 does not report.
+- **TUN switch**: when the privileged Core cannot start, TUN turns off instead of showing an active tunnel.
 
 ## v0.1.0
 

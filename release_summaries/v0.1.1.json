@@ -4,56 +4,36 @@
   "automaticInstall": false,
   "locales": {
     "en": {
-      "headline": "macOS 27 startup and TUN fixes",
+      "headline": "macOS 27 hotfix",
       "spotlight": {
-        "title": "Start and connect again",
-        "description": "Core and TUN start on macOS 27, and Linux Wayland resizing keeps up with Flutter 3.50.2.",
+        "title": "Core and TUN start again",
+        "description": "RainClash no longer stops at a peer PID mismatch, and the Helper starts TUN without the PID macOS 27 does not report.",
         "kind": "update"
       },
       "highlights": [
         {
-          "title": "macOS 27 Core startup",
-          "description": "RainClash no longer stops at a peer PID mismatch when macOS omits the peer PID.",
-          "kind": "update"
-        },
-        {
-          "title": "TUN through the Helper",
-          "description": "The privileged Helper starts the Core and raises TUN without the peer PID macOS 27 no longer reports.",
-          "kind": "shield"
-        },
-        {
-          "title": "TUN state",
+          "title": "TUN switch",
           "description": "A failed privileged start turns TUN off instead of showing it as active.",
           "kind": "shield"
         },
         {
           "title": "Flutter 3.50.2",
-          "description": "Linux Wayland resizing no longer freezes or lags.",
+          "description": "Linux Wayland resizing no longer freezes.",
           "kind": "speed"
         }
       ],
       "warnings": []
     },
     "ru": {
-      "headline": "Запуск и TUN на macOS 27",
+      "headline": "Хотфикс для macOS 27",
       "spotlight": {
-        "title": "Снова запускается и подключается",
-        "description": "Core и TUN стартуют на macOS 27, а Linux Wayland больше не залипает при изменении размера окна.",
+        "title": "Core и TUN снова стартуют",
+        "description": "RainClash больше не останавливается на несовпадении peer PID, а Helper поднимает TUN без PID, которого macOS 27 не отдаёт.",
         "kind": "update"
       },
       "highlights": [
         {
-          "title": "Запуск Core на macOS 27",
-          "description": "RainClash больше не останавливается на несовпадении peer PID, которого macOS не отдаёт.",
-          "kind": "update"
-        },
-        {
-          "title": "TUN через Helper",
-          "description": "Привилегированный Helper запускает Core и поднимает TUN без peer PID, который не отдаёт macOS 27.",
-          "kind": "shield"
-        },
-        {
-          "title": "Состояние TUN",
+          "title": "Переключатель TUN",
           "description": "Если привилегированный Core не стартует, TUN выключается, а не показывается включённым.",
           "kind": "shield"
         },
