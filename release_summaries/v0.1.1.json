@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "tag": "v0.1.1",
+  "automaticInstall": false,
+  "locales": {
+    "en": {
+      "headline": "macOS 27 startup and TUN fixes",
+      "spotlight": {
+        "title": "Start and connect again",
+        "description": "Core and TUN start on macOS 27, and Linux Wayland resizing keeps up with Flutter 3.50.2.",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "macOS 27 Core startup",
+          "description": "RainClash no longer stops at a peer PID mismatch when macOS omits the peer PID.",
+          "kind": "update"
+        },
+        {
+          "title": "TUN through the Helper",
+          "description": "The privileged Helper starts the Core and raises TUN without the peer PID macOS 27 no longer reports.",
+          "kind": "shield"
+        },
+        {
+          "title": "Flutter 3.50.2",
+          "description": "Linux Wayland resizing no longer freezes or lags.",
+          "kind": "speed"
+        }
+      ],
+      "warnings": []
+    },
+    "ru": {
+      "headline": "Запуск и TUN на macOS 27",
+      "spotlight": {
+        "title": "Снова запускается и подключается",
+        "description": "Core и TUN стартуют на macOS 27, а Linux Wayland больше не залипает при изменении размера окна.",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "Запуск Core на macOS 27",
+          "description": "RainClash больше не останавливается на несовпадении peer PID, которого macOS не отдаёт.",
+          "kind": "update"
+        },
+        {
+          "title": "TUN через Helper",
+          "description": "Привилегированный Helper запускает Core и поднимает TUN без peer PID, который не отдаёт macOS 27.",
+          "kind": "shield"
+        },
+        {
+          "title": "Flutter 3.50.2",
+          "description": "Изменение размера окна на Linux Wayland больше не замерзает.",
+          "kind": "speed"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}

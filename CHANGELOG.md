@@ -2,6 +2,22 @@
 
 <!-- Generated from release_notes/ by `dart run tool/changelog.dart changelog`. Edit the notes, not this file. -->
 
+## v0.1.1
+
+A hotfix for macOS 27 Core and TUN startup, with the current Flutter 3.50.2.
+
+### Improved
+
+- **Flutter 3.50.2**: the release moves to the current stable engine, and Linux Wayland resizing no longer
+  freezes or lags.
+
+### Fixed
+
+- **macOS 27 Core startup**: RainClash starts its Core again instead of stopping at a peer PID mismatch when
+  macOS omits the peer PID from a Unix socket.
+- **macOS 27 TUN**: the privileged Helper starts the Core and raises TUN again; it no longer rejects its own
+  signed bootstrap when the system reports no peer PID.
+
 ## v0.1.0
 
 **Clean install required.** The update will not install over ReClash: Android rejects the RainClash package
