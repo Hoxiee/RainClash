@@ -135,6 +135,7 @@ final class PowerInputs {
     this.links = const AccountLinks(),
     this.direct = false,
     this.brokenChain = false,
+    this.compatibilityFallback = false,
   });
 
   final PowerLink link;
@@ -151,6 +152,7 @@ final class PowerInputs {
   /// The outbound mode sends everything around the tunnel.
   final bool direct;
   final bool brokenChain;
+  final bool compatibilityFallback;
 
   PowerInputs withLink(PowerLink link) => PowerInputs(
     link: link,
@@ -163,6 +165,7 @@ final class PowerInputs {
     links: links,
     direct: direct,
     brokenChain: brokenChain,
+    compatibilityFallback: compatibilityFallback,
   );
 }
 
@@ -476,6 +479,14 @@ PowerFace _running(PowerInputs inputs) {
     stepDetail: health.stepDetail,
   );
 
+  if (inputs.compatibilityFallback) {
+    return face(
+      PowerFaceState.noServers,
+      PowerTone.failure,
+      fix: PowerAction.updateProfile,
+      cause: FailureCause.noUpstream,
+    );
+  }
   if (inputs.online == false ||
       health.phase == ConnectionPhase.waitingNetwork) {
     return face(
