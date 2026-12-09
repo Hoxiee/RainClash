@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/metacubex/http"
+	"github.com/metacubex/tls"
 	"io"
 	"net"
 	"slices"
@@ -246,6 +247,9 @@ type probeRequest struct {
 	// A followed redirect loses the Location that Netflix names its region in.
 	noRedirect bool
 
+	// serviceRoots adds the service-check roots to the trusted pool.
+	serviceRoots bool
+
 	// until sees the latest chunk and probeScanOverlap bytes before it.
 	until func(tail string) bool
 
@@ -287,7 +291,7 @@ func runProbe(parent context.Context, req probeRequest) *ProbeResult {
 		result.Hits = dialer.hits(req.proxyName)
 		req.recorder.add(result.Hits)
 	}()
-	tlsConfig, err := ca.GetTLSConfig(ca.Option{})
+	tlsConfig, err := probeTLSConfig(req)
 	if err != nil {
 		return fail(err)
 	}
@@ -355,6 +359,19 @@ func runProbe(parent context.Context, req probeRequest) *ProbeResult {
 		result.Body = readProbeBody(response.Body, req.maxBody, req.until)
 	}
 	return result
+}
+
+func probeTLSConfig(req probeRequest) (*tls.Config, error) {
+	tlsConfig, err := ca.GetTLSConfig(ca.Option{})
+	if err != nil {
+		return nil, err
+	}
+	if req.serviceRoots {
+		if tlsConfig.RootCAs, err = serviceRootPool(); err != nil {
+			return nil, err
+		}
+	}
+	return tlsConfig, nil
 }
 
 func readProbeBody(body io.Reader, maxBody int64, until func(string) bool) string {
