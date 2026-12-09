@@ -154,6 +154,90 @@ func TestHandleBuildProfileWritesTheMergedConfigWhereTheHostReadsSpills(t *testi
 	}
 }
 
+func TestMergeProfileBaseOverridesOnlyTheSubscriptionsMatchRules(t *testing.T) {
+	path := writeBaseProfile(t, baseProfile)
+	document, err := mergeProfileBase(&SetupBase{
+		Path:        path,
+		Overlay:     `{"rules": ["DOMAIN,added.test,g"]}`,
+		MatchTarget: " REJECT ",
+	})
+	if err != nil {
+		t.Fatalf("mergeProfileBase = %v", err)
+	}
+	raw := config.DefaultRawConfig()
+	if err := document.Decode(raw); err != nil {
+		t.Fatalf("decode merged profile: %v", err)
+	}
+	want := []string{
+		"DOMAIN,added.test,g",
+		"DOMAIN-SUFFIX,example.com,g",
+		"MATCH,REJECT",
+		"MATCH,REJECT",
+	}
+	if !reflect.DeepEqual(raw.Rule, want) {
+		t.Errorf("rules = %v, want %v", raw.Rule, want)
+	}
+	if got := raw.SubRules["sub"]; !reflect.DeepEqual(got, []string{"MATCH,g"}) {
+		t.Errorf("sub-rules = %v, want [MATCH,g]", got)
+	}
+}
+
+func TestSetupParamsDecodeMatchTargetFromDart(t *testing.T) {
+	path := writeBaseProfile(t, baseProfile)
+	overlay := `{"rules":["DOMAIN,added.test,g"]}`
+	payload := fmt.Sprintf(
+		`{"selected-map":{},"test-url":"https://example.com","skip-cert-verify":false,"base":{"path":%q,"overlay":%q,"match-target":"REJECT"}}`,
+		path,
+		overlay,
+	)
+	var params SetupParams
+	if err := json.Unmarshal([]byte(payload), &params); err != nil {
+		t.Fatalf("unmarshal params: %v", err)
+	}
+	if params.Base == nil || params.Base.MatchTarget != "REJECT" {
+		t.Fatalf("base = %+v, want match target REJECT", params.Base)
+	}
+	document, err := mergeProfileBase(params.Base)
+	if err != nil {
+		t.Fatalf("mergeProfileBase = %v", err)
+	}
+	raw := config.DefaultRawConfig()
+	if err := document.Decode(raw); err != nil {
+		t.Fatalf("decode merged profile: %v", err)
+	}
+	want := []string{
+		"DOMAIN,added.test,g",
+		"DOMAIN-SUFFIX,example.com,g",
+		"MATCH,REJECT",
+		"MATCH,REJECT",
+	}
+	if !reflect.DeepEqual(raw.Rule, want) {
+		t.Errorf("rules = %v, want %v", raw.Rule, want)
+	}
+}
+
+func TestMergeProfileBaseDoesNotRewriteAliasedRules(t *testing.T) {
+	path := writeBaseProfile(t, "rules: &rules\n  - MATCH,g\nsub-rules:\n  sub: *rules\n")
+	document, err := mergeProfileBase(&SetupBase{
+		Path:        path,
+		Overlay:     `{"rules": []}`,
+		MatchTarget: "REJECT",
+	})
+	if err != nil {
+		t.Fatalf("mergeProfileBase = %v", err)
+	}
+	raw := config.DefaultRawConfig()
+	if err := document.Decode(raw); err != nil {
+		t.Fatalf("decode merged profile: %v", err)
+	}
+	if want := []string{"MATCH,REJECT"}; !reflect.DeepEqual(raw.Rule, want) {
+		t.Errorf("rules = %v, want %v", raw.Rule, want)
+	}
+	if got := raw.SubRules["sub"]; !reflect.DeepEqual(got, []string{"MATCH,g"}) {
+		t.Errorf("sub-rules = %v, want [MATCH,g]", got)
+	}
+}
+
 func TestLoadConfigWithBasePutsTheAddedRulesFirstAndTheOverlayOverTheRest(t *testing.T) {
 	path := writeBaseProfile(t, baseProfile)
 	base, err := handleGetProfileBase(path)

@@ -107,6 +107,8 @@ ConfigCounts configCountsOf(Map<Object?, Object?> config) {
   );
 }
 
+final _matchRule = RegExp(r'^\s*MATCH\s*(?:,|$)', caseSensitive: false);
+
 String? lastMatchTarget(List<String> rules) {
   for (int i = rules.length - 1; i >= 0; i--) {
     final parsed = Rule.parse(rules[i]);
@@ -423,14 +425,20 @@ Future<RealProfile> _makeRealProfileTask(MakeRealProfileState data) async {
     if (rawConfig['rules'] != null) {
       rules = List<String>.from(rawConfig['rules']);
     }
+    final matchTarget = data.matchTarget?.trim();
+    final matchOverride = matchTarget?.isNotEmpty == true ? matchTarget : null;
+    if (matchOverride != null) {
+      for (var i = 0; i < rules.length; i++) {
+        if (_matchRule.hasMatch(rules[i])) {
+          rules[i] = 'MATCH,$matchOverride';
+        }
+      }
+    }
     if (addedRules.isNotEmpty) {
       final hasMatchPlaceholder = addedRules.any(
         (item) => item.ruleTarget?.toUpperCase() == 'MATCH',
       );
-      String? replacementTarget = data.matchTarget?.trim();
-      if (replacementTarget?.isEmpty == true) {
-        replacementTarget = null;
-      }
+      var replacementTarget = matchOverride;
 
       if (hasMatchPlaceholder && replacementTarget == null) {
         replacementTarget = lastMatchTarget(rules);

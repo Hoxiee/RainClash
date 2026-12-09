@@ -2700,6 +2700,85 @@ void main() {
       expect((providers['plain'] as YamlMap).keys, {'type', 'path'});
     });
 
+    test('a MATCH target changes a profile with no added rules', () async {
+      final profile = Profile.normal(label: 'p');
+      final core = _MockCoreHandlerInterface();
+      when(() => core.getProfileBase(any())).thenAnswer(
+        (_) async => const ProfileBase(
+          config: {},
+          digest: 'd',
+          matchRules: ['MATCH,Proxy'],
+          rules: 1,
+        ),
+      );
+      final scoped = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          setupActionProvider.overrideWith(SetupAction.new),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      final action = scoped.read(setupActionProvider.notifier);
+      final state = nullProfileSetupState.copyWith(profileId: profile.id);
+
+      final original = await action.getProfile(
+        setupState: state,
+        patchConfig: const PatchClashConfig(),
+      );
+      final overridden = await action.getProfile(
+        setupState: state.copyWith(matchTarget: ' DIRECT '),
+        patchConfig: const PatchClashConfig(),
+      );
+
+      expect(original.base!.toJson().containsKey('match-target'), isFalse);
+      expect(overridden.base!.toJson()['match-target'], 'DIRECT');
+      expect(overridden.yaml, original.yaml);
+      expect(overridden.md5, isNot(original.md5));
+      expect(overridden.counts.rules, 1);
+    });
+
+    test('applyProfile sends the MATCH target to the Core base', () async {
+      final profile = Profile.normal(label: 'p');
+      final core = _MockCoreHandlerInterface();
+      when(() => core.getProfileBase(any())).thenAnswer(
+        (_) async => const ProfileBase(
+          config: {},
+          digest: 'd',
+          matchRules: ['MATCH,Proxy'],
+          rules: 1,
+        ),
+      );
+      final applied = <SetupParams>[];
+      when(() => core.setupConfig(any())).thenAnswer((invocation) async {
+        applied.add(invocation.positionalArguments.single as SetupParams);
+        return '';
+      });
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(() => TestProfiles([profile])),
+          currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+          setupStateProvider.overrideWith(
+            (_, profileId) => nullProfileSetupState.copyWith(
+              profileId: profileId,
+              matchTarget: 'DIRECT',
+            ),
+          ),
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          setupActionProvider.overrideWith(SetupAction.new),
+        ],
+      );
+      addTearDown(scoped.dispose);
+
+      expect(
+        await scoped
+            .read(setupActionProvider.notifier)
+            .applyProfile(force: true),
+        isTrue,
+      );
+      expect(applied.single.base?.matchTarget, 'DIRECT');
+      expect(applied.single.base?.toJson()['match-target'], 'DIRECT');
+    });
+
     test('a custom profile group taking in every proxy or provider declares '
         'none the profile does not name', () async {
       final profile = Profile.custom(label: 'p');
