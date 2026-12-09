@@ -1109,7 +1109,24 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Skip when the pin is already newer
+        id: pin
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # A tag from a maintenance branch (release/0.1) must not downgrade
+          # the pin that the default branch already holds. sort -V ranks `~`
+          # lowest, so a prerelease sorts below its release.
+          tagged="${TAG#v}"
+          pinned=$(sed -n 's/^ *version = "\([^"]*\)";$/\1/p' nix/release.nix | head -n1)
+          newest=$(printf '%s\n' "${tagged/-pre./~pre.}" "${pinned/-pre./~pre.}" | sort -V | tail -n1)
+          if [ -n "$pinned" ] && [ "$pinned" != "$tagged" ] && [ "$newest" = "${pinned/-pre./~pre.}" ]; then
+            echo "nix/release.nix pins $pinned, newer than $tagged; leaving it"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Flutter
+        if: steps.pin.outputs.skip != 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -1117,11 +1134,13 @@ jobs:
           cache: true
 
       - name: Install dependencies
+        if: steps.pin.outputs.skip != 'true'
         run: |
           flutter pub get
           yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
 
       - name: Download release assets
+        if: steps.pin.outputs.skip != 'true'
         uses: actions/download-artifact@v4
         with:
           path: ./dist/
@@ -1129,8 +1148,10 @@ jobs:
           merge-multiple: true
 
       - uses: cachix/install-nix-action@v31
+        if: steps.pin.outputs.skip != 'true'
 
       - name: Update and verify the pin
+        if: steps.pin.outputs.skip != 'true'
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -1140,6 +1161,7 @@ jobs:
           dart run tool/nix_release.dart check --version "$version"
 
       - name: Commit and push
+        if: steps.pin.outputs.skip != 'true'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           TAG: ${{ github.ref_name }}
