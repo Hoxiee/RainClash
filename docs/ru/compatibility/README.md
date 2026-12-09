@@ -58,7 +58,7 @@ RainClash — бесплатный прокси-клиент с открытым
 
 `firefox156` и `firefox160` в этой серии используют одинаковую структуру ClientHello. Поддерживаются имена Xray, в том числе `hellochrome_155`, `hellofirefox_160` и их варианты `_auto`. `random` один раз на процесс Core выбирает Chrome, Safari или Firefox; `randomized` создаёт шаблон без фиксированной версии браузера. REALITY может адаптировать key share по своей политике ML-KEM. Эти имена не обещают постоянный JA3/JA4 или полное совпадение с поведением браузера.
 
-Источники: [патч браузерных значений по умолчанию](https://github.com/Hoxiee/rain-core/blob/main/patches/xray/0044-default-browser-fingerprints.patch), [шаблоны Firefox](https://github.com/Hoxiee/rain-core/blob/main/patches/xray/0043-tls-firefox160.patch) и [карта профилей закреплённой uTLS](https://github.com/MetaCubeX/utls/blob/v1.9.0-alpha.1/u_common.go).
+Источники: [патч браузерных значений по умолчанию](https://github.com/Hoxiee/rain-core/blob/series-152/patches/xray/0044-default-browser-fingerprints.patch), [шаблоны Firefox](https://github.com/Hoxiee/rain-core/blob/series-152/patches/xray/0043-tls-firefox160.patch) и [карта профилей закреплённой uTLS](https://github.com/MetaCubeX/utls/blob/v1.9.0-alpha.1/u_common.go).
 
 ## Безопасность импорта и ограничения
 

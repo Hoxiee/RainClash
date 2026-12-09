@@ -58,7 +58,7 @@ RainClash 是适用于 Android、Windows、macOS 和 Linux 的免费开源代理
 
 本补丁系列中的 `firefox156` 与 `firefox160` 使用相同的 ClientHello 结构。支持 `hellochrome_155`、`hellofirefox_160` 及其 `_auto` 等 Xray 名称。`random` 在每个 Core 进程中选择一次 Chrome、Safari 或 Firefox；`randomized` 生成没有固定浏览器版本的模板。REALITY 可以根据 ML-KEM 策略调整 key share。这些名称不保证固定 JA3/JA4 值，也不代表与浏览器行为完全相同。
 
-来源：[浏览器默认值补丁](https://github.com/Hoxiee/rain-core/blob/main/patches/xray/0044-default-browser-fingerprints.patch)、[Firefox 模板](https://github.com/Hoxiee/rain-core/blob/main/patches/xray/0043-tls-firefox160.patch)和[固定版本 uTLS 的配置映射](https://github.com/MetaCubeX/utls/blob/v1.9.0-alpha.1/u_common.go)。
+来源：[浏览器默认值补丁](https://github.com/Hoxiee/rain-core/blob/series-152/patches/xray/0044-default-browser-fingerprints.patch)、[Firefox 模板](https://github.com/Hoxiee/rain-core/blob/series-152/patches/xray/0043-tls-firefox160.patch)和[固定版本 uTLS 的配置映射](https://github.com/MetaCubeX/utls/blob/v1.9.0-alpha.1/u_common.go)。
 
 ## 导入安全与限制
 

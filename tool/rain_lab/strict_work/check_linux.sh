@@ -34,7 +34,7 @@ git rev-parse HEAD >"$output/source.txt"
 git status --short >>"$output/source.txt"
 git -C rain-core rev-parse HEAD >>"$output/source.txt"
 git -C rain-core status --short >>"$output/source.txt"
-sha256sum rain-core/patches/rainclash/002{4,5}-*.patch >>"$output/source.txt"
+sha256sum rain-core/patches/rainclash/0040-terminal-egress.patch rain-core/patches/rainclash/0081-outbound-config.patch >>"$output/source.txt"
 run engine dart tool/mihomo.dart apply
 run source-start python3 tool/rain_lab/strict_work/fingerprint.py "$output/sources.json"
 cd core

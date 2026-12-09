@@ -177,7 +177,7 @@ Review these implementation details while completing P1b:
 
 ### Engine patch/source discipline
 
-Never edit generated `core/mihomo` or pristine upstream by hand. Authored changes are in `rain-core/patches/rainclash/0024-wireguard-private-config.patch` and `0025-terminal-egress.patch`, listed in `rain-core/profiles/rainclash.txt`.
+Never edit generated `core/mihomo` or pristine upstream by hand. Authored changes are in `rain-core/patches/rainclash/0081-outbound-config.patch` and `rainclash/0040-terminal-egress.patch`, listed in `rain-core/profiles/rainclash.txt`.
 
 Existing scratch paths:
 

@@ -58,7 +58,7 @@ The bundled rain-core is based on mihomo v1.19.34 and pins metacubex/utls v1.9.0
 
 `firefox156` and `firefox160` use the same ClientHello layout in this series. Xray-style aliases include `hellochrome_155`, `hellofirefox_160` and their `_auto` names. `random` chooses Chrome, Safari or Firefox once per Core process; `randomized` generates a template without a fixed browser version. REALITY can adapt key shares according to its ML-KEM policy. These names do not promise a constant JA3/JA4 value or identical behavior to a browser.
 
-Sources: the [browser default patch](https://github.com/Hoxiee/rain-core/blob/main/patches/xray/0044-default-browser-fingerprints.patch), [Firefox templates](https://github.com/Hoxiee/rain-core/blob/main/patches/xray/0043-tls-firefox160.patch) and the [pinned uTLS profile map](https://github.com/MetaCubeX/utls/blob/v1.9.0-alpha.1/u_common.go).
+Sources: the [browser default patch](https://github.com/Hoxiee/rain-core/blob/series-152/patches/xray/0044-default-browser-fingerprints.patch), [Firefox templates](https://github.com/Hoxiee/rain-core/blob/series-152/patches/xray/0043-tls-firefox160.patch) and the [pinned uTLS profile map](https://github.com/MetaCubeX/utls/blob/v1.9.0-alpha.1/u_common.go).
 
 ## Import safety and limits
 
