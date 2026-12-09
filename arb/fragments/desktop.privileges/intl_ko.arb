@@ -36,5 +36,7 @@
   "tunSetupLater": "나중에",
   "tunSetupWithoutTun": "TUN 없이",
   "tunSetupWaiting": "시스템 창에서 확인을 기다리는 중…",
-  "tunSetupDone": "TUN이 켜졌습니다"
+  "tunSetupDone": "TUN이 켜졌습니다",
+  "tunFallbackSubtitle": "시스템 프록시 사용 중",
+  "tunFallbackNotice": "TUN을 시작할 수 없어 RainClash가 대신 시스템 프록시를 사용하고 있습니다. {reason}"
 }

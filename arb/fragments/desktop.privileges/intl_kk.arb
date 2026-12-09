@@ -36,5 +36,7 @@
   "tunSetupLater": "Қазір емес",
   "tunSetupWithoutTun": "TUN-сыз",
   "tunSetupWaiting": "Жүйе терезесінде растауды күтудеміз…",
-  "tunSetupDone": "TUN қосулы"
+  "tunSetupDone": "TUN қосулы",
+  "tunFallbackSubtitle": "Жүйелік прокси қолданылуда",
+  "tunFallbackNotice": "TUN іске қосылмады, сондықтан RainClash оның орнына жүйелік проксиді қолдануда. {reason}"
 }

@@ -15,6 +15,7 @@ class CoreAction extends _$CoreAction {
   void build() {
     ref.listen(coreStatusProvider, (_, status) {
       if (status != CoreStatus.connected) {
+        ref.read(tunFallbackProvider.notifier).value = null;
         ref.read(authorizedTunEnableProvider.notifier).value =
             TunAuthorizationState.none;
         ref.read(tunAppliedProvider.notifier).value = false;
@@ -45,6 +46,7 @@ class CoreAction extends _$CoreAction {
     required bool silence,
   }) async {
     _privilegeFailure = null;
+    ref.read(tunFallbackProvider.notifier).value = null;
     try {
       return await run();
     } catch (error) {
@@ -64,11 +66,18 @@ class CoreAction extends _$CoreAction {
           .read(patchClashConfigProvider.notifier)
           .update((state) => state.copyWith.tun(enable: false));
       final result = await startLifecycle();
+      if (!ref.mounted || revision != _launchRevision) return result;
+      // The unprivileged Core is up: the system proxy carries the traffic and
+      // the TUN switch says so, whether or not this start was silent. A silent
+      // start leaves the reason to its caller, which owns its own prompts.
+      ref.read(tunFallbackProvider.notifier).value = error;
       if (silence) {
         _privilegeFailure = error;
       } else {
         dialogs.showNotifier(
-          userFacingErrorMessage(error, currentAppLocalizations),
+          currentAppLocalizations.tunFallbackNotice(
+            userFacingErrorMessage(error, currentAppLocalizations),
+          ),
           level: MessageLevel.error,
         );
       }

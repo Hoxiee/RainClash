@@ -34,6 +34,16 @@ class TunApplied extends _$TunApplied with AutoDisposeNotifierMixin {
   bool build() => false;
 }
 
+/// The privileged launch failure the desktop Core fell back from to run
+/// without TUN, or null while the Core runs as chosen. It stays set while the
+/// unprivileged Core runs, so the app can carry the traffic through the system
+/// proxy and say why TUN is off.
+@Riverpod(keepAlive: true)
+class TunFallback extends _$TunFallback with AutoDisposeNotifierMixin {
+  @override
+  Object? build() => null;
+}
+
 /// What the TUN setup prompt should offer, or null when it has nothing to ask.
 /// A prompt the user put off stays quiet until they ask for TUN again.
 @Riverpod(keepAlive: true)

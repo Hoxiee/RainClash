@@ -96,5 +96,19 @@
   "tunSetupDone": "TUN is on",
   "@tunSetupDone": {
     "description": "Status shown once TUN has been enabled after setup"
+  },
+  "tunFallbackSubtitle": "System proxy in use",
+  "@tunFallbackSubtitle": {
+    "description": "Subtitle of the TUN switch while TUN is unavailable and the system proxy carries the traffic"
+  },
+  "tunFallbackNotice": "TUN could not start, so RainClash is using the system proxy instead. {reason}",
+  "@tunFallbackNotice": {
+    "description": "Notice shown when the privileged TUN launch failed and the app fell back to the system proxy; reason is the user-facing cause",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "The Helper is unavailable."
+      }
+    }
   }
 }

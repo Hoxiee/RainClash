@@ -36,5 +36,7 @@
   "tunSetupLater": "Не сейчас",
   "tunSetupWithoutTun": "Без TUN",
   "tunSetupWaiting": "Ждём подтверждения в системном окне…",
-  "tunSetupDone": "TUN включён"
+  "tunSetupDone": "TUN включён",
+  "tunFallbackSubtitle": "Используется системный прокси",
+  "tunFallbackNotice": "Не удалось запустить TUN, поэтому RainClash использует системный прокси. {reason}"
 }

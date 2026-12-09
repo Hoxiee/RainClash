@@ -36,5 +36,7 @@
   "tunSetupLater": "暂不",
   "tunSetupWithoutTun": "不使用 TUN",
   "tunSetupWaiting": "正在等待系统窗口中的确认…",
-  "tunSetupDone": "TUN 已开启"
+  "tunSetupDone": "TUN 已开启",
+  "tunFallbackSubtitle": "正在使用系统代理",
+  "tunFallbackNotice": "TUN 无法启动，因此 RainClash 改为使用系统代理。{reason}"
 }
