@@ -1,8 +1,12 @@
 package com.rainclash
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.os.Build
 import android.service.quicksettings.Tile
+import androidx.core.content.ContextCompat
+import com.rainclash.common.GlobalState
 import com.rainclash.common.QuickAction
 import com.rainclash.common.quickIntent
 import com.rainclash.common.toPendingIntent
@@ -25,13 +29,28 @@ class TileService : android.service.quicksettings.TileService() {
         }
     }
 
-    // Always route through QuickActionActivity: startActivityAndCollapse is
-    // what closes the shade, so toggling the service in place would leave
-    // the panel open after a tap.
+    // VPN consent exempts the app from the background foreground-service start ban, so a tap toggles in place.
     override fun onClick() {
         super.onClick()
-        openQuickAction()
+        if (!ServiceState.isRunRequested && !canStartInPlace()) {
+            openQuickAction()
+        } else if (isLocked) {
+            unlockAndRun(::toggleInPlace)
+        } else {
+            toggleInPlace()
+        }
     }
+
+    private fun toggleInPlace() {
+        GlobalState.launch { ServiceState.handleToggleAction() }
+    }
+
+    private fun canStartInPlace(): Boolean =
+        AndroidServiceStateHost.isVpnPermissionGranted() &&
+            AndroidServiceStateHost.isLocalNetworkPermissionGranted() &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED)
 
     override fun onStopListening() {
         scope?.cancel()
