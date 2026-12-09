@@ -9,6 +9,7 @@ import 'package:rainclash/common/app_ports.dart';
 import 'package:rainclash/core/desktop/macos_helper.dart';
 import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/ui.dart';
 import 'package:rainclash/widgets/tun_privilege_setup_dialog.dart';
@@ -370,4 +371,38 @@ void main() {
     expect(container.read(desktopTunNoticesProvider), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final (reason, route, message) in [
+    (TunnelConflictReason.defaultRoute, '0.0.0.0/0', 'default route'),
+    (TunnelConflictReason.splitDefault, '128.0.0.0/1', 'split default route'),
+    (
+      TunnelConflictReason.fakeIpRange,
+      '198.18.0.0/16',
+      'overlaps the profile’s fake-IP range',
+    ),
+  ]) {
+    testWidgets('shows the interface and ${reason.name} conflict', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TestApp(
+            withStatusManager: true,
+            child: DesktopTunNoticeListener(child: SizedBox.shrink()),
+          ),
+        ),
+      );
+      final notices = container.read(desktopTunNoticesProvider.notifier);
+      notices.conflict(
+        TunnelConflict(adapter: 'utun4', reason: reason, route: route),
+        revision: notices.intentRevision,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('utun4'), findsOneWidget);
+      expect(find.textContaining(route), findsOneWidget);
+      expect(find.textContaining(message), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

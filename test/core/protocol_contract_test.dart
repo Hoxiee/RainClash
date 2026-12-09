@@ -48,7 +48,9 @@ class _RecordingCoreHandler extends CoreHandlerInterface {
         'tags': ['with_gvisor'],
         'workingDirectory': '/home/rainclash/.config',
         'executablePath': '/usr/bin/RainClashCore',
-        'tunActive': false,
+        'tunActive': true,
+        'tunDevice': 'RainClash',
+        'fakeIpRanges': ['198.19.64.0/20', 'fd12:3456::/48'],
         'extensionProtocol': [1],
       },
       CoreMethod.getTraffic ||
@@ -268,8 +270,21 @@ void main() {
     final handler = _RecordingCoreHandler();
 
     expect(info.toJson(), fixture);
+    expect(info.tunDevice, 'RainClash');
+    expect(info.fakeIpRanges, ['198.19.64.0/20', 'fd12:3456::/48']);
     expect(await handler.getCoreInfo(), info);
     expect(handler.calls.keys, contains(CoreMethod.getCoreInfo));
+  });
+
+  test('CoreInfo distinguishes absent fake-IP ranges from an empty list', () {
+    final oldCore = CoreInfo.fromJson({'tunActive': true});
+    final withoutRanges = CoreInfo.fromJson({'fakeIpRanges': <String>[]});
+
+    expect(oldCore.fakeIpRanges, isNull);
+    expect(oldCore.tunDevice, isNull);
+    expect(oldCore.toJson(), isNot(contains('fakeIpRanges')));
+    expect(withoutRanges.fakeIpRanges, isEmpty);
+    expect(withoutRanges.toJson(), containsPair('fakeIpRanges', <String>[]));
   });
 
   test('core interface sends structured request parameters', () async {

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'facts.dart';
 
+const defaultFakeIpRanges = ['198.18.0.0/16'];
+
 /// One kernel route, reduced to what tunnel detection reads.
 final class RouteEntry {
   const RouteEntry({
@@ -9,6 +11,7 @@ final class RouteEntry {
     required this.destination,
     required this.prefix,
     this.metric,
+    this.scoped = false,
   });
 
   /// The adapter's name, whatever the OS calls the key.
@@ -16,28 +19,115 @@ final class RouteEntry {
   final InternetAddress destination;
   final int prefix;
   final int? metric;
+  final bool scoped;
 
   /// `0.0.0.0/0`, `::/0`, or half of a split default (`0/1` and `128/1`).
   bool get isDefault {
     final bytes = destination.rawAddress;
     final zero = bytes.every((b) => b == 0);
     if (prefix == 0) return zero;
-    if (prefix != 1) return false;
-    if (destination.type == InternetAddressType.IPv4) {
-      return bytes[0] == 0 && bytes.skip(1).every((b) => b == 0) ||
-          bytes[0] == 128 && bytes.skip(1).every((b) => b == 0);
-    }
-    return bytes.skip(1).every((b) => b == 0) &&
+    return prefix == 1 &&
+        bytes.skip(1).every((b) => b == 0) &&
         (bytes[0] == 0 || bytes[0] == 0x80);
+  }
+
+  bool _overlaps((InternetAddress, int) other) {
+    final bytes = destination.rawAddress;
+    final target = other.$1.rawAddress;
+    final bits = prefix < other.$2 ? prefix : other.$2;
+    return bytes.length == target.length && _covers(bytes, bits, target);
   }
 }
 
 /// An adapter that is up, with what its name and description reveal.
 final class AdapterInfo {
-  const AdapterInfo({required this.name, this.description = ''});
+  const AdapterInfo({
+    required this.name,
+    this.description = '',
+    this.isTunnel = false,
+  });
 
   final String name;
   final String description;
+  final bool isTunnel;
+
+  TunnelKind? get _kind =>
+      classifyTunnel(name, description) ?? (isTunnel ? TunnelKind.other : null);
+}
+
+enum TunnelConflictReason { defaultRoute, splitDefault, fakeIpRange }
+
+final class TunnelConflict {
+  const TunnelConflict({
+    required this.adapter,
+    required this.reason,
+    required this.route,
+  });
+
+  final String adapter;
+  final TunnelConflictReason reason;
+  final String route;
+}
+
+/// Up interfaces and their routes, as seen by Doctor and TUN startup.
+final class TunnelRoutes {
+  const TunnelRoutes({required this.adapters, required this.routes});
+
+  final List<AdapterInfo> adapters;
+  final List<RouteEntry> routes;
+
+  TunnelConflict? conflict({
+    String? ours,
+    Iterable<String> fakeIpRanges = defaultFakeIpRanges,
+  }) {
+    final oursLower = ours?.toLowerCase();
+    final foreign = {
+      for (final adapter in adapters)
+        if (adapter._kind != null && adapter.name.toLowerCase() != oursLower)
+          adapter.name,
+    };
+    final fakeRoutes = fakeIpRanges.map(_parsePrefix).nonNulls.toList();
+    for (final route in routes) {
+      if (route.scoped || !foreign.contains(route.adapter)) continue;
+      final reason = switch (route) {
+        RouteEntry(isDefault: true, prefix: 0) =>
+          TunnelConflictReason.defaultRoute,
+        RouteEntry(isDefault: true) => TunnelConflictReason.splitDefault,
+        _ when fakeRoutes.any(route._overlaps) =>
+          TunnelConflictReason.fakeIpRange,
+        _ => null,
+      };
+      if (reason != null) {
+        return TunnelConflict(
+          adapter: route.adapter,
+          reason: reason,
+          route: '${route.destination.address}/${route.prefix}',
+        );
+      }
+    }
+    return null;
+  }
+
+  TunnelsFact toFact({String? ours, bool checkRouting = true}) => buildTunnels(
+    adapters: adapters,
+    routes: routes,
+    ours: ours,
+    checkRouting: checkRouting,
+  );
+}
+
+(InternetAddress, int)? _parsePrefix(String cidr) {
+  final slash = cidr.indexOf('/');
+  if (slash < 0) return null;
+  final address = InternetAddress.tryParse(cidr.substring(0, slash));
+  final prefix = int.tryParse(cidr.substring(slash + 1));
+  if (address == null ||
+      prefix == null ||
+      prefix < 0 ||
+      prefix > address.rawAddress.length * 8) {
+    return null;
+  }
+  return (address, prefix);
 }
 
 TunnelKind? classifyTunnel(String name, [String description = '']) {
@@ -57,12 +147,13 @@ TunnelKind? classifyTunnel(String name, [String description = '']) {
   return null;
 }
 
-/// The adapter of the lowest-metric route that contains [target], longest
-/// prefix first; null when nothing matches.
+/// The adapter of the lowest-metric unscoped route that contains [target],
+/// longest prefix first; null when nothing matches.
 String? bestRouteAdapter(Iterable<RouteEntry> routes, InternetAddress target) {
   final want = target.rawAddress;
   RouteEntry? best;
   for (final route in routes) {
+    if (route.scoped) continue;
     final bytes = route.destination.rawAddress;
     if (bytes.length != want.length || !_covers(bytes, route.prefix, want)) {
       continue;
@@ -78,6 +169,7 @@ String? bestRouteAdapter(Iterable<RouteEntry> routes, InternetAddress target) {
 }
 
 bool _covers(List<int> network, int prefix, List<int> address) {
+  if (prefix < 0 || prefix > network.length * 8) return false;
   for (var bit = 0; bit < prefix; bit += 8) {
     final i = bit ~/ 8;
     final bits = prefix - bit >= 8 ? 8 : prefix - bit;
@@ -102,13 +194,12 @@ TunnelsFact buildTunnels({
   final oursLower = ours?.toLowerCase();
   for (final adapter in adapters) {
     final isOurs = oursLower != null && adapter.name.toLowerCase() == oursLower;
-    final kind =
-        classifyTunnel(adapter.name, adapter.description) ??
-        (isOurs ? TunnelKind.other : null);
+    final kind = adapter._kind ?? (isOurs ? TunnelKind.other : null);
     if (kind == null) continue;
     final defaults = [
       for (final route in routes)
-        if (route.adapter == adapter.name && route.isDefault) route,
+        if (!route.scoped && route.adapter == adapter.name && route.isDefault)
+          route,
     ];
     final metrics = [
       for (final route in defaults)

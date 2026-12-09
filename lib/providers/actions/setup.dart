@@ -562,6 +562,8 @@ class SetupAction extends _$SetupAction {
       }
       return await _setupScheduler.run(() async {
         if (!current()) return false;
+        await _warnAboutTunnelConflict(current);
+        if (!current()) return false;
         await _startCoreRunning(request, tunAttempt: current);
         if (!current()) return false;
         _startTime = _heldDesktopTunStartTime;
@@ -594,6 +596,36 @@ class SetupAction extends _$SetupAction {
     } catch (error) {
       commonPrint.log(
         'Could not stop desktop Core: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
+  Future<void> _warnAboutTunnelConflict(bool Function() current) async {
+    final reader = ref.read(environmentReaderProvider);
+    if (reader == null) return;
+    final notices = ref.read(desktopTunNoticesProvider.notifier);
+    final noticeRevision = notices.intentRevision;
+    try {
+      final (info, routes) = await (
+        _core.getCoreInfo(),
+        reader.readTunnelRoutes(),
+      ).wait.timeout(const Duration(seconds: 2));
+      if (!current()) return;
+      if (routes == null) {
+        commonPrint.log('TUN route check: route table unavailable');
+        return;
+      }
+      final conflict = routes.conflict(
+        ours: info?.tunDevice ?? ref.read(patchClashConfigProvider).tun.device,
+        fakeIpRanges: info?.fakeIpRanges ?? defaultFakeIpRanges,
+      );
+      if (conflict != null) {
+        notices.conflict(conflict, revision: noticeRevision);
+      }
+    } catch (error) {
+      commonPrint.log(
+        'TUN route check: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
     }
@@ -818,6 +850,10 @@ class SetupAction extends _$SetupAction {
             runRevision == _runIntentRevision &&
             launchRevision == coreAction._launchRevision &&
             paused == ref.read(suspendProvider);
+        if (!paused && desktopTunRequested && !ref.read(tunAppliedProvider)) {
+          await _warnAboutTunnelConflict(current);
+          if (!current()) return;
+        }
         final vpn = ref.read(vpnSettingProvider);
         final answered = await setOnDemandPause(
           paused,

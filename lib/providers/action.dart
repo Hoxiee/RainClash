@@ -31,6 +31,8 @@ import 'package:rainclash/core/sandbox.dart';
 import 'package:rainclash/database/database.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/features/doctor/account/fetch.dart';
+import 'package:rainclash/features/doctor/environment/scanner.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/features/doctor/recorder/provider.dart';
 import 'package:rainclash/features/doctor/snapshot.dart' show ProfileUpdateFact;
 import 'package:rainclash/features/proxy_chains/provider_chains.dart';

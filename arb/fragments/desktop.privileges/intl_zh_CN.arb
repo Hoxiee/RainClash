@@ -37,5 +37,8 @@
   "tunSetupWaiting": "正在等待系统窗口中的确认…",
   "tunSetupDone": "TUN 设置已完成",
   "desktopTunStartFailed": "TUN 连接失败。{reason}",
+  "desktopTunDefaultRouteConflict": "另一个隧道（{adapter}）的默认路由（{route}）可能干扰 TUN。",
+  "desktopTunSplitDefaultConflict": "另一个隧道（{adapter}）的拆分默认路由（{route}）可能干扰 TUN。",
+  "desktopTunFakeIpConflict": "另一个隧道（{adapter}）的路由（{route}）与配置的 fake-IP 地址范围重叠。",
   "tunSetupUseSystemProxy": "使用系统代理"
 }

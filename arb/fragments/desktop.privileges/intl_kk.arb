@@ -37,5 +37,8 @@
   "tunSetupWaiting": "Жүйе терезесінде растауды күтудеміз…",
   "tunSetupDone": "TUN баптауы аяқталды",
   "desktopTunStartFailed": "TUN арқылы қосылу сәтсіз аяқталды. {reason}",
+  "desktopTunDefaultRouteConflict": "Басқа туннельдің ({adapter}) әдепкі маршруты ({route}) TUN жұмысына кедергі келтіруі мүмкін.",
+  "desktopTunSplitDefaultConflict": "Басқа туннельдің ({adapter}) бөлінген әдепкі маршруты ({route}) TUN жұмысына кедергі келтіруі мүмкін.",
+  "desktopTunFakeIpConflict": "Басқа туннельдің ({adapter}) маршруты ({route}) профильдің fake-IP ауқымымен қабаттасады.",
   "tunSetupUseSystemProxy": "Жүйелік проксиді пайдалану"
 }

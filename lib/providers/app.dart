@@ -6,6 +6,7 @@ import 'dart:ui' show Locale;
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/features/doctor/recorder/provider.dart';
 import 'package:rainclash/features/proxy_chains/reports.dart';
 import 'package:rainclash/models/models.dart';
@@ -52,6 +53,12 @@ class DesktopTunNotices extends _$DesktopTunNotices {
   void failure(Object error, {required int revision}) {
     if (revision == _intentRevision && !isDesktopLaunchCancelled(error)) {
       state = List.unmodifiable([...state, error]);
+    }
+  }
+
+  void conflict(TunnelConflict conflict, {required int revision}) {
+    if (revision == _intentRevision) {
+      state = List.unmodifiable([...state, conflict]);
     }
   }
 

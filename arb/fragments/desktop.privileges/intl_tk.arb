@@ -37,5 +37,8 @@
   "tunSetupWaiting": "Ulgam penjiresinde tassyklamagyna garaşylýar…",
   "tunSetupDone": "TUN sazlamasy tamamlandy",
   "desktopTunStartFailed": "TUN birikmesi şowsuz boldy. {reason}",
+  "desktopTunDefaultRouteConflict": "Başga tunneliň ({adapter}) deslapky marşruty ({route}) TUN-yň işine päsgel berip biler.",
+  "desktopTunSplitDefaultConflict": "Başga tunneliň ({adapter}) böleklere bölünen deslapky marşruty ({route}) TUN-yň işine päsgel berip biler.",
+  "desktopTunFakeIpConflict": "Başga tunneliň ({adapter}) marşruty ({route}) profiliň fake-IP aralygy bilen gabat gelýär.",
   "tunSetupUseSystemProxy": "Ulgam proksisini ulan"
 }

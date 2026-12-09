@@ -14,6 +14,9 @@ import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/core/method.dart';
 import 'package:rainclash/core/spill.dart';
 import 'package:rainclash/database/database.dart';
+import 'package:rainclash/features/doctor/environment/reader.dart';
+import 'package:rainclash/features/doctor/environment/scanner.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/features/proxy_chains/reports.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/l10n/l10n.dart';
@@ -65,6 +68,13 @@ class _DisarmRecordingHost extends KillSwitchHostState {
   Future<void> disarmOnUserStop() async {
     disarmOnUserStops++;
   }
+}
+
+class _RouteReader extends Fake implements EnvironmentReader {
+  TunnelRoutes? Function()? readRoutes;
+
+  @override
+  Future<TunnelRoutes?> readTunnelRoutes() async => readRoutes?.call();
 }
 
 class _CrashRecoverySetupAction extends TestSetupAction {
@@ -277,6 +287,7 @@ void main() {
   late TestSetupAction action;
   late _MockCoreHandlerInterface coreHandler;
   late _DisarmRecordingHost killSwitch;
+  late _RouteReader routeReader;
   late ProviderContainer container;
 
   setUp(() {
@@ -289,6 +300,7 @@ void main() {
       ),
     );
     killSwitch = _DisarmRecordingHost();
+    routeReader = _RouteReader();
     container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(
@@ -301,6 +313,7 @@ void main() {
         setupActionProvider.overrideWith(() => action),
         commonActionProvider.overrideWith(TestCommonAction.new),
         killSwitchHostStateProvider.overrideWith(() => killSwitch),
+        environmentReaderProvider.overrideWithValue(routeReader),
       ],
     );
     globalState.container = container;
@@ -451,6 +464,44 @@ void main() {
         expect(container.read(isStartProvider), isFalse);
         expect(container.read(tunAppliedProvider), isFalse);
         expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test(
+      'warns once with the applied fake-IP range before listeners start',
+      () async {
+        selectTun();
+        coreHandler.readInfo = () async => CoreInfo(
+          tunActive: action.coreRunningCalls.contains(true),
+          fakeIpRanges: const ['198.51.100.0/24'],
+        );
+        routeReader.readRoutes = () {
+          expect(action.applyProfileCalls, 1);
+          expect(action.coreRunningCalls, isEmpty);
+          return TunnelRoutes(
+            adapters: const [AdapterInfo(name: 'tun0')],
+            routes: [
+              RouteEntry(
+                adapter: 'tun0',
+                destination: InternetAddress('198.51.100.3'),
+                prefix: 32,
+              ),
+            ],
+          );
+        };
+        expect(await action.setRunning(true), isTrue);
+        final notice = container.read(desktopTunNoticesProvider).single;
+        expect(
+          notice,
+          isA<TunnelConflict>()
+              .having((conflict) => conflict.adapter, 'adapter', 'tun0')
+              .having(
+                (conflict) => conflict.reason,
+                'reason',
+                TunnelConflictReason.fakeIpRange,
+              ),
+        );
       },
       skip: !system.isDesktop,
     );

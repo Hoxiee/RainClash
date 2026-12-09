@@ -3,12 +3,14 @@ package core
 import (
 	"core/extensions"
 	"encoding/json"
+	"net/netip"
 	"os"
 	"reflect"
 	"runtime"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/listener"
@@ -69,6 +71,47 @@ func TestCoreInfoSharedWireFixture(t *testing.T) {
 	}
 	if !reflect.DeepEqual(actual, fixture) {
 		t.Fatalf("CoreInfo wire fields changed: %s", result)
+	}
+}
+
+func TestCoreInfoReportsAppliedFakeIPRanges(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  *config.Config
+		want string
+	}{
+		{name: "no applied profile"},
+		{name: "no configured ranges", cfg: &config.Config{DNS: &config.DNS{}}, want: `[]`},
+		{name: "default IPv4", cfg: &config.Config{DNS: &config.DNS{
+			FakeIPRange: netip.MustParsePrefix(config.DefaultRawConfig().DNS.FakeIPRange),
+		}}, want: `["198.18.0.0/16"]`},
+		{name: "custom IPv4 and IPv6", cfg: &config.Config{DNS: &config.DNS{
+			FakeIPRange:  netip.MustParsePrefix("198.19.64.1/20"),
+			FakeIPRange6: netip.MustParsePrefix("fd12:3456::1/48"),
+		}}, want: `["198.19.64.0/20","fd12:3456::/48"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configMu.Lock()
+			previous := currentConfig
+			currentConfig = tc.cfg
+			configMu.Unlock()
+			t.Cleanup(func() {
+				configMu.Lock()
+				currentConfig = previous
+				configMu.Unlock()
+			})
+			data, err := json.Marshal(handleGetCoreInfo())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(data, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(fields["fakeIpRanges"]); got != tc.want {
+				t.Errorf("fakeIpRanges = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

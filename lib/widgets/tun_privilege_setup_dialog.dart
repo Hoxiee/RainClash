@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/manager/status_manager.dart';
 import 'package:rainclash/providers/providers.dart';
@@ -88,10 +89,17 @@ class _DesktopTunNoticeListenerState
       final l = context.appLocalizations;
       for (final notice
           in ref.read(desktopTunNoticesProvider.notifier).take()) {
-        status.message(
-          l.desktopTunStartFailed(userFacingErrorMessage(notice, l)),
-          level: MessageLevel.error,
-        );
+        if (notice is TunnelConflict) {
+          status.message(
+            _conflictMessage(l, notice),
+            level: MessageLevel.warning,
+          );
+        } else {
+          status.message(
+            l.desktopTunStartFailed(userFacingErrorMessage(notice, l)),
+            level: MessageLevel.error,
+          );
+        }
       }
     } finally {
       _scheduled = false;
@@ -105,6 +113,22 @@ class _DesktopTunNoticeListenerState
   @override
   Widget build(BuildContext context) => widget.child;
 }
+
+String _conflictMessage(AppLocalizations l, TunnelConflict conflict) =>
+    switch (conflict.reason) {
+      TunnelConflictReason.defaultRoute => l.desktopTunDefaultRouteConflict(
+        conflict.adapter,
+        conflict.route,
+      ),
+      TunnelConflictReason.splitDefault => l.desktopTunSplitDefaultConflict(
+        conflict.adapter,
+        conflict.route,
+      ),
+      TunnelConflictReason.fakeIpRange => l.desktopTunFakeIpConflict(
+        conflict.adapter,
+        conflict.route,
+      ),
+    };
 
 Future<Object?> _authorizeTun(WidgetRef ref) async {
   try {

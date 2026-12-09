@@ -37,5 +37,8 @@
   "tunSetupWaiting": "Esperando la confirmación en la ventana del sistema…",
   "tunSetupDone": "Configuración de TUN completada",
   "desktopTunStartFailed": "No se pudo conectar mediante TUN. {reason}",
+  "desktopTunDefaultRouteConflict": "Otro túnel ({adapter}) tiene una ruta predeterminada ({route}) que puede interferir con TUN.",
+  "desktopTunSplitDefaultConflict": "Otro túnel ({adapter}) tiene una ruta predeterminada dividida ({route}) que puede interferir con TUN.",
+  "desktopTunFakeIpConflict": "Una ruta ({route}) de otro túnel ({adapter}) se solapa con el rango fake-IP del perfil.",
   "tunSetupUseSystemProxy": "Usar el proxy del sistema"
 }

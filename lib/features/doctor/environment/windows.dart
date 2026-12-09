@@ -78,18 +78,24 @@ const _afUnspec = 0;
 const _afInet = 2;
 const _afInet6 = 23;
 const _bufferOverflow = 111;
+const _noData = 232;
+const _notFound = 1168;
+const _ifTypePpp = 23;
+const _ifTypeTunnel = 131;
 const _internetSettings =
     r'Software\Microsoft\Windows\CurrentVersion\Internet Settings';
 
-final class _Adapter {
-  _Adapter(
-    this.name,
-    this.description,
-    this.index,
-    this.index6,
-    this.metric4,
-    this.metric6,
-  );
+final class WindowsAdapter {
+  const WindowsAdapter({
+    required this.name,
+    required this.description,
+    required this.index,
+    required this.index6,
+    required this.metric4,
+    required this.metric6,
+    this.isTunnel = false,
+    this.dns = const [],
+  });
 
   final String name;
   final String description;
@@ -97,8 +103,16 @@ final class _Adapter {
   final int index6;
   final int metric4;
   final int metric6;
-  final List<String> dns = [];
+  final bool isTunnel;
+  final List<String> dns;
 }
+
+typedef WindowsRouteRow = ({
+  int index,
+  InternetAddress destination,
+  int prefix,
+  int metric,
+});
 
 InternetAddress? _sockaddr(Pointer<Uint8> sa) {
   final family = sa.cast<Uint16>().value;
@@ -111,7 +125,7 @@ InternetAddress? _sockaddr(Pointer<Uint8> sa) {
   return null;
 }
 
-List<_Adapter> _readAdapters() {
+List<WindowsAdapter>? _readAdapters() {
   final getAdapters = _iphlpapi.lookupFunction<_AdaptersC, _AdaptersD>(
     'GetAdaptersAddresses',
   );
@@ -120,31 +134,41 @@ List<_Adapter> _readAdapters() {
   try {
     var result = getAdapters(_afUnspec, 0x6, nullptr, buffer, size);
     if (result == _bufferOverflow) {
+      final replacement = calloc<Uint8>(size.value);
       calloc.free(buffer);
-      buffer = calloc<Uint8>(size.value);
+      buffer = replacement;
       result = getAdapters(_afUnspec, 0x6, nullptr, buffer, size);
     }
-    if (result != 0) return const [];
-    final adapters = <_Adapter>[];
+    if (result == _noData) return const [];
+    if (result != 0) return null;
+    final adapters = <WindowsAdapter>[];
     var node = buffer;
     while (node != nullptr) {
       final up = (node + 104).cast<Uint32>().value == 1;
       if (up) {
-        final adapter = _Adapter(
-          (node + 72).cast<Pointer<Utf16>>().value.toDartString(),
-          (node + 64).cast<Pointer<Utf16>>().value.toDartString(),
-          (node + 4).cast<Uint32>().value,
-          (node + 108).cast<Uint32>().value,
-          (node + 216).cast<Uint32>().value,
-          (node + 220).cast<Uint32>().value,
-        );
+        final servers = <String>[];
         var dns = (node + 48).cast<Pointer<Uint8>>().value;
         while (dns != nullptr) {
           final address = _sockaddr((dns + 16).cast<Pointer<Uint8>>().value);
-          if (address != null) adapter.dns.add(address.address);
+          if (address != null) servers.add(address.address);
           dns = (dns + 8).cast<Pointer<Uint8>>().value;
         }
-        adapters.add(adapter);
+        final type = (node + 100).cast<Uint32>().value;
+        adapters.add(
+          WindowsAdapter(
+            name: (node + 72).cast<Pointer<Utf16>>().value.toDartString(),
+            description: (node + 64)
+                .cast<Pointer<Utf16>>()
+                .value
+                .toDartString(),
+            index: (node + 4).cast<Uint32>().value,
+            index6: (node + 108).cast<Uint32>().value,
+            metric4: (node + 216).cast<Uint32>().value,
+            metric6: (node + 220).cast<Uint32>().value,
+            isTunnel: type == _ifTypePpp || type == _ifTypeTunnel,
+            dns: servers,
+          ),
+        );
       }
       node = (node + 8).cast<Pointer<Uint8>>().value;
     }
@@ -155,19 +179,19 @@ List<_Adapter> _readAdapters() {
   }
 }
 
-List<({int index, InternetAddress destination, int prefix, int metric})>
-_readRoutes() {
+List<WindowsRouteRow>? _readRoutes() {
   final forward = _iphlpapi.lookupFunction<_ForwardC, _ForwardD>(
     'GetIpForwardTable2',
   );
   final free = _iphlpapi.lookupFunction<_FreeC, _FreeD>('FreeMibTable');
   final table = calloc<Pointer<Uint8>>();
   try {
-    if (forward(_afUnspec, table) != 0) return const [];
+    final status = forward(_afUnspec, table);
+    if (status == _notFound) return const [];
+    if (status != 0) return null;
     final base = table.value;
     final count = base.cast<Uint32>().value;
-    final rows =
-        <({int index, InternetAddress destination, int prefix, int metric})>[];
+    final rows = <WindowsRouteRow>[];
     for (var i = 0; i < count; i++) {
       final row = (base + 8 + i * 104);
       final destination = _sockaddr((row + 12));
@@ -179,9 +203,9 @@ _readRoutes() {
         metric: (row + 84).cast<Uint32>().value,
       ));
     }
-    free(base);
     return rows;
   } finally {
+    if (table.value != nullptr) free(table.value);
     calloc.free(table);
   }
 }
@@ -314,18 +338,24 @@ SoftwareFact? _scanSoftware(bool deep) {
   );
 }
 
-TunnelsFact _scanTunnels(String? ours) {
+TunnelRoutes? _scanTunnels() {
   final adapters = _readAdapters();
-  final byIndex = <int, _Adapter>{};
-  for (final adapter in adapters) {
-    byIndex[adapter.index] = adapter;
-    if (adapter.index6 != 0) byIndex[adapter.index6] = adapter;
-  }
+  final rows = _readRoutes();
+  if (adapters == null || rows == null) return null;
+  return buildWindowsTunnelRoutes(adapters: adapters, rows: rows);
+}
+
+TunnelRoutes buildWindowsTunnelRoutes({
+  required List<WindowsAdapter> adapters,
+  required List<WindowsRouteRow> rows,
+}) {
+  final ipv4 = {for (final adapter in adapters) adapter.index: adapter};
+  final ipv6 = {for (final adapter in adapters) adapter.index6: adapter};
   final routes = <RouteEntry>[];
-  for (final row in _readRoutes()) {
-    final adapter = byIndex[row.index];
-    if (adapter == null) continue;
+  for (final row in rows) {
     final v4 = row.destination.type == InternetAddressType.IPv4;
+    final adapter = (v4 ? ipv4 : ipv6)[row.index];
+    if (adapter == null) continue;
     routes.add(
       RouteEntry(
         adapter: adapter.name,
@@ -335,13 +365,16 @@ TunnelsFact _scanTunnels(String? ours) {
       ),
     );
   }
-  return buildTunnels(
+  return TunnelRoutes(
     adapters: [
       for (final a in adapters)
-        AdapterInfo(name: a.name, description: a.description),
+        AdapterInfo(
+          name: a.name,
+          description: a.description,
+          isTunnel: a.isTunnel,
+        ),
     ],
     routes: routes,
-    ours: ours,
   );
 }
 
@@ -355,9 +388,11 @@ Map<int, PortOwner> _scanPortOwners(Set<int> ports) {
   };
 }
 
-List<String> _scanDnsServers() {
+List<String>? _scanDnsServers() {
+  final adapters = _readAdapters();
+  if (adapters == null) return null;
   final servers = <String>[];
-  for (final adapter in _readAdapters()) {
+  for (final adapter in adapters) {
     for (final server in adapter.dns) {
       if (!servers.contains(server)) servers.add(server);
     }
@@ -378,8 +413,7 @@ final class WindowsReader extends EnvironmentReader {
       Isolate.run(() => _scanSoftware(deep));
 
   @override
-  Future<TunnelsFact?> tunnels({String? ours}) =>
-      Isolate.run(() => _scanTunnels(ours));
+  Future<TunnelRoutes?> readTunnelRoutes() => Isolate.run(_scanTunnels);
 
   @override
   Future<SystemProxyFact?> systemProxy() async {

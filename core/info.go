@@ -23,6 +23,8 @@ type CoreInfo struct {
 	WorkingDirectory  string     `json:"workingDirectory"`
 	ExecutablePath    string     `json:"executablePath"`
 	TunActive         bool       `json:"tunActive"`
+	TunDevice         string     `json:"tunDevice,omitempty"`
+	FakeIPRanges      *[]string  `json:"fakeIpRanges,omitempty"`
 	ExtensionProtocol []int      `json:"extensionProtocol"`
 }
 
@@ -43,10 +45,16 @@ func handleGetCoreInfo() CoreInfo {
 	}
 	configMu.Lock()
 	defer configMu.Unlock()
-	// GetTunConf can return the last listener settings after it has closed.
-	if cfg := currentConfig; cfg != nil && cfg.General != nil && cfg.General.Tun.Enable &&
-		!features.Android && isRunning.Load() && !onDemandPaused.Load() {
-		info.TunActive = listener.GetTunConf().Enable
+	if cfg := currentConfig; cfg != nil {
+		ranges := maskedPrefixes(configuredFakeIPRanges(cfg))
+		info.FakeIPRanges = &ranges
+		// GetTunConf can return the last listener settings after it has closed.
+		if !features.Android && isRunning.Load() && !onDemandPaused.Load() && cfg.General != nil && cfg.General.Tun.Enable {
+			if tun := listener.GetTunConf(); tun.Enable {
+				info.TunActive = true
+				info.TunDevice = tun.Device
+			}
+		}
 	}
 	if isInit.Load() {
 		info.WorkingDirectory = constant.Path.HomeDir()

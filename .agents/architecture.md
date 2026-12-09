@@ -2061,7 +2061,9 @@ in an alert. "Not now" quiets the dialog until the user asks for TUN again. The 
 choice.
 
 Desktop TUN starts apply the selected profile before starting listeners and publish runtime only after Core confirms
-`CoreInfo.tunActive`.
+`CoreInfo.tunActive`. Before starting listeners, SetupAction checks Doctor's route table for a foreign tunnel's
+default route, split default or overlap with the applied profile's fake-IP ranges. The check has a two-second deadline
+and warns once per attempt. An unavailable route table is logged and startup continues.
 
 Launch, profile and TUN failures clear the run and release RainClash's system proxy and DNS through their state
 owners. The kill switch remains armed. The authorization flow or a window-visible app notice shows the failure,

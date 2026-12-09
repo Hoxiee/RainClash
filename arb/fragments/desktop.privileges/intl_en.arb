@@ -102,6 +102,42 @@
       }
     }
   },
+  "desktopTunDefaultRouteConflict": "Another tunnel ({adapter}) has a default route ({route}) that may interfere with TUN.",
+  "@desktopTunDefaultRouteConflict": {
+    "description": "Warning about a foreign tunnel's default route",
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopTunSplitDefaultConflict": "Another tunnel ({adapter}) has a split default route ({route}) that may interfere with TUN.",
+  "@desktopTunSplitDefaultConflict": {
+    "description": "Warning about one half of a foreign tunnel's split default route",
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopTunFakeIpConflict": "Another tunnel ({adapter}) has a route ({route}) that overlaps the profile’s fake-IP range.",
+  "@desktopTunFakeIpConflict": {
+    "description": "Warning about a foreign route overlapping the active profile's fake-IP range",
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
   "tunSetupUseSystemProxy": "Use system proxy",
   "@tunSetupUseSystemProxy": {
     "description": "Button that selects system proxy instead of TUN during setup"

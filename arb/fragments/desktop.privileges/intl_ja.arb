@@ -37,5 +37,8 @@
   "tunSetupWaiting": "システムのウィンドウで確認されるのを待っています…",
   "tunSetupDone": "TUN のセットアップが完了しました",
   "desktopTunStartFailed": "TUN 接続に失敗しました。{reason}",
+  "desktopTunDefaultRouteConflict": "別のトンネル（{adapter}）のデフォルトルート（{route}）が TUN に干渉する可能性があります。",
+  "desktopTunSplitDefaultConflict": "別のトンネル（{adapter}）の分割デフォルトルート（{route}）が TUN に干渉する可能性があります。",
+  "desktopTunFakeIpConflict": "別のトンネル（{adapter}）のルート（{route}）が、プロファイルの fake-IP 範囲と重複しています。",
   "tunSetupUseSystemProxy": "システムプロキシを使う"
 }
