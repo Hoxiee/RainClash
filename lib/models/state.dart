@@ -181,6 +181,7 @@ abstract class SharedState with _$SharedState {
     required String stopTip,
     required String startTip,
     required String localNetworkTip,
+    String? vpnStartBlockedMessage,
     required String currentProfileName,
     required String stopText,
     required bool onlyStatisticsProxy,

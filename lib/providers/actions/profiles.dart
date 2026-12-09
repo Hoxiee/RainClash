@@ -394,6 +394,7 @@ class ProfilesAction extends _$ProfilesAction {
         !cancellation.cancelled &&
         _subscriptionUpdateIntents[profile.id] == intent &&
         identical(_profileUpdateCancellations[profile.id], cancellation);
+    Profile? fetchedProfile;
     final operation = showLoading
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
@@ -430,6 +431,7 @@ class ProfilesAction extends _$ProfilesAction {
       }
       final sourceProfile = ref.read(profilesProvider).getProfile(profile.id);
       if (sourceProfile == null || !hasIntent()) return null;
+      fetchedProfile = sourceProfile;
       final prepared =
           preparedUpdate ??
           await _prepareProfileCompatibility(
@@ -540,6 +542,24 @@ class ProfilesAction extends _$ProfilesAction {
     } on SubscriptionUpdateSuperseded {
       return null;
     } on Object catch (error) {
+      if (error is SubscriptionUpdateRejected &&
+          error.reason == SubscriptionRetryReason.deviceLimitReached &&
+          fetchedProfile != null) {
+        final blocked = await _recordDeviceLimit(
+          fetchedProfile,
+          isCurrent: hasIntent,
+        );
+        if (blocked &&
+            ref.read(currentProfileIdProvider) == fetchedProfile.id) {
+          final setup = ref.read(setupActionProvider.notifier);
+          if (ref.read(isStartProvider)) {
+            await globalState.safeRun(
+              () => setup.setRunning(false, silence: true),
+            );
+          }
+          await setup._syncDeviceLimitForAndroid();
+        }
+      }
       ref.read(passiveRecorderProvider).addEvent('profileUpdate', {
         'profile': profile.id,
         'ok': false,
@@ -794,12 +814,27 @@ class ProfilesAction extends _$ProfilesAction {
             throw const SubscriptionUpdateCancelled();
           }
         }
-        profile = await _download(
-          draft,
-          reviewContext: reviewContext,
-          cancellation: cancellation,
-          onCommitted: save,
-        );
+        try {
+          profile = await _download(
+            draft,
+            reviewContext: reviewContext,
+            cancellation: cancellation,
+            onCommitted: save,
+          );
+        } on SubscriptionUpdateRejected catch (error) {
+          if (error.reason != SubscriptionRetryReason.deviceLimitReached) {
+            rethrow;
+          }
+          if (cancellation?.cancelled == true ||
+              reviewContext != null && !reviewContext.mounted) {
+            throw const SubscriptionUpdateCancelled();
+          }
+          final blocked = draft.withDeviceLimit();
+          await save(blocked);
+          final saved = _importedProfile(blocked, select: select);
+          await _showSubscriptionDeviceLimit();
+          return saved;
+        }
       } finally {
         if (reservation != null) _reservedSubscriptionUrls.remove(reservation);
       }
@@ -1167,6 +1202,38 @@ class ProfilesAction extends _$ProfilesAction {
     }
     _reservedSubscriptionUrls.add(normalizedUrl);
     return normalizedUrl;
+  }
+
+  Future<bool> _recordDeviceLimit(
+    Profile requested, {
+    bool Function()? isCurrent,
+  }) async {
+    bool matches(Profile? profile) =>
+        profile?.url == requested.url && (isCurrent?.call() ?? true);
+    try {
+      return await serializeProfileMutation(requested.id, () async {
+        final current = ref.read(profilesProvider).getProfile(requested.id);
+        if (current == null || !matches(current)) return false;
+        if (!current.deviceLimitReached) {
+          final blocked = current.withDeviceLimit();
+          await ref
+              .read(profilesProvider.notifier)
+              .putAndWait(
+                blocked,
+                isCurrent: () {
+                  final latest = ref
+                      .read(profilesProvider)
+                      .getProfile(requested.id);
+                  return matches(latest) &&
+                      (latest == current || latest == blocked);
+                },
+              );
+        }
+        return true;
+      });
+    } on SubscriptionUpdateSuperseded {
+      return false;
+    }
   }
 
   Future<Profile> _download(

@@ -8,7 +8,7 @@ must:
   client-adapters: Client-prefixed response names are normalized only by the selected client's compatibility adapter; the registry lists the few common names it accepts itself.
   safe-retries: Automatic negotiation retries only response-format incompatibility and stops on transport, authorization, consent, timeout, and rate-limit failures.
   lossy-preview: Imports with omitted sections or skipped nodes are staged and cannot commit without explicit acceptance.
-  device-refusal: A provider HWID refusal is rejected before import, even with HTTP 200 and valid YAML; the device limit takes precedence.
+  device-refusal: An explicit HWID device limit saves the subscription URL but refuses the payload and blocks tunnel starts until a successful refresh; the unsupported flag alone is advisory.
   preserve-old-profile: Failed, cancelled, or rejected updates leave the stored config and metadata unchanged.
   core-readiness: Profile imports and subscription preparation await an initialized Core, sharing an in-flight start or restart without starting a connection; cancellation or startup failure cannot save a profile or masquerade as invalid configuration.
   defaults: Existing profiles retain the RainClash request identity while newly added URL profiles default to Auto.

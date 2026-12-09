@@ -7,23 +7,27 @@ class SubscriptionPreferences {
   const SubscriptionPreferences({
     this.headers = const {},
     this.intervalOverride = false,
+    this.deviceLimitReached = false,
     this.trustedOrigins = const [],
     this.client = const SubscriptionClientSettings(),
   });
 
   final Map<String, String> headers;
   final bool intervalOverride;
+  final bool deviceLimitReached;
   final List<String> trustedOrigins;
   final SubscriptionClientSettings client;
 
   SubscriptionPreferences copyWith({
     Map<String, String>? headers,
     bool? intervalOverride,
+    bool? deviceLimitReached,
     List<String>? trustedOrigins,
     SubscriptionClientSettings? client,
   }) => SubscriptionPreferences(
     headers: headers ?? this.headers,
     intervalOverride: intervalOverride ?? this.intervalOverride,
+    deviceLimitReached: deviceLimitReached ?? this.deviceLimitReached,
     trustedOrigins: trustedOrigins ?? this.trustedOrigins,
     client: client ?? this.client,
   );
@@ -31,6 +35,7 @@ class SubscriptionPreferences {
   Map<String, Object?> toJson() => {
     'headers': headers,
     'intervalOverride': intervalOverride,
+    if (deviceLimitReached) 'deviceLimitReached': true,
     'trustedOrigins': trustedOrigins,
     'client': client.toJson(),
   };
@@ -40,6 +45,7 @@ class SubscriptionPreferences {
       other is SubscriptionPreferences &&
       const MapEquality<String, String>().equals(headers, other.headers) &&
       intervalOverride == other.intervalOverride &&
+      deviceLimitReached == other.deviceLimitReached &&
       const ListEquality<String>().equals(
         trustedOrigins,
         other.trustedOrigins,
@@ -55,6 +61,7 @@ class SubscriptionPreferences {
   int get hashCode => Object.hash(
     const MapEquality<String, String>().hash(headers),
     intervalOverride,
+    deviceLimitReached,
     const ListEquality<String>().hash(trustedOrigins),
     client.preset,
     client.customUserAgent,
@@ -83,6 +90,7 @@ class SubscriptionPreferences {
     return SubscriptionPreferences(
       headers: headers,
       intervalOverride: json['intervalOverride'] as bool? ?? false,
+      deviceLimitReached: json['deviceLimitReached'] == true,
       trustedOrigins: trustedOrigins,
       client: SubscriptionClientSettings.safeFromJson(json['client']),
     );

@@ -203,6 +203,21 @@ class ServiceStateMachineTest {
     }
 
     @Test
+    fun `a stored device limit blocks the system start before configuring Core`() = runTest {
+        val host = FakeHost(this)
+        val machine = ServiceStateMachine(host)
+        val message = "No device slots are available."
+        host.storedSharedState = configuredState().copy(vpnStartBlockedMessage = message)
+
+        machine.handleSystemStartAction()
+
+        assertEquals(0, host.setupCalls)
+        assertEquals(0, host.startCalls)
+        assertEquals(listOf(message), host.toasts)
+        assertEquals(RunState.STOPPED, machine.runState.value)
+    }
+
+    @Test
     fun `on demand pauses while keeping the run and resumes on another network`() = runTest {
         val host = FakeHost(this)
         val machine = ServiceStateMachine(host)

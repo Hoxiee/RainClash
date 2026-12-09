@@ -107,6 +107,7 @@ The platform ID is `ANDROID_ID` on Android, `MachineGuid` on Windows, the system
 ### Consent
 
 - "Send HWID" has a global value and a per-profile override; "Use global" follows the global value.
+- In first-run setup, the profile step offers this override before the app applies the region selected later.
 - Turning it on shows a disclosure.
 - The ID goes only to the subscription URL's origin and its fallback hosts. A cross-origin redirect drops it, and a manifest on another origin never receives it.
 - [Preview API](preview-api.md) and logo requests never carry it.
@@ -116,6 +117,8 @@ The platform ID is `ANDROID_ID` on Android, `MachineGuid` on Windows, the system
 | Header | Value | Effect |
 | --- | --- | --- |
 | `x-hwid-max-devices-reached` | `1`, `true` or `yes` | The update fails with a device-limit error ([Response status](#response-status)). |
-| `x-hwid-not-supported` | `1`, `true` or `yes` | Import and refresh fail with a device-registration error. The response body is not applied. |
+| `x-hwid-not-supported` | `1`, `true` or `yes` | Advisory. Does not by itself reject a usable configuration. |
+
+When the limit is reached, the subscription link is kept, but the response body is not applied and VPN start is blocked until a successful refresh.
 
 A flag counts only when its header is sent once. When both are set, the device limit wins.

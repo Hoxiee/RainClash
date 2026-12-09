@@ -19,6 +19,7 @@ data class SharedState(
     val notificationTrafficText: String = "Session traffic",
     val notificationServerGroup: String? = null,
     val vpnOptions: VpnOptions? = null,
+    val vpnStartBlockedMessage: String? = null,
     // Opaque on purpose: Dart owns the keys and the Core must receive them untouched.
     val setupParams: JsonObject? = null,
 )
