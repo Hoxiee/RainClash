@@ -12,7 +12,7 @@ on:
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/PULL_REQUEST_TEMPLATE.md'
   pull_request:
-    branches: [ main, dev ]
+    branches: [ main, dev, 'release/*' ]
     paths-ignore:
       - 'README*.md'
       - 'LICENSE'
@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       run_tests:
-        description: Run checks on this push
+        description: Legacy input; manual dispatch always runs checks
         type: boolean
         default: false
 
@@ -50,7 +50,10 @@ jobs:
     name: Dart
     # A private copy pays for its Actions minutes, so it runs the checks only when
     # started by hand.
-    if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || inputs.run_tests || inputs.build_packages) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: >-
+      (github.event_name == 'workflow_dispatch' || !github.event.repository.private) &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -126,7 +129,7 @@ jobs:
         run: dart run tool/check_coverage.dart coverage/lcov.info 75
 
       - name: Stop the release run
-        if: ${{ failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.build_packages) }}
+        if: ${{ failure() && startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,7 +137,10 @@ jobs:
 
   plugins:
     name: Plugins
-    if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || inputs.run_tests || inputs.build_packages) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: >-
+      (github.event_name == 'workflow_dispatch' || !github.event.repository.private) &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -163,7 +169,7 @@ jobs:
           dart test
 
       - name: Stop the release run
-        if: ${{ failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.build_packages) }}
+        if: ${{ failure() && startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -258,7 +264,10 @@ jobs:
 
   go:
     name: Go core
-    if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || inputs.run_tests || inputs.build_packages) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: >-
+      (github.event_name == 'workflow_dispatch' || !github.event.repository.private) &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -317,7 +326,7 @@ jobs:
           GOOS=android GOARCH=arm64 go vet "-tags=$tags" . ./mobile ./tun ./platform
 
       - name: Stop the release run
-        if: ${{ failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.build_packages) }}
+        if: ${{ failure() && startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -325,7 +334,10 @@ jobs:
 
   android:
     name: Android unit tests
-    if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || inputs.run_tests || inputs.build_packages) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: >-
+      (github.event_name == 'workflow_dispatch' || !github.event.repository.private) &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -404,7 +416,7 @@ jobs:
             -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug
 
       - name: Stop the release run
-        if: ${{ failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.build_packages) }}
+        if: ${{ failure() && startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -412,7 +424,10 @@ jobs:
 
   rust:
     name: Rust
-    if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || inputs.run_tests || inputs.build_packages) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: >-
+      (github.event_name == 'workflow_dispatch' || !github.event.repository.private) &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -440,7 +455,7 @@ jobs:
           cargo test --locked --manifest-path plugins/rust_api/rust/Cargo.toml
 
       - name: Stop the release run
-        if: ${{ failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.build_packages) }}
+        if: ${{ failure() && startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -448,7 +463,10 @@ jobs:
 
   windows-helper-test:
     name: Windows native backend test (${{ matrix.arch }})
-    if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || inputs.run_tests || inputs.build_packages) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    if: >-
+      (github.event_name == 'workflow_dispatch' || !github.event.repository.private) &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -531,7 +549,7 @@ jobs:
         run: go test -v -count=1 -timeout=5m ./cmd/core
 
       - name: Stop the release run
-        if: ${{ failure() && (startsWith(github.ref, 'refs/tags/v') || inputs.build_packages) }}
+        if: ${{ failure() && startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
