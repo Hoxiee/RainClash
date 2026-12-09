@@ -333,12 +333,15 @@ class SetupSession extends Notifier<SetupSessionState> {
   void showError(Object error) =>
       state = state.copyWith(error: compactError(error));
 
+  /// Starts the Core the import needs. It never prompts: the Helper or service
+  /// install is the consent TUN coverage gives in [finish], so a link pasted
+  /// on the Profile step runs on the unprivileged Core.
   Future<bool> prepareCore() async {
     if (!_accepted) return false;
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
       final started = await ref
           .read(coreActionProvider.notifier)
-          .startCore(silence: true, allowPrompt: true);
+          .startCore(silence: true);
       if (!started) {
         throw MessageException(currentAppLocalizations.setupUnknownError);
       }
