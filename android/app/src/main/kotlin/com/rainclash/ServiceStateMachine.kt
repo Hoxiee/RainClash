@@ -174,6 +174,11 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     private suspend fun startFromPreferences() {
         val request = createRequest(running = true)
         sharedState = host.loadSharedState()
+        sharedState.vpnStartBlockedMessage?.let { message ->
+            host.showToast(message)
+            abandon(request)
+            return
+        }
         if (sharedState.setupParams == null || sharedState.vpnOptions == null) {
             host.showToast(MISSING_CONFIG_MESSAGE)
             abandon(request)
@@ -329,6 +334,10 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         if (!isCurrent(request)) {
             return false
         }
+        sharedState.vpnStartBlockedMessage?.let { message ->
+            host.showToast(message)
+            return false
+        }
         val options = sharedState.vpnOptions ?: return false
         if (!prepareVpn(options)) {
             if (host.app() == null && isCurrent(request)) {
@@ -338,7 +347,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         }
         return transitionLock.withLock {
             when {
-                !isCurrent(request) -> false
+                !isCurrent(request) || sharedState.vpnStartBlockedMessage != null -> false
                 host.runtime?.vpn == options.enable -> true
                 else -> transitioning(RunState.STARTING) {
                     resetOnDemandSession()

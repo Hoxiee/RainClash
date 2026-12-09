@@ -47,6 +47,7 @@ import 'package:rainclash/subscriptions/compatibility/import_policy.dart';
 import 'package:rainclash/subscriptions/compatibility/cache.dart';
 import 'package:rainclash/subscriptions/compatibility/import_review.dart';
 import 'package:rainclash/subscriptions/compatibility/prepare.dart';
+import 'package:rainclash/subscriptions/compatibility/policy.dart';
 import 'package:rainclash/subscriptions/identity/device_identity.dart';
 import 'package:rainclash/subscriptions/notification/reminder.dart';
 import 'package:rainclash/subscriptions/imports/import.dart';

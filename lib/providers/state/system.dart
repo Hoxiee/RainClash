@@ -238,6 +238,14 @@ SharedState sharedState(Ref ref) {
     stopText: currentAppLocalizations.stop,
     stopTip: currentAppLocalizations.stopVpn,
     startTip: currentAppLocalizations.startVpn,
+    vpnStartBlockedMessage:
+        ref.watch(
+          currentProfileProvider.select(
+            (profile) => profile?.deviceLimitReached ?? false,
+          ),
+        )
+        ? currentAppLocalizations.subscriptionDeviceLimit
+        : null,
     localNetworkTip: currentAppLocalizations.localNetworkDeniedTip,
     setupParams: SetupParams(
       selectedMap: selectedMap,

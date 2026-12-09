@@ -1,5 +1,14 @@
 part of '../action.dart';
 
+Future<void> _showSubscriptionDeviceLimit() async {
+  if (globalState.navigatorKey.currentContext == null) return;
+  final l10n = currentAppLocalizations;
+  await dialogs.showAlert(
+    title: l10n.tip,
+    message: TextSpan(text: l10n.subscriptionDeviceLimit),
+  );
+}
+
 enum _SetupTaskResult { completed, handoffToCoreRestart, failed }
 
 typedef _SetupInputs = (
@@ -342,6 +351,10 @@ class SetupAction extends _$SetupAction {
     if (!ref.mounted || revision != _runIntentRevision) return;
     _startTime = startedAt;
     if (_isRunning) {
+      if (_deviceLimitBlocksStart()) {
+        await setRunning(false, silence: true);
+        return;
+      }
       final md5 = await preferences.getAppliedConfigMd5();
       if (!ref.mounted || revision != _runIntentRevision) return;
       globalState.lastConfigMd5 = md5;
@@ -360,6 +373,9 @@ class SetupAction extends _$SetupAction {
     Object? owner,
     bool allowPrompt = false,
   }) {
+    if (running && _deviceLimitBlocksStart(silence: silence)) {
+      return Future.value(false);
+    }
     if (running && !initialize && !ref.read(initProvider)) {
       return Future.value(true);
     }
@@ -370,6 +386,21 @@ class SetupAction extends _$SetupAction {
       owner: owner,
       allowPrompt: allowPrompt,
     );
+  }
+
+  bool _deviceLimitBlocksStart({bool silence = false}) {
+    final profile = ref.read(currentProfileProvider) ?? recoverMissingProfile();
+    if (profile?.deviceLimitReached != true) return false;
+    if (!silence) unawaited(_showSubscriptionDeviceLimit());
+    return true;
+  }
+
+  Future<void> _syncDeviceLimitForAndroid() async {
+    if (!system.isAndroid) return;
+    final state = ref.read(sharedStateProvider);
+    await preferences.saveShareState(state);
+    if (!ref.mounted) return;
+    await service?.syncState(ref.read(sharedStateProvider).needSyncSharedState);
   }
 
   Future<bool> _run(
@@ -518,6 +549,9 @@ class SetupAction extends _$SetupAction {
     final running = request.running;
     await ref.read(vpnOptionsProvider.future);
     if (!ref.mounted || !_isCurrent(request)) return true;
+    if (running && _deviceLimitBlocksStart()) {
+      throw const SubscriptionException(SubscriptionFailure.deviceLimit);
+    }
     final answered = await setCoreRunning(running);
     if (!ref.mounted || !_isCurrent(request)) return true;
     // The service starts from the options synced up to now, not from those
@@ -1245,16 +1279,51 @@ class SetupAction extends _$SetupAction {
     FutureOr Function()? onUpdated,
   }) async {
     var profile = ref.read(currentProfileProvider) ?? recoverMissingProfile();
-    Future<Profile?> refreshProfile() async =>
-        await profile?.checkAndUpdateAndCopy(
+    Future<_SetupTaskResult> refuseProfile() async {
+      if (!silence) {
+        unawaited(_showSubscriptionDeviceLimit());
+      }
+      if (ref.read(currentProfileIdProvider) == profile?.id) {
+        if (_isRunning && preloadInvoke == null) {
+          await setRunning(false, silence: true);
+        }
+        await _syncDeviceLimitForAndroid();
+      }
+      return _SetupTaskResult.failed;
+    }
+
+    if (profile?.deviceLimitReached == true) return refuseProfile();
+    var limitReached = false;
+    Future<Profile?> refreshProfile() async {
+      final requested = profile;
+      try {
+        return await requested?.checkAndUpdateAndCopy(
           validate: (path, key) => _core.validateProfile(path, key),
           defaultUserAgent: globalState.ua,
           decrypt: _core.decryptProfilePayload,
           globalNodes: _core.getProviderGlobalNodes,
         );
+      } on SubscriptionUpdateRejected catch (error) {
+        if (error.reason != SubscriptionRetryReason.deviceLimitReached) rethrow;
+        limitReached = true;
+        await ref
+            .read(profilesActionProvider.notifier)
+            ._recordDeviceLimit(requested!);
+        return null;
+      }
+    }
+
     final nextProfile = suppressErrors
         ? await refreshProfile()
         : await globalState.safeRun(refreshProfile);
+    if (limitReached ||
+        ref
+                .read(profilesProvider)
+                .getProfile(profile?.id)
+                ?.deviceLimitReached ==
+            true) {
+      return refuseProfile();
+    }
     if (nextProfile != null) {
       profile = nextProfile;
       final profiles = ref.read(profilesProvider.notifier);

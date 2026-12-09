@@ -873,6 +873,10 @@ void main() {
           findsOneWidget,
         );
 
+        expect(
+          find.text(currentAppLocalizations.subscriptionIdentityTitle),
+          findsOneWidget,
+        );
         await _startLinkImport(tester, 'https://example.test/auto');
         expect(imports.requests, hasLength(1));
         final automatic = imports.requests.single;

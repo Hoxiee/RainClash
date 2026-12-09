@@ -287,7 +287,9 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
               select: false,
               clientSettings: confirmed!.source.preset == null
                   ? clientSettings
-                  : confirmed!.choice.clientSettings,
+                  : confirmed!.choice.clientSettings.copyWith(
+                      sendDeviceIdentity: clientSettings.sendDeviceIdentity,
+                    ),
               reviewContext: context,
               cancellation: cancellation,
             );
@@ -404,7 +406,9 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
               select: false,
               clientSettings: confirmed!.source.preset == null
                   ? clientSettings
-                  : confirmed!.choice.clientSettings,
+                  : confirmed!.choice.clientSettings.copyWith(
+                      sendDeviceIdentity: clientSettings.sendDeviceIdentity,
+                    ),
               reviewContext: context,
               cancellation: cancellation,
             );
@@ -1246,10 +1250,23 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
             excluding: locked || !_requestOptions,
             child: IgnorePointer(
               ignoring: locked,
-              child: SubscriptionClientSettingsSection(
-                initial: _clientSettings,
-                onChanged: (value) => setState(() => _clientSettings = value),
-                onFormChanged: () {},
+              child: Column(
+                children: [
+                  SubscriptionClientSettingsSection(
+                    initial: _clientSettings,
+                    onChanged: (value) =>
+                        setState(() => _clientSettings = value),
+                    onFormChanged: () {},
+                  ),
+                  SubscriptionSendHwidRow(
+                    value: _clientSettings.sendDeviceIdentity,
+                    onChanged: (value) => setState(() {
+                      _clientSettings = _clientSettings.copyWith(
+                        sendDeviceIdentity: value,
+                      );
+                    }),
+                  ),
+                ],
               ),
             ),
           ),

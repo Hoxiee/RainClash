@@ -281,12 +281,10 @@ void main() {
   });
 
   test(
-    'rejects HWID refusal before accepting a successful YAML response',
+    'accepts HWID unsupported as advisory unless the limit is reached',
     () async {
-      for (final (limit, failure) in [
-        (false, SubscriptionFailure.deviceRequired),
-        (true, SubscriptionFailure.deviceLimit),
-      ]) {
+      final yaml = utf8.encode('proxies: []');
+      for (final limit in [false, true]) {
         final uri = await serve((request) {
           request.response.headers
             ..set('x-hwid-not-supported', 'true')
@@ -294,13 +292,22 @@ void main() {
           if (limit) {
             request.response.headers.set('x-hwid-max-devices-reached', 'true');
           }
-          return respond(request, utf8.encode('proxies: []'));
+          return respond(request, yaml);
         });
+        final fetch = SubscriptionTransport().fetch(uri);
+        if (!limit) {
+          expect((await fetch).bytes, yaml);
+          continue;
+        }
         await expectLater(
-          SubscriptionTransport().fetch(uri),
+          fetch,
           throwsA(
             isA<SubscriptionException>()
-                .having((error) => error.failure, 'failure', failure)
+                .having(
+                  (error) => error.failure,
+                  'failure',
+                  SubscriptionFailure.deviceLimit,
+                )
                 .having((error) => error.status, 'status', 200)
                 .having(
                   (error) => error.supportUri,

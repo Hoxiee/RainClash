@@ -24,6 +24,8 @@ class CommonAction extends _$CommonAction {
   }
 
   Future<void> setRunning(bool running) async {
+    final setupAction = ref.read(setupActionProvider.notifier);
+    if (running && setupAction._deviceLimitBlocksStart()) return;
     // A paused run is still a native run: an explicit start has to clear the
     // pause first, or the platform considers the run already up.
     if (running && ref.read(isStartProvider) && ref.read(suspendProvider)) {
@@ -37,7 +39,6 @@ class CommonAction extends _$CommonAction {
         ref.read(coreStatusProvider) == CoreStatus.connecting) {
       unawaited(ref.read(coreActionProvider.notifier).cancelCoreStart());
     }
-    final setupAction = ref.read(setupActionProvider.notifier);
     final runIntentRevision = setupAction.runIntentRevision;
     await globalState.safeRun(() async {
       try {

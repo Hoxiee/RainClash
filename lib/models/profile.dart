@@ -346,6 +346,15 @@ SubscriptionRetryReason _retryReason(SubscriptionException error) {
 }
 
 extension ProfileExtension on Profile {
+  bool get deviceLimitReached =>
+      type == ProfileType.url && subscriptionPreferences.deviceLimitReached;
+
+  Profile withDeviceLimit() => copyWith(
+    subscriptionPreferences: subscriptionPreferences.copyWith(
+      deviceLimitReached: true,
+    ),
+  );
+
   bool get realAutoUpdate => type == ProfileType.url && autoUpdate;
 
   String get realLabel => label.takeFirstValid([defaultLabel]);
@@ -774,13 +783,14 @@ extension ProfileExtension on Profile {
     final saved =
         await copyWith(
           url: prepared.migratedUrl ?? url,
-          subscriptionPreferences: importPolicy == null
-              ? subscriptionPreferences
-              : subscriptionPreferences.copyWith(
-                  client: subscriptionPreferences.client.copyWith(
+          subscriptionPreferences: subscriptionPreferences.copyWith(
+            deviceLimitReached: false,
+            client: importPolicy == null
+                ? null
+                : subscriptionPreferences.client.copyWith(
                     importPolicy: importPolicy,
                   ),
-                ),
+          ),
           label: allowProviderLabel
               ? label.takeFirstValid([prepared.label])
               : label,

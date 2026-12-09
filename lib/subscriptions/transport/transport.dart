@@ -416,28 +416,26 @@ Future<bool> _allowedTarget(
   return !await resolvesToBlockedRemoteAddress(uri);
 }
 
+SubscriptionFailure? _deviceFailure(SubscriptionDeviceStatus? status) =>
+    switch (status) {
+      SubscriptionDeviceStatus.required => SubscriptionFailure.deviceRequired,
+      SubscriptionDeviceStatus.limitReached => SubscriptionFailure.deviceLimit,
+      SubscriptionDeviceStatus.unsupported ||
+      SubscriptionDeviceStatus.accepted ||
+      null => null,
+    };
+
 void _validateResponseStatus(int status, Map<String, List<String>> headers) {
   final metadata = readSubscriptionMetadata(headers);
   final supportUri = safeSubscriptionLink(
     metadata.metadata.text('provider.supportUrl') ?? '',
   );
-  switch (metadata.deviceStatus) {
-    case SubscriptionDeviceStatus.required:
-    case SubscriptionDeviceStatus.unsupported:
-      throw SubscriptionException(
-        SubscriptionFailure.deviceRequired,
-        status: status,
-        supportUri: supportUri,
-      );
-    case SubscriptionDeviceStatus.limitReached:
-      throw SubscriptionException(
-        SubscriptionFailure.deviceLimit,
-        status: status,
-        supportUri: supportUri,
-      );
-    case SubscriptionDeviceStatus.accepted:
-    case null:
-      break;
+  if (_deviceFailure(metadata.deviceStatus) case final failure?) {
+    throw SubscriptionException(
+      failure,
+      status: status,
+      supportUri: supportUri,
+    );
   }
   if (status == 401 || status == 403) {
     throw SubscriptionException(

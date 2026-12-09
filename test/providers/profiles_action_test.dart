@@ -322,6 +322,59 @@ void main() {
       },
     );
 
+    test(
+      'saves a blocked subscription and unblocks it after a successful update',
+      () async {
+        final previousOverrides = HttpOverrides.current;
+        HttpOverrides.global = null;
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        var limited = true;
+        server.listen((request) async {
+          if (limited) {
+            request.response.headers.set('x-hwid-max-devices-reached', 'true');
+            request.response.write('proxies: []');
+          } else {
+            request.response.headers.set('x-hwid-not-supported', 'true');
+            request.response.write(
+              'proxies:\n  - name: Restored\n    type: ss\n'
+              '    server: example.com\n    port: 443\n'
+              '    cipher: aes-128-gcm\n    password: pass\n',
+            );
+          }
+          await request.response.close();
+        });
+        try {
+          final before = storedFiles();
+          final url = 'http://127.0.0.1:${server.port}/profile.yaml';
+          final imported = container
+              .read(profilesActionProvider.notifier)
+              .importProfileFromLink(url, ageSecretKey: '');
+          await startup.started.future;
+          completeStartup();
+          final profile = await imported;
+          expect(profile.url, url);
+          expect(profile.deviceLimitReached, isTrue);
+          expect(container.read(profilesProvider).single, profile);
+          expect(container.read(currentProfileIdProvider), profile.id);
+          expect(storedFiles(), before);
+          verifyNever(() => core.validateConfig(any()));
+          final setup = container.read(setupActionProvider.notifier);
+          expect(await setup.setRunning(true, initialize: true), isFalse);
+          expect(container.read(isStartProvider), isFalse);
+
+          limited = false;
+          final updated = await container
+              .read(profilesActionProvider.notifier)
+              .updateProfile(profile);
+          expect(updated?.deviceLimitReached, isFalse);
+          expect((await savedProxies(updated!)).single['name'], 'Restored');
+        } finally {
+          await server.close(force: true);
+          HttpOverrides.global = previousOverrides;
+        }
+      },
+    );
+
     test('startup failure leaves no imported files or profile', () async {
       final before = storedFiles();
       final imported = container
