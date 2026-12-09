@@ -34,15 +34,11 @@ class CommonAction extends _$CommonAction {
     }
     _pendingToggleRunning = running;
     final requestRevision = ++_toggleRequestRevision;
-    if (!running &&
-        system.isDesktop &&
-        ref.read(coreStatusProvider) == CoreStatus.connecting) {
-      unawaited(ref.read(coreActionProvider.notifier).cancelCoreStart());
-    }
     final runIntentRevision = setupAction.runIntentRevision;
     await globalState.safeRun(() async {
       try {
-        if (running && ref.read(coreStatusProvider) != CoreStatus.connected) {
+        final needsCore = ref.read(coreStatusProvider) != CoreStatus.connected;
+        if (running && needsCore && !setupAction.desktopTunRequested) {
           final started = await ref
               .read(coreActionProvider.notifier)
               .startCore(allowPrompt: true);
@@ -53,7 +49,9 @@ class CommonAction extends _$CommonAction {
           }
         }
         if (requestRevision != _toggleRequestRevision) return;
-        final initialize = running && !ref.read(initProvider);
+        final initialize =
+            running &&
+            (!ref.read(initProvider) || (system.isDesktop && needsCore));
         final applied = await setupAction.setRunning(
           running,
           initialize: initialize,

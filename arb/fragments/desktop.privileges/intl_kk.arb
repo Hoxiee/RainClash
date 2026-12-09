@@ -34,9 +34,8 @@
   "tunSetupPasswordPrivacy": "Құпиясөзді тек жүйе терезесінде енгізіңіз: RainClash оны ешқашан көрмейді.",
   "tunSetupConfirm": "Орнату",
   "tunSetupLater": "Қазір емес",
-  "tunSetupWithoutTun": "TUN-сыз",
   "tunSetupWaiting": "Жүйе терезесінде растауды күтудеміз…",
-  "tunSetupDone": "TUN қосулы",
-  "tunFallbackSubtitle": "Жүйелік прокси қолданылуда",
-  "tunFallbackNotice": "TUN іске қосылмады, сондықтан RainClash оның орнына жүйелік проксиді қолдануда. {reason}"
+  "tunSetupDone": "TUN баптауы аяқталды",
+  "desktopTunStartFailed": "TUN арқылы қосылу сәтсіз аяқталды. {reason}",
+  "tunSetupUseSystemProxy": "Жүйелік проксиді пайдалану"
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
+	"github.com/metacubex/mihomo/listener"
 )
 
 func TestCoreInfoUsesRunningBinaryMetadata(t *testing.T) {
@@ -68,6 +69,25 @@ func TestCoreInfoSharedWireFixture(t *testing.T) {
 	}
 	if !reflect.DeepEqual(actual, fixture) {
 		t.Fatalf("CoreInfo wire fields changed: %s", result)
+	}
+}
+
+func TestCoreInfoIgnoresStaleTunConfigWithoutAnAppliedProfile(t *testing.T) {
+	configMu.Lock()
+	previousConfig, previousTun := currentConfig, listener.LastTunConf
+	previousRunning := isRunning.Swap(true)
+	currentConfig = nil
+	listener.LastTunConf.Enable = true
+	configMu.Unlock()
+	t.Cleanup(func() {
+		configMu.Lock()
+		defer configMu.Unlock()
+		currentConfig = previousConfig
+		listener.LastTunConf = previousTun
+		isRunning.Store(previousRunning)
+	})
+	if info := handleGetCoreInfo(); info.TunActive {
+		t.Fatal("an absent listener must not inherit the previous TUN status")
 	}
 }
 

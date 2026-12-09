@@ -138,9 +138,6 @@ class CoreService extends CoreHandlerInterface {
   void allowPrivilegeInstall() => _privileges?.allowInstall();
 
   @override
-  void suspendPrivilege() => _privileges?.suspend();
-
-  @override
   Future<DesktopPrivilegeSetup> inspectPrivilege({
     required bool tunEnabled,
   }) async =>

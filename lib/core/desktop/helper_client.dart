@@ -839,33 +839,8 @@ final class HelperLauncher implements CoreProcessLauncher {
 
 // The Helper reports these codes before it spawns a Core, and /start releases
 // the previously managed Core first, so no Helper-managed Core is left behind
-// and a direct launch is safe to retry.
+// even when the cleanup request fails.
 const _preSpawnHelperErrors = {'coreVerificationFailed', 'processLaunchFailed'};
-
-final class FallbackCoreLauncher implements CoreProcessLauncher {
-  final CoreProcessLauncher primary;
-  final CoreProcessLauncher fallback;
-
-  const FallbackCoreLauncher({required this.primary, required this.fallback});
-
-  @override
-  Future<CoreProcessLease> start({
-    required String sessionId,
-    required String address,
-  }) async {
-    try {
-      return await primary.start(sessionId: sessionId, address: address);
-    } on HelperException catch (error) {
-      if (!_preSpawnHelperErrors.contains(error.code)) rethrow;
-      commonPrint.log(
-        'Helper could not start the Core ($error); '
-        'falling back to direct Core',
-        logLevel: LogLevel.warning,
-      );
-      return fallback.start(sessionId: sessionId, address: address);
-    }
-  }
-}
 
 typedef HelperReadinessProbe = Future<HelperReadiness> Function();
 
@@ -887,10 +862,7 @@ final class HelperLauncherResolver implements DesktopCoreLauncherResolver {
     if (!hasHelper) return directLauncher;
     final readiness = await helperReady();
     if (readiness == HelperReadiness.ready) {
-      return FallbackCoreLauncher(
-        primary: helperLauncher,
-        fallback: directLauncher,
-      );
+      return helperLauncher;
     }
     return directLauncher;
   }

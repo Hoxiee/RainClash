@@ -34,9 +34,8 @@
   "tunSetupPasswordPrivacy": "パスワードはシステムの画面にだけ入力してください。RainClashがパスワードを見ることはありません。",
   "tunSetupConfirm": "設定",
   "tunSetupLater": "今はしない",
-  "tunSetupWithoutTun": "TUNなしで",
   "tunSetupWaiting": "システムのウィンドウで確認されるのを待っています…",
-  "tunSetupDone": "TUNはオンです",
-  "tunFallbackSubtitle": "システムプロキシを使用中",
-  "tunFallbackNotice": "TUNを起動できなかったため、RainClashは代わりにシステムプロキシを使用しています。{reason}"
+  "tunSetupDone": "TUN のセットアップが完了しました",
+  "desktopTunStartFailed": "TUN 接続に失敗しました。{reason}",
+  "tunSetupUseSystemProxy": "システムプロキシを使う"
 }

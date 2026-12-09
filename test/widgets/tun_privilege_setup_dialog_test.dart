@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rainclash/common/app_ports.dart';
+import 'package:rainclash/core/desktop/macos_helper.dart';
+import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/ui.dart';
@@ -16,7 +19,7 @@ class _Window extends Mock implements WindowPort {}
 
 class _FakeSetupAction extends SetupAction {
   final List<Completer<Object?>> authorizations = [];
-  final List<bool> tunChanges = [];
+  int systemProxyChoices = 0;
 
   @override
   Future<Object?> authorizeTun() {
@@ -26,8 +29,18 @@ class _FakeSetupAction extends SetupAction {
   }
 
   @override
-  Future<void> setTunEnabled(bool enabled) async => tunChanges.add(enabled);
+  Future<void> useSystemProxy() async => systemProxyChoices++;
 }
+
+const _bootstrapFailed = DesktopCoreFailure(
+  code: 'start_failed',
+  phase: DesktopCorePhase.starting,
+  revision: 1,
+  cause: MacOSHelperException(
+    code: 'bootstrapFailed',
+    detail: 'The managed Core did not authenticate its bootstrap.',
+  ),
+);
 
 void main() {
   late _FakeSetupAction setupAction;
@@ -38,6 +51,7 @@ void main() {
   setUp(() {
     window = _Window();
     when(window.show).thenAnswer((_) async {});
+    when(window.isVisible).thenAnswer((_) async => true);
     previousWindow = windowPort;
     windowPort = window;
     setupAction = _FakeSetupAction();
@@ -55,6 +69,7 @@ void main() {
     WidgetTester tester, {
     DesktopPrivilegeSetup setup = DesktopPrivilegeSetup.install,
     String platform = 'linux',
+    bool Function()? isCurrent,
   }) async {
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -67,6 +82,7 @@ void main() {
                   ref: ref,
                   setup: setup,
                   platform: platform,
+                  isCurrent: isCurrent,
                 ),
                 child: const Text('open'),
               ),
@@ -117,17 +133,29 @@ void main() {
           setup: DesktopPrivilegeSetup.update,
           platform: platform,
         );
-        final error = DesktopPrivilegeException('${platform}_cancelled');
         if (throws) {
-          setupAction.authorizations.single.completeError(error);
+          setupAction.authorizations.single.completeError(_bootstrapFailed);
         } else {
-          setupAction.authorizations.single.complete(error);
+          setupAction.authorizations.single.complete(_bootstrapFailed);
         }
         await tester.pumpAndSettle();
         expect(find.byType(CommonDialog), findsOneWidget);
         expect(find.byType(TunPrivilegeSetupDialog), findsNothing);
       });
     }
+
+    testWidgets('a cancelled $platform update leaves no alert', (tester) async {
+      await open(
+        tester,
+        setup: DesktopPrivilegeSetup.update,
+        platform: platform,
+      );
+      setupAction.authorizations.single.complete(
+        const DesktopPrivilegeException('launch_cancelled'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CommonDialog), findsNothing);
+    });
   }
 
   testWidgets(
@@ -144,11 +172,25 @@ void main() {
     },
   );
 
-  testWidgets('a Windows install keeps Without TUN and the one-time point', (
+  testWidgets('a superseded prompt does not open when the window is shown', (
+    tester,
+  ) async {
+    final shown = Completer<void>();
+    var current = true;
+    when(window.show).thenAnswer((_) => shown.future);
+    await open(tester, isCurrent: () => current);
+    current = false;
+    shown.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(CommonDialog), findsNothing);
+    expect(setupAction.authorizations, isEmpty);
+  });
+
+  testWidgets('a Windows install offers system proxy and the one-time point', (
     tester,
   ) async {
     await open(tester, platform: 'windows');
-    expect(find.text('Without TUN'), findsOneWidget);
+    expect(find.text('Use system proxy'), findsOneWidget);
     expect(
       find.text('Windows asks for confirmation once for this version'),
       findsOneWidget,
@@ -180,17 +222,36 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Set up'));
     await tester.pump();
-    setupAction.authorizations.single.complete(
-      const DesktopPrivilegeException('linux_cancelled'),
-    );
+    setupAction.authorizations.single.complete(_bootstrapFailed);
     await tester.pumpAndSettle();
     expect(find.byType(TunPrivilegeSetupDialog), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(
+      find.textContaining(
+        'The managed Core did not authenticate its bootstrap.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Retry'));
     await tester.pump();
     expect(setupAction.authorizations, hasLength(2));
     setupAction.authorizations.last.complete(null);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('cancelling authorization keeps setup open without an error', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text('Set up'));
+    await tester.pump();
+    setupAction.authorizations.single.complete(
+      const DesktopPrivilegeException('linux_cancelled'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TunPrivilegeSetupDialog), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(find.text('Set up'), findsOneWidget);
   });
 
   testWidgets('not now quiets the prompt until TUN is asked for again', (
@@ -214,19 +275,99 @@ void main() {
     expect(setupAction.authorizations, isEmpty);
   });
 
-  testWidgets('without TUN turns TUN off instead of installing', (
+  testWidgets('choosing system proxy dismisses setup and selects it', (
     tester,
   ) async {
     await open(tester);
-    await tester.tap(find.text('Without TUN'));
+    await tester.tap(find.text('Use system proxy'));
     await tester.pumpAndSettle();
-    expect(setupAction.tunChanges, [false]);
+    expect(setupAction.systemProxyChoices, 1);
     expect(setupAction.authorizations, isEmpty);
   });
 
   testWidgets('an unavailable backend offers no setup', (tester) async {
     await open(tester, setup: DesktopPrivilegeSetup.unavailable);
     expect(find.text('Set up'), findsNothing);
-    expect(find.text('Without TUN'), findsOneWidget);
+    expect(find.text('Use system proxy'), findsOneWidget);
+  });
+
+  testWidgets('retains the original failure until the app window is shown', (
+    tester,
+  ) async {
+    var windowVisible = false;
+    when(window.isVisible).thenAnswer((_) async => windowVisible);
+    final visible = container.read(appVisibleProvider.notifier);
+    visible.value = false;
+    final notices = container.read(desktopTunNoticesProvider.notifier);
+    notices.failure(_bootstrapFailed, revision: notices.intentRevision);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          withStatusManager: true,
+          child: DesktopTunNoticeListener(child: SizedBox.shrink()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final reason = find.textContaining(
+      'The managed Core did not authenticate its bootstrap.',
+    );
+    expect(reason, findsNothing);
+    expect(
+      container.read(desktopTunNoticesProvider).single,
+      same(_bootstrapFailed),
+    );
+    visible.value = true;
+    await tester.pumpAndSettle();
+    expect(reason, findsNothing);
+    expect(
+      container.read(desktopTunNoticesProvider).single,
+      same(_bootstrapFailed),
+    );
+    windowVisible = true;
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          'window',
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('onEvent', {'name': 'show'}),
+          ),
+          null,
+        );
+    await tester.pumpAndSettle();
+    expect(reason, findsOneWidget);
+    expect(container.read(desktopTunNoticesProvider), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a superseded failure stays hidden when the window opens', (
+    tester,
+  ) async {
+    final visible = container.read(appVisibleProvider.notifier);
+    visible.value = false;
+    final notices = container.read(desktopTunNoticesProvider.notifier);
+    final earlier = notices.beginIntent();
+    notices.failure(_bootstrapFailed, revision: earlier);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          withStatusManager: true,
+          child: DesktopTunNoticeListener(child: SizedBox.shrink()),
+        ),
+      ),
+    );
+    notices.beginIntent();
+    notices.failure(_bootstrapFailed, revision: earlier);
+    visible.value = true;
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'The managed Core did not authenticate its bootstrap.',
+      ),
+      findsNothing,
+    );
+    expect(container.read(desktopTunNoticesProvider), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

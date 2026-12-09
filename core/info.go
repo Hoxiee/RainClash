@@ -42,11 +42,15 @@ func handleGetCoreInfo() CoreInfo {
 		info.ExecutablePath, _ = os.Executable()
 	}
 	configMu.Lock()
-	info.TunActive = !features.Android && isRunning.Load() && listener.GetTunConf().Enable
+	defer configMu.Unlock()
+	// GetTunConf can return the last listener settings after it has closed.
+	if cfg := currentConfig; cfg != nil && cfg.General != nil && cfg.General.Tun.Enable &&
+		!features.Android && isRunning.Load() && !onDemandPaused.Load() {
+		info.TunActive = listener.GetTunConf().Enable
+	}
 	if isInit.Load() {
 		info.WorkingDirectory = constant.Path.HomeDir()
 	}
-	configMu.Unlock()
 	return info
 }
 

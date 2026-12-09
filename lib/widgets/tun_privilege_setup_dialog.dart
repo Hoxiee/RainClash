@@ -4,26 +4,131 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
+import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/l10n/l10n.dart';
+import 'package:rainclash/manager/status_manager.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
+import 'package:window/window.dart';
+
+class DesktopTunNoticeListener extends ConsumerStatefulWidget {
+  const DesktopTunNoticeListener({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<DesktopTunNoticeListener> createState() =>
+      _DesktopTunNoticeListenerState();
+}
+
+class _DesktopTunNoticeListenerState
+    extends ConsumerState<DesktopTunNoticeListener>
+    with WindowListener {
+  bool _scheduled = false;
+  bool _reschedule = false;
+
+  @override
+  void initState() {
+    super.initState();
+    desktopWindow.addListener(this);
+    ref.listenManual(appVisibleProvider, (_, visible) {
+      if (visible) _schedule();
+    });
+    ref.listenManual(desktopTunNoticesProvider, (_, notices) {
+      if (notices.isNotEmpty) _schedule();
+    }, fireImmediately: true);
+  }
+
+  @override
+  void dispose() {
+    desktopWindow.removeListener(this);
+    super.dispose();
+  }
+
+  @override
+  void onWindowShow() => _schedule();
+
+  @override
+  void onWindowRestore() => _schedule();
+
+  void _schedule() {
+    if (!ref.read(appVisibleProvider) ||
+        ref.read(desktopTunNoticesProvider).isEmpty) {
+      return;
+    }
+    if (_scheduled) {
+      _reschedule = true;
+      return;
+    }
+    _scheduled = true;
+    runAfterFrame(() => unawaited(_flush()));
+  }
+
+  Future<bool> _windowVisible() async {
+    try {
+      return await windowPort?.isVisible() ?? true;
+    } catch (error) {
+      commonPrint.log(
+        'TUN notice window visibility: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return true;
+    }
+  }
+
+  Future<void> _flush() async {
+    try {
+      if (!mounted || !ref.read(appVisibleProvider)) return;
+      // Flutter can report inactive while a desktop tray window is still hidden.
+      final visible = await _windowVisible();
+      if (!mounted || !visible || !ref.read(appVisibleProvider)) return;
+      final status = context.findAncestorStateOfType<StatusManagerState>();
+      if (status == null) return;
+      final l = context.appLocalizations;
+      for (final notice
+          in ref.read(desktopTunNoticesProvider.notifier).take()) {
+        status.message(
+          l.desktopTunStartFailed(userFacingErrorMessage(notice, l)),
+          level: MessageLevel.error,
+        );
+      }
+    } finally {
+      _scheduled = false;
+      if (mounted && _reschedule) {
+        _reschedule = false;
+        _schedule();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+Future<Object?> _authorizeTun(WidgetRef ref) async {
+  try {
+    return await ref.read(setupActionProvider.notifier).authorizeTun();
+  } catch (error) {
+    return error;
+  }
+}
 
 Future<void> showTunPrivilegeSetup({
   required WidgetRef ref,
   required DesktopPrivilegeSetup setup,
   required String platform,
+  bool Function()? isCurrent,
 }) async {
   await windowPort?.show();
-  if (!ref.context.mounted) return;
+  if (!ref.context.mounted || isCurrent?.call() == false) return;
   if (setup == DesktopPrivilegeSetup.update) {
-    Object? failure;
-    try {
-      failure = await ref.read(setupActionProvider.notifier).authorizeTun();
-    } catch (error) {
-      failure = error;
+    final failure = await _authorizeTun(ref);
+    if (!ref.context.mounted ||
+        failure == null ||
+        isDesktopLaunchCancelled(failure)) {
+      return;
     }
-    if (!ref.context.mounted || failure == null) return;
     await dialogs.showAlert(
       message: TextSpan(
         text: userFacingErrorMessage(failure, currentAppLocalizations),
@@ -71,14 +176,12 @@ class _TunPrivilegeSetupDialogState
       _error = null;
     });
     try {
-      final failure = await ref
-          .read(setupActionProvider.notifier)
-          .authorizeTun();
+      final failure = await _authorizeTun(ref);
       if (!mounted) return;
       if (failure == null) {
         Navigator.of(context).pop();
         context.showNotifier(context.appLocalizations.tunSetupDone);
-      } else {
+      } else if (!isDesktopLaunchCancelled(failure)) {
         setState(() => _error = failure);
       }
     } finally {
@@ -91,9 +194,10 @@ class _TunPrivilegeSetupDialogState
     Navigator.of(context).pop();
   }
 
-  void _withoutTun() {
+  void _useSystemProxy() {
+    final action = ref.read(setupActionProvider.notifier);
     Navigator.of(context).pop();
-    unawaited(ref.read(setupActionProvider.notifier).setTunEnabled(false));
+    unawaited(action.useSystemProxy());
   }
 
   String _title(AppLocalizations l) => switch (_setup) {
@@ -152,8 +256,8 @@ class _TunPrivilegeSetupDialogState
           ),
           if (_setup != DesktopPrivilegeSetup.update)
             TextButton(
-              onPressed: _busy ? null : _withoutTun,
-              child: Text(l.tunSetupWithoutTun),
+              onPressed: _busy ? null : _useSystemProxy,
+              child: Text(l.tunSetupUseSystemProxy),
             ),
           if (_actionable)
             TextButton(

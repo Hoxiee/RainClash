@@ -214,19 +214,22 @@ class Bootstrap {
     await _syncAutoLaunch();
     // Auto-run applies to the next launch; only Connect now starts a tunnel.
     final coreAction = _container.read(coreActionProvider.notifier);
-    if (!await coreAction.ensureCoreReady(silence: false) && system.isAndroid) {
+    var coreReady = await coreAction.ensureCoreReady(silence: false);
+    if (!coreReady && system.isAndroid) {
       await Future<void>.delayed(const Duration(seconds: 2));
-      await coreAction.startCore();
+      coreReady = await coreAction.startCore();
     }
-    if (!_bootDecision.isDegraded) {
+    if (!_bootDecision.isDegraded && (coreReady || system.isAndroid)) {
       await _container
           .read(setupActionProvider.notifier)
           .initStatus(autoRun: false);
     }
     _container.read(initProvider.notifier).value = true;
-    unawaited(
-      _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
-    );
+    if (coreReady || system.isAndroid) {
+      unawaited(
+        _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
+      );
+    }
     unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
     unawaited(_container.read(locationPermissionsProvider.notifier).refresh());
     if (!await _container
@@ -254,9 +257,6 @@ class Bootstrap {
 
   Future<void> _initApp() async {
     unawaited(_container.read(systemActionProvider.notifier).updateTray());
-    unawaited(
-      _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
-    );
     final hasPendingInstall = await _container
         .read(appUpdateActionProvider.notifier)
         .restorePendingInstall();
@@ -277,16 +277,32 @@ class Bootstrap {
     }
     await _showCrashRecoveryTip();
     final coreAction = _container.read(coreActionProvider.notifier);
-    // Honor and HyperOS fail the first Core start after install, then pass.
-    if (!await coreAction.startCore() && system.isAndroid) {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      await coreAction.startCore();
+    final setupAction = _container.read(setupActionProvider.notifier);
+    final startDesktopTun =
+        !_bootDecision.isDegraded &&
+        _container.read(appSettingProvider).autoRun &&
+        setupAction.desktopTunRequested;
+    var coreReady = false;
+    if (!startDesktopTun) {
+      coreReady = await coreAction.startCore();
+      // Honor and HyperOS fail the first Core start after install, then pass.
+      if (!coreReady && system.isAndroid) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        coreReady = await coreAction.startCore();
+      }
+    }
+    if (!_bootDecision.isDegraded &&
+        (startDesktopTun || coreReady || system.isAndroid)) {
+      await setupAction.initStatus();
     }
     unawaited(_releaseStaleSystemProxy());
-    if (!_bootDecision.isDegraded) {
-      await _container.read(setupActionProvider.notifier).initStatus();
-    }
     _container.read(initProvider.notifier).value = true;
+    if (system.isAndroid ||
+        _container.read(coreStatusProvider) == CoreStatus.connected) {
+      unawaited(
+        _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),
+      );
+    }
     unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
     await bootGuard.markRunning();
     if (_preReleaseNoticeEnabled) {
@@ -306,10 +322,8 @@ class Bootstrap {
     final queue = systemProxyQueue;
     final reader = _container.read(environmentReaderProvider);
     if (queue == null || reader == null) return;
-    final autoRun =
-        !_bootDecision.isDegraded &&
-        _container.read(appSettingProvider).autoRun;
-    if (autoRun && _container.read(networkSettingProvider).systemProxy) return;
+    final proxy = _container.read(proxyStateProvider);
+    if (proxy.isStart && proxy.systemProxy) return;
     await queue.releaseStale((port) async {
       final live = await reader.systemProxy();
       if (live == null) return null;

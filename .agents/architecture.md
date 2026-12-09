@@ -277,11 +277,11 @@ callers must not try to reuse a closed platform implementation.
 
 `CoreAction` in `lib/providers/actions/core.dart` owns the user-facing Core status and setup sequence:
 
-- `startCore()` publishes `connecting`, starts the platform Core, publishes `connected`, then initializes Core state. A
-  startup error publishes `disconnected` and displays the error.
+- `startCore()` publishes `connecting`, starts and initializes the platform Core, then publishes `connected` for the
+  Core connection. A startup error publishes `disconnected` and passes the failure to the app or the authorization flow.
 - `restartCore()` coalesces overlapping callers behind one worker. `_requestedRestartRevision` records newer requests.
-  After the lifecycle restart, the worker reapplies running state or the profile, rereading `isStartProvider` on every
-  pass, until it has consumed the latest revision, so the newest start intent wins.
+  An active desktop TUN run clears its published runtime during restart. The worker resumes the held run only
+  while its run intent is current, then consumes any newer restart requests.
 - The provider is an orchestration and presentation layer, not a process owner. Platform lifecycle code remains responsible
   for determining whether a Core process/service is actually running.
 
@@ -333,9 +333,9 @@ choose one for a new setting.
   or a second crash within a minute, stops the run, which releases the system proxy, and leaves an alert; the kill switch
   stays armed. A user stop changes the run's start time and ends the recovery.
 
-Direct launch is used whenever TUN is off, and whenever TUN has no usable privileged backend without a prompt: an
-unregistered or outdated Helper or service, a background start, or a privileged start that just failed. TUN then stays
-off instead of the Core failing. When the Helper is ready, it owns the Core child and Dart owns it through a session-scoped lease.
+Direct launch supports ordinary operation and an idle Core while Helper setup is pending. A failed privileged launch
+ends the attempt and keeps the selected TUN mode. When the Helper is ready, it owns the Core child and Dart owns it
+through a session-scoped lease.
 
 ### Desktop Self-Update
 
@@ -2054,15 +2054,20 @@ tunnel and shows the system kill switch from the doctor state channel (`DeviceDo
 privileges. TUN enable, an explicit start/restart, and the connection wizard may grant one authorization attempt;
 Safe Mode never raises a system prompt. A ready Linux Helper or Windows service needs no prompt
 at all, so TUN starts with the app and at login. Installing or updating either needs a separate one-shot install grant
-that the setup flow gives: `SetupAction.requestAdmin` degrades to an unprivileged Core, publishes the
-missing setup (`install`, `update`, `approval`, `unavailable`) through `tunPrivilegeSetupProvider`, and the app shell
-brings its window forward and shows the dialog, which `authorizeTun` answers. On Windows, Linux and macOS, an `update` goes straight to
-`authorizeTun` without a confirmation dialog; only the system authorization prompt appears if needed, and failures stay visible
-in an alert. "Not now" quiets the dialog until the user asks for TUN again. A privileged
-start that fails is retried once unprivileged by `CoreAction`, and the coordinator stays suspended until an explicit
-grant so a broken Helper cannot loop restarts. Core RPCs answer null at once while the lifecycle is failed or closed. Registration/readiness, an active privileged lease and
-`CoreInfo.tunActive` are separate. System DNS follows applied TUN, not merely the saved switch or authorization.
-Cancellation revokes pending grants; a late launch is stopped, and an unconfirmed exit prevents replacement.
+that the setup flow gives. `SetupAction.requestAdmin` publishes missing setup (`install`, `update`, `approval`,
+`unavailable`) through `tunPrivilegeSetupProvider`. The app shell brings its window forward, and `authorizeTun` resumes
+the requested connection after permission. An `update` proceeds to system authorization directly and shows a failure
+in an alert. "Not now" quiets the dialog until the user asks for TUN again. The dialog offers an explicit system-proxy
+choice.
+
+Desktop TUN starts apply the selected profile before starting listeners and publish runtime only after Core confirms
+`CoreInfo.tunActive`.
+
+Launch, profile and TUN failures clear the run and release RainClash's system proxy and DNS through their state
+owners. The kill switch remains armed. The authorization flow or a window-visible app notice shows the failure,
+including on quiet starts. A newer run, launch, or mode selection discards buffered notices from earlier intents.
+Stop revokes pending grants and releases the Core while TUN startup is pending, including after IPC connects.
+An unconfirmed process exit prevents replacement. Core RPCs answer null at once while the lifecycle is failed or closed.
 
 Linux builds `services/helper/` beside Core with the final Core SHA256 embedded. Protocol `10` uses a per-owner systemd
 `Type=notify` unit with `User`, `Group`, `NoNewPrivileges` and only `CAP_NET_ADMIN`/`CAP_NET_RAW`. Helper and Core never

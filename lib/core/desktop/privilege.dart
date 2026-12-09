@@ -56,19 +56,28 @@ bool isPrivilegedCoreOwner(CoreProcessOwner? owner) => switch (owner) {
   _ => false,
 };
 
-/// A start that failed on the privileged path, after which an unprivileged
-/// Core is still worth starting; a cancelled start is the user's stop.
+bool isDesktopLaunchCancelled(Object error) => switch (error) {
+  DesktopCoreFailure(:final cause?) => isDesktopLaunchCancelled(cause),
+  DesktopPrivilegeException(:final code) ||
+  MacOSHelperException(:final code) => const {
+    'launch_cancelled',
+    'launchcancelled',
+    'linux_cancelled',
+    'windows_cancelled',
+    'authorizationcancelled',
+  }.contains(code.toLowerCase()),
+  WindowsLaunchException(:final cancelled) => cancelled,
+  _ => false,
+};
+
 bool isPrivilegedLaunchFailure(Object error) {
   if (error is! DesktopCoreFailure ||
-      error.phase != DesktopCorePhase.starting) {
+      error.phase != DesktopCorePhase.starting ||
+      isDesktopLaunchCancelled(error)) {
     return false;
   }
   return switch (error.cause) {
-    DesktopPrivilegeException(
-      code: 'launch_cancelled' || 'linux_cancelled' || 'windows_cancelled',
-    ) =>
-      false,
-    WindowsLaunchException(:final cancelled) => !cancelled,
+    WindowsLaunchException() ||
     DesktopPrivilegeException() ||
     HelperException() ||
     MacOSHelperException() => true,
@@ -78,11 +87,6 @@ bool isPrivilegedLaunchFailure(Object error) {
   };
 }
 
-/// Without a usable grant the Core runs unprivileged and TUN stays off:
-/// bootstrap, recovery and background re-applies never prompt and never leave
-/// the app without a Core. Installing or updating the Linux Helper or the
-/// Windows service needs its own one-shot grant, which only the setup prompt
-/// gives.
 final class DesktopPrivilegeCoordinator implements DesktopCoreLauncherResolver {
   final CoreProcessLauncher direct;
   final CoreProcessLauncher linux;
@@ -100,7 +104,6 @@ final class DesktopPrivilegeCoordinator implements DesktopCoreLauncherResolver {
   bool _tunEnabled = false;
   bool _promptAllowed = false;
   bool _installAllowed = false;
-  bool _suspended = false;
   DesktopPrivilegeStatus status = DesktopPrivilegeStatus.notRegistered;
   String? code;
 
@@ -129,7 +132,6 @@ final class DesktopPrivilegeCoordinator implements DesktopCoreLauncherResolver {
   void configure({required bool tunEnabled, bool allowPrompt = false}) {
     _tunEnabled = tunEnabled && !safeMode;
     _promptAllowed = _tunEnabled && (_promptAllowed || allowPrompt);
-    if (allowPrompt) _suspended = false;
     if (!_tunEnabled) {
       _promptAllowed = false;
       _installAllowed = false;
@@ -141,18 +143,9 @@ final class DesktopPrivilegeCoordinator implements DesktopCoreLauncherResolver {
     if (safeMode) return;
     _installAllowed = true;
     _promptAllowed = true;
-    _suspended = false;
   }
 
   void revokePrompt() {
-    _promptAllowed = false;
-    _installAllowed = false;
-  }
-
-  /// After a privileged launch failed, later starts stay unprivileged until an
-  /// explicit grant, so a broken Helper cannot loop restart after restart.
-  void suspend() {
-    _suspended = true;
     _promptAllowed = false;
     _installAllowed = false;
   }
@@ -220,7 +213,6 @@ final class DesktopPrivilegeCoordinator implements DesktopCoreLauncherResolver {
       code = null;
       return DesktopPrivilegeDecision.active;
     }
-    if (_suspended) return DesktopPrivilegeDecision.authorizationRequired;
     if (await _readyWithoutPrompt() ||
         (_installs ? _installAllowed : _promptAllowed)) {
       return DesktopPrivilegeDecision.restartRequired;
@@ -281,7 +273,7 @@ final class DesktopPrivilegeCoordinator implements DesktopCoreLauncherResolver {
 
   @override
   Future<CoreProcessLauncher> resolve() async {
-    final tunEnabled = _tunEnabled && !_suspended;
+    final tunEnabled = _tunEnabled;
     final allowPrompt = _promptAllowed;
     final allowInstall = _installAllowed;
     _promptAllowed = false;

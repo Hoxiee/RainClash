@@ -34,9 +34,8 @@
   "tunSetupPasswordPrivacy": "비밀번호는 시스템 창에서만 입력하세요. RainClash는 비밀번호를 보지 않습니다.",
   "tunSetupConfirm": "설정",
   "tunSetupLater": "나중에",
-  "tunSetupWithoutTun": "TUN 없이",
   "tunSetupWaiting": "시스템 창에서 확인을 기다리는 중…",
-  "tunSetupDone": "TUN이 켜졌습니다",
-  "tunFallbackSubtitle": "시스템 프록시 사용 중",
-  "tunFallbackNotice": "TUN을 시작할 수 없어 RainClash가 대신 시스템 프록시를 사용하고 있습니다. {reason}"
+  "tunSetupDone": "TUN 설정이 완료되었습니다",
+  "desktopTunStartFailed": "TUN 연결에 실패했습니다. {reason}",
+  "tunSetupUseSystemProxy": "시스템 프록시 사용"
 }

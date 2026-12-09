@@ -132,15 +132,30 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       return;
     }
     _tunPrivilegeSetupOpen = true;
+    final action = ref.read(setupActionProvider.notifier);
+    final prompt = ref.read(tunPrivilegeSetupProvider.notifier);
+    final runRevision = action.runIntentRevision;
+    final promptRevision = prompt.requestRevision;
+    bool isCurrent() =>
+        mounted &&
+        action.runIntentRevision == runRevision &&
+        prompt.requestRevision == promptRevision &&
+        ref.read(tunPrivilegeSetupProvider) == setup;
     try {
       await showTunPrivilegeSetup(
         ref: ref,
         setup: setup,
         platform: Platform.operatingSystem,
+        isCurrent: isCurrent,
       );
     } finally {
       _tunPrivilegeSetupOpen = false;
-      if (mounted) ref.read(tunPrivilegeSetupProvider.notifier).clear();
+      if (isCurrent()) {
+        prompt.clear();
+      } else if (mounted && prompt.requestRevision != promptRevision) {
+        final next = ref.read(tunPrivilegeSetupProvider);
+        if (next != null) unawaited(_showTunPrivilegeSetup(next));
+      }
     }
   }
 
@@ -196,7 +211,9 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
 
   @override
   Widget build(BuildContext context) {
-    return widget.child;
+    return system.isDesktop
+        ? DesktopTunNoticeListener(child: widget.child)
+        : widget.child;
   }
 }
 

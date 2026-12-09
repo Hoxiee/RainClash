@@ -34,14 +34,32 @@ class TunApplied extends _$TunApplied with AutoDisposeNotifierMixin {
   bool build() => false;
 }
 
-/// The privileged launch failure the desktop Core fell back from to run
-/// without TUN, or null while the Core runs as chosen. It stays set while the
-/// unprivileged Core runs, so the app can carry the traffic through the system
-/// proxy and say why TUN is off.
 @Riverpod(keepAlive: true)
-class TunFallback extends _$TunFallback with AutoDisposeNotifierMixin {
+class DesktopTunNotices extends _$DesktopTunNotices {
+  int _intentRevision = 0;
+
+  int get intentRevision => _intentRevision;
+
   @override
-  Object? build() => null;
+  List<Object> build() => const [];
+
+  int beginIntent() {
+    _intentRevision++;
+    if (state.isNotEmpty) state = const [];
+    return _intentRevision;
+  }
+
+  void failure(Object error, {required int revision}) {
+    if (revision == _intentRevision && !isDesktopLaunchCancelled(error)) {
+      state = List.unmodifiable([...state, error]);
+    }
+  }
+
+  List<Object> take() {
+    final notices = state;
+    state = const [];
+    return notices;
+  }
 }
 
 /// What the TUN setup prompt should offer, or null when it has nothing to ask.
@@ -49,13 +67,18 @@ class TunFallback extends _$TunFallback with AutoDisposeNotifierMixin {
 @Riverpod(keepAlive: true)
 class TunPrivilegeSetup extends _$TunPrivilegeSetup {
   bool _dismissed = false;
+  int _requestRevision = 0;
+
+  int get requestRevision => _requestRevision;
 
   @override
   DesktopPrivilegeSetup? build() => null;
 
   void request(DesktopPrivilegeSetup setup, {required bool explicit}) {
     if (explicit) _dismissed = false;
-    if (!_dismissed) state = setup;
+    if (_dismissed) return;
+    _requestRevision++;
+    state = setup;
   }
 
   void dismiss() {

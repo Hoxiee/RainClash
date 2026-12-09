@@ -34,9 +34,8 @@
   "tunSetupPasswordPrivacy": "Saisissez le mot de passe uniquement dans la fenêtre système : RainClash ne le voit jamais.",
   "tunSetupConfirm": "Configurer",
   "tunSetupLater": "Pas maintenant",
-  "tunSetupWithoutTun": "Sans TUN",
   "tunSetupWaiting": "En attente de confirmation dans la fenêtre système…",
-  "tunSetupDone": "TUN est activé",
-  "tunFallbackSubtitle": "Proxy système utilisé",
-  "tunFallbackNotice": "TUN n’a pas pu démarrer : RainClash utilise donc le proxy système. {reason}"
+  "tunSetupDone": "Configuration du TUN terminée",
+  "desktopTunStartFailed": "La connexion TUN a échoué. {reason}",
+  "tunSetupUseSystemProxy": "Utiliser le proxy système"
 }

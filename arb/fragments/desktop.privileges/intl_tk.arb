@@ -34,9 +34,8 @@
   "tunSetupPasswordPrivacy": "Paroly diňe ulgam penjiresinde giriziň: RainClash ony hiç haçan görmeýär.",
   "tunSetupConfirm": "Sazla",
   "tunSetupLater": "Häzir däl",
-  "tunSetupWithoutTun": "TUN-syz",
   "tunSetupWaiting": "Ulgam penjiresinde tassyklamagyna garaşylýar…",
-  "tunSetupDone": "TUN açykdyr",
-  "tunFallbackSubtitle": "Ulgam proksisi ulanylýar",
-  "tunFallbackNotice": "TUN başlatmak başartmady, şonuň üçin RainClash onuň ýerine ulgam proksisini ulanýar. {reason}"
+  "tunSetupDone": "TUN sazlamasy tamamlandy",
+  "desktopTunStartFailed": "TUN birikmesi şowsuz boldy. {reason}",
+  "tunSetupUseSystemProxy": "Ulgam proksisini ulan"
 }

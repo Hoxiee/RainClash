@@ -34,9 +34,8 @@
   "tunSetupPasswordPrivacy": "Parolni faqat tizim oynasida kiriting: RainClash uni hech qachon ko‘rmaydi.",
   "tunSetupConfirm": "Sozlash",
   "tunSetupLater": "Hozir emas",
-  "tunSetupWithoutTun": "TUNsiz",
   "tunSetupWaiting": "Tizim oynasida tasdiqlashni kutilmoqda…",
-  "tunSetupDone": "TUN yoqilgan",
-  "tunFallbackSubtitle": "Tizim proksisi ishlatilmoqda",
-  "tunFallbackNotice": "TUN ishga tushmadi, shuning uchun RainClash uning o‘rniga tizim proksisidan foydalanmoqda. {reason}"
+  "tunSetupDone": "TUN sozlamasi yakunlandi",
+  "desktopTunStartFailed": "TUN orqali ulanish amalga oshmadi. {reason}",
+  "tunSetupUseSystemProxy": "Tizim proksisidan foydalanish"
 }

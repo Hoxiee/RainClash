@@ -7,6 +7,7 @@ import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/web_dashboard/dashboard.dart';
 import 'package:rainclash/common/web_dashboard/installation.dart';
 import 'package:rainclash/core/controller.dart';
+import 'package:rainclash/core/desktop/helper_client.dart';
 import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/core/interface.dart';
@@ -45,9 +46,10 @@ import '../helpers/test_profiles.dart';
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {
   @override
   CoreProcessOwner? processOwner;
+  Future<CoreInfo?> Function()? readInfo;
 
   @override
-  Future<CoreInfo?> getCoreInfo() async => null;
+  Future<CoreInfo?> getCoreInfo() async => readInfo?.call();
 
   @override
   Future<DesktopPrivilegeDecision> preparePrivilege({
@@ -179,6 +181,7 @@ class TestSetupAction extends SetupAction {
   final List<bool> appliedForce = [];
   bool blockCoreCalls = false;
   bool applyProfileResult = true;
+  Future<bool> Function()? applyProfileGate;
   Error? applyProfileError;
   Error? coreRunningError;
   final Set<bool> unansweredCoreCalls = {};
@@ -244,6 +247,7 @@ class TestSetupAction extends SetupAction {
     appliedForce.add(force);
     final error = applyProfileError;
     if (error != null) throw error;
+    if (applyProfileGate case final gate?) return gate();
     await preloadInvoke?.call();
     return applyProfileResult;
   }
@@ -272,23 +276,36 @@ void main() {
 
   late TestSetupAction action;
   late _MockCoreHandlerInterface coreHandler;
+  late _DisarmRecordingHost killSwitch;
   late ProviderContainer container;
 
   setUp(() {
     action = TestSetupAction();
     coreHandler = _MockCoreHandlerInterface();
+    when(() => coreHandler.stop()).thenAnswer(
+      (_) async => const CoreLifecycleResult(
+        revision: 1,
+        outcome: CoreLifecycleOutcome.applied,
+      ),
+    );
+    killSwitch = _DisarmRecordingHost();
     container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(
           CoreController.scoped(coreHandler),
         ),
         profilesProvider.overrideWith(TestProfiles.new),
+        patchClashConfigProvider.overrideWithBuild(
+          (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+        ),
         setupActionProvider.overrideWith(() => action),
         commonActionProvider.overrideWith(TestCommonAction.new),
+        killSwitchHostStateProvider.overrideWith(() => killSwitch),
       ],
     );
     globalState.container = container;
     globalState.needInitStatus = true;
+    container.listen(patchClashConfigProvider, (_, _) {});
     container.read(setupActionProvider.notifier);
   });
 
@@ -309,6 +326,152 @@ void main() {
   void markInitialized() {
     container.read(initProvider.notifier).value = true;
   }
+
+  group('desktop TUN start', () {
+    void selectTun() {
+      markInitialized();
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.tun(enable: true));
+      action.authorizeResult = DesktopPrivilegeDecision.active;
+      coreHandler.processOwner = CoreProcessOwner.helper;
+    }
+
+    test('a rejected profile never starts listeners', () async {
+      selectTun();
+      final failure = StateError('profile rejected');
+      action.applyProfileError = failure;
+      container.read(killSwitchHostStateProvider.notifier).set((
+        readiness: HelperReadiness.ready,
+        info: const HelperKillSwitch(
+          configured: true,
+          mode: KillSwitchMode.standard,
+          allowLan: false,
+          tun: 'RainClash',
+          armed: true,
+          active: true,
+        ),
+      ));
+      expect(await action.setRunning(true, silence: true), isFalse);
+      expect(action.coreRunningCalls, isNot(contains(true)));
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(desktopTunNoticesProvider), [same(failure)]);
+      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+      expect(container.read(killSwitchBlockingProvider), isTrue);
+      expect(killSwitch.disarmOnUserStops, 0);
+    }, skip: !system.isDesktop);
+
+    test(
+      'inactive TUN keeps the connection down until a successful retry',
+      () async {
+        selectTun();
+        expect(await action.setRunning(true), isFalse);
+        expect(container.read(isStartProvider), isFalse);
+        expect(container.read(tunAppliedProvider), isFalse);
+        expect(container.read(shouldPatchSystemDnsProvider), isFalse);
+        expect(container.read(proxyStateProvider).isStart, isFalse);
+
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+        expect(await action.setRunning(true), isTrue);
+        expect(container.read(isStartProvider), isTrue);
+        expect(container.read(tunAppliedProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test(
+      'Stop releases the connected Core while the TUN profile is applying',
+      () async {
+        selectTun();
+        final applying = Completer<void>();
+        final applied = Completer<bool>();
+        action.applyProfileGate = () {
+          applying.complete();
+          return applied.future;
+        };
+        final start = action.setRunning(true, silence: true);
+        await applying.future;
+        final stopping = action.setRunning(false);
+        expect(await stopping, isTrue);
+        verify(() => coreHandler.stop()).called(1);
+        applied.complete(false);
+        expect(await start, isFalse);
+        expect(action.coreRunningCalls, isEmpty);
+        expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+        expect(container.read(runTimeProvider), isNull);
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    for (final (label, supersede) in [
+      ('Stop', () => action.setRunning(false)),
+      ('system proxy selection', () => action.useSystemProxy()),
+      ('new Start', () => action.setRunning(true)),
+    ]) {
+      test('drops a buffered failure after $label', () async {
+        selectTun();
+        container.read(appVisibleProvider.notifier).value = false;
+        final failure = StateError('old TUN failure');
+        action.applyProfileError = failure;
+        expect(await action.setRunning(true, silence: true), isFalse);
+        expect(container.read(desktopTunNoticesProvider), [same(failure)]);
+
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        when(() => coreHandler.updateConfig(any())).thenAnswer((_) async => '');
+        action.applyProfileError = null;
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+        await supersede();
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      }, skip: !system.isDesktop);
+    }
+
+    test(
+      'a late TUN confirmation after Stop never brings back the run',
+      () async {
+        selectTun();
+        final confirming = Completer<void>();
+        final info = Completer<CoreInfo?>();
+        coreHandler.readInfo = () async {
+          if (!action.coreRunningCalls.contains(true)) return null;
+          if (!confirming.isCompleted) confirming.complete();
+          return info.future;
+        };
+        final start = action.setRunning(true);
+        await confirming.future;
+        expect(container.read(isStartProvider), isFalse);
+        final stop = action.setRunning(false);
+        info.complete(const CoreInfo(tunActive: true));
+        expect(await start, isFalse);
+        await stop;
+        expect(container.read(isStartProvider), isFalse);
+        expect(container.read(tunAppliedProvider), isFalse);
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('system proxy is selected only on explicit request', () async {
+      selectTun();
+      when(() => coreHandler.updateConfig(any())).thenAnswer((_) async => '');
+      container
+          .read(networkSettingProvider.notifier)
+          .update((state) => state.copyWith(systemProxy: false));
+      action.authorizeResult = DesktopPrivilegeDecision.authorizationRequired;
+      expect(await action.setRunning(true), isFalse);
+      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(networkSettingProvider).systemProxy, isFalse);
+      await action.useSystemProxy();
+      expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
+      expect(container.read(networkSettingProvider).systemProxy, isTrue);
+      expect(container.read(isStartProvider), isTrue);
+    }, skip: !system.isDesktop);
+  });
 
   group('setRunning gating', () {
     test('ignores a start request before initialization completes', () async {
@@ -600,6 +763,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(TestSetupAction.new),
           commonActionProvider.overrideWith(TestCommonAction.new),
           // Bypassing private addresses computes the routes in Isolate.run, which
@@ -697,6 +863,9 @@ void main() {
               CoreController.scoped(_MockCoreHandlerInterface()),
             ),
             profilesProvider.overrideWith(TestProfiles.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(() => action),
             commonActionProvider.overrideWith(TestCommonAction.new),
             excludeSSIDsProvider.overrideWithValue(const ['Office Wi-Fi']),
@@ -725,6 +894,9 @@ void main() {
               CoreController.scoped(_MockCoreHandlerInterface()),
             ),
             profilesProvider.overrideWith(TestProfiles.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(() => action),
             commonActionProvider.overrideWith(TestCommonAction.new),
             excludeSSIDsProvider.overrideWithValue(const ['Office Wi-Fi']),
@@ -775,6 +947,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(() => action),
           commonActionProvider.overrideWith(TestCommonAction.new),
           excludeSSIDsProvider.overrideWithValue(const ['Office Wi-Fi']),
@@ -2180,6 +2355,9 @@ void main() {
             (_, _) => nullProfileSetupState.copyWith(profileId: profile.id),
           ),
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(_UnflooredDebounceSetupAction.new),
         ],
       );
@@ -2516,6 +2694,9 @@ void main() {
             ),
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
             commonActionProvider.overrideWith(TestCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_UnflooredDebounceSetupAction.new),
           ],
         );
@@ -2948,6 +3129,9 @@ void main() {
             currentProfileProvider.overrideWithValue(null),
             setupStateProvider.overrideWith((_, _) => nullProfileSetupState),
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(
               _ListenerHandoffFailureSetupAction.new,
             ),
@@ -2978,6 +3162,9 @@ void main() {
             currentProfileProvider.overrideWithValue(null),
             setupStateProvider.overrideWith((_, _) => nullProfileSetupState),
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_MessageFailureSetupAction.new),
           ],
         );
@@ -3007,6 +3194,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(_KillSwitchSetupAction.new),
           commonActionProvider.overrideWith(TestCommonAction.new),
           killSwitchHostStateProvider.overrideWith(() => host),
@@ -3064,6 +3254,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(() => crashAction),
           commonActionProvider.overrideWith(TestCommonAction.new),
           coreActionProvider.overrideWith(() => core),
