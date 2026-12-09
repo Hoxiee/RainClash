@@ -241,6 +241,19 @@ final class HelperCoreOwner: NSObject, RCHelperListenerDelegate {
                 Data(buffer.prefix(Int(max(count, 0))).map { UInt8(bitPattern: $0) })) as? [String: Any],
               answer["ready"] as? Bool == true, answer["version"] as? Int == 1,
               answer["sessionId"] as? String == session, answer["pid"] as? Int32 == pid else {
+            // A Core that died before the handshake is reaped here so its
+            // termination reaches the error; a live one goes through release().
+            var exitStatus: Int32 = 0
+            if rc_wait_child_status(pid, 500, &exitStatus) == 1 {
+                if child === owned {
+                    child = nil
+                    orphanReaper?.cancel()
+                    orphanReaper = nil
+                }
+                var description = [CChar](repeating: 0, count: 64)
+                rc_describe_exit(exitStatus, &description, description.count)
+                throw HelperFailure(code: "bootstrapFailed", detail: "The managed Core did not authenticate its bootstrap: core exited with \(String(cString: description)) before bootstrap.")
+            }
             let stopped = release(owned, timeout: 8000)
             if !stopped {
                 return ["code": "coreStopFailed", "detail": "Bootstrap failed and Core exit is unconfirmed; ownership was retained.",

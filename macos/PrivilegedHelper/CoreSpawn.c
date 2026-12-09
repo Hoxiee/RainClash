@@ -93,11 +93,55 @@ int rc_write_all(int fd, const void *buffer, size_t length, int timeout_ms) {
     return 0;
 }
 
-int rc_poll_child(pid_t pid) {
-    int status;
+int rc_poll_child_status(pid_t pid, int *status) {
+    int raw = 0;
     pid_t result;
-    do { result = waitpid(pid, &status, WNOHANG); } while (result < 0 && errno == EINTR);
+    do { result = waitpid(pid, &raw, WNOHANG); } while (result < 0 && errno == EINTR);
+    if (result == pid && status) *status = raw;
     return result == pid ? 1 : (result == 0 ? 0 : -1);
+}
+
+int rc_poll_child(pid_t pid) {
+    return rc_poll_child_status(pid, NULL);
+}
+
+int rc_wait_child_status(pid_t pid, int timeout_ms, int *status) {
+    long long deadline = rc_millis() + timeout_ms;
+    for (;;) {
+        int state = rc_poll_child_status(pid, status);
+        if (state != 0) return state;
+        if (rc_millis() >= deadline) return 0;
+        usleep(10000);
+    }
+}
+
+void rc_describe_exit(int status, char *buffer, size_t capacity) {
+    if (!buffer || !capacity) return;
+    if (WIFSIGNALED(status)) {
+        int signal_number = WTERMSIG(status);
+        const char *name = NULL;
+        switch (signal_number) {
+            case SIGABRT: name = "SIGABRT"; break;
+            case SIGBUS: name = "SIGBUS"; break;
+            case SIGFPE: name = "SIGFPE"; break;
+            case SIGHUP: name = "SIGHUP"; break;
+            case SIGILL: name = "SIGILL"; break;
+            case SIGINT: name = "SIGINT"; break;
+            case SIGKILL: name = "SIGKILL"; break;
+            case SIGPIPE: name = "SIGPIPE"; break;
+            case SIGSEGV: name = "SIGSEGV"; break;
+            case SIGSYS: name = "SIGSYS"; break;
+            case SIGTERM: name = "SIGTERM"; break;
+            case SIGTRAP: name = "SIGTRAP"; break;
+            default: break;
+        }
+        if (name) snprintf(buffer, capacity, "%s", name);
+        else snprintf(buffer, capacity, "signal %d", signal_number);
+    } else if (WIFEXITED(status)) {
+        snprintf(buffer, capacity, "status %d", WEXITSTATUS(status));
+    } else {
+        snprintf(buffer, capacity, "unknown status 0x%x", (unsigned)status);
+    }
 }
 
 int rc_stop_child(pid_t pid, int timeout_ms) {
@@ -134,8 +178,7 @@ static char *rc_profile_string(const char *value) {
     return escaped;
 }
 
-int rc_exec_core(const char *core, const char *home, const char *account_home,
-                 uid_t uid, gid_t gid, int fd) {
+char *rc_core_sandbox_profile(const char *home, const char *core) {
     char *scope = rc_profile_string(home);
     char *binary = rc_profile_string(core);
     char *profile = NULL;
@@ -145,6 +188,7 @@ int rc_exec_core(const char *core, const char *home, const char *account_home,
         " (require-not (literal \"/dev/null\"))))"
         "(deny file-read-data (require-all (require-not (subpath \"%s\"))"
         " (require-not (literal \"%s\"))"
+        " (require-not (literal \"/\"))"
         " (require-not (subpath \"/System\"))"
         " (require-not (subpath \"/usr/lib\"))"
         " (require-not (subpath \"/usr/share\"))"
@@ -162,9 +206,16 @@ int rc_exec_core(const char *core, const char *home, const char *account_home,
         " (require-not (literal \"/dev/random\"))))"
         "(deny process-fork)(deny process-exec (require-not (literal \"%s\")))",
         scope, scope, binary, binary) < 0) {
-        free(scope); free(binary); return ENOMEM;
+        profile = NULL;
     }
     free(scope); free(binary);
+    return profile;
+}
+
+int rc_exec_core(const char *core, const char *home, const char *account_home,
+                 uid_t uid, gid_t gid, int fd) {
+    char *profile = rc_core_sandbox_profile(home, core);
+    if (!profile) return ENOMEM;
     char *sandbox_error = NULL;
     int result = sandbox_init(profile, 0, &sandbox_error);
     free(profile);
