@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/features/doctor/account/standing.dart';
 import 'package:rainclash/features/doctor/cause.dart';
 import 'package:rainclash/features/doctor/finding.dart';
 import 'package:rainclash/features/doctor/supervisor/health.dart';
 import 'package:rainclash/features/power/face.dart';
+import 'package:rainclash/features/power/providers.dart';
+import 'package:rainclash/models/models.dart';
 
 const _subscriptionEnded = Finding(
   id: 'profile.subscription',
@@ -119,6 +122,39 @@ void _expectFace(
 }
 
 void main() {
+  test('follows the live selection through nested groups to COMPATIBLE', () {
+    const main = Group(name: 'PROXY', type: GroupType.Selector, now: 'Auto');
+    const auto = Group(
+      name: 'Auto',
+      type: GroupType.URLTest,
+      now: 'COMPATIBLE',
+    );
+    expect(isCompatibilityFallback([main, auto], 'PROXY'), isTrue);
+    for (final other in ['PROXY', 'node', 'DIRECT']) {
+      expect(
+        isCompatibilityFallback([main, auto.copyWith(now: other)], 'PROXY'),
+        isFalse,
+      );
+    }
+    expect(isCompatibilityFallback([main, auto], null), isFalse);
+  });
+
+  test('COMPATIBLE does not show protection even after verification', () {
+    final inputs = const PowerInputs(
+      link: PowerLink.off,
+      compatibilityFallback: true,
+      health: ConnectionHealth(phase: ConnectionPhase.verified),
+    ).withLink(PowerLink.on);
+    _expectFace(
+      resolvePowerFace(inputs),
+      state: PowerFaceState.noServers,
+      link: PowerLink.on,
+      tone: PowerTone.failure,
+      tap: PowerAction.stop,
+      fix: PowerAction.updateProfile,
+    );
+  });
+
   group('no profile', () {
     test('asks for a profile whatever the link', () {
       for (final link in PowerLink.values) {

@@ -114,6 +114,6 @@ transport:
 | 请求头 | 值 | 效果 |
 | --- | --- | --- |
 | `x-hwid-max-devices-reached` | `1`、`true` 或 `yes` | 更新失败并提示设备数量上限错误（[响应状态](#response-status)）。 |
-| `x-hwid-not-supported` | `1`、`true` 或 `yes` | 在订阅检查器中显示为“设备状态”。 |
+| `x-hwid-not-supported` | `1`、`true` 或 `yes` | 导入和更新失败，并提示设备注册错误。不会应用响应正文。 |
 
 仅当请求头只发送一次时，标志才有效。两者同时设置时，设备数量上限优先。

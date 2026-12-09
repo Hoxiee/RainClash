@@ -116,6 +116,6 @@ The platform ID is `ANDROID_ID` on Android, `MachineGuid` on Windows, the system
 | Header | Value | Effect |
 | --- | --- | --- |
 | `x-hwid-max-devices-reached` | `1`, `true` or `yes` | The update fails with a device-limit error ([Response status](#response-status)). |
-| `x-hwid-not-supported` | `1`, `true` or `yes` | Shown as "Device status" in the Subscription inspector. |
+| `x-hwid-not-supported` | `1`, `true` or `yes` | Import and refresh fail with a device-registration error. The response body is not applied. |
 
 A flag counts only when its header is sent once. When both are set, the device limit wins.

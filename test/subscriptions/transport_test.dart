@@ -281,6 +281,39 @@ void main() {
   });
 
   test(
+    'rejects HWID refusal before accepting a successful YAML response',
+    () async {
+      for (final (limit, failure) in [
+        (false, SubscriptionFailure.deviceRequired),
+        (true, SubscriptionFailure.deviceLimit),
+      ]) {
+        final uri = await serve((request) {
+          request.response.headers
+            ..set('x-hwid-not-supported', 'true')
+            ..set('support-url', 'https://provider.example/account');
+          if (limit) {
+            request.response.headers.set('x-hwid-max-devices-reached', 'true');
+          }
+          return respond(request, utf8.encode('proxies: []'));
+        });
+        await expectLater(
+          SubscriptionTransport().fetch(uri),
+          throwsA(
+            isA<SubscriptionException>()
+                .having((error) => error.failure, 'failure', failure)
+                .having((error) => error.status, 'status', 200)
+                .having(
+                  (error) => error.supportUri,
+                  'supportUri',
+                  Uri.parse('https://provider.example/account'),
+                ),
+          ),
+        );
+      }
+    },
+  );
+
+  test(
     'never retries authorization, rate limits or device rejection',
     () async {
       var retries = 0;

@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/features/doctor/probes/verify.dart';
 import 'package:rainclash/features/doctor/providers.dart';
 import 'package:rainclash/features/proxy_chains/providers.dart';
+import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/subscriptions/metadata/metadata.dart';
 
@@ -51,15 +53,32 @@ final powerInputsProvider = Provider<PowerInputs>((ref) {
     links: accountLinks(metadata),
     direct: ref.watch(effectiveModeProvider) == Mode.direct,
     brokenChain: ref.watch(selectedBrokenChainProvider) != null,
+    compatibilityFallback: isCompatibilityFallback(
+      ref.watch(groupsProvider),
+      ref.watch(mainGroupProvider),
+    ),
   );
 });
+
+bool isCompatibilityFallback(List<Group> groups, String? main) {
+  final seen = <String>{};
+  var name = main;
+  while (name != null && seen.add(name)) {
+    if (name == 'COMPATIBLE') return true;
+    name = groups.getGroup(name)?.now;
+  }
+  return false;
+}
 
 final powerFaceProvider = Provider<PowerFace>((ref) {
   final inputs = ref.watch(powerInputsProvider);
   final smart = ref.watch(
     appSettingProvider.select((setting) => setting.smartPowerButton),
   );
-  return smart ? resolvePowerFace(inputs) : PowerFace.plain(inputs.link);
+  final fallback = inputs.link == PowerLink.on && inputs.compatibilityFallback;
+  return smart || fallback
+      ? resolvePowerFace(inputs)
+      : PowerFace.plain(inputs.link);
 });
 
 /// The face already offers renewing or topping up, so the subscription card

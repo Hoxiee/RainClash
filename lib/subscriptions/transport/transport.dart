@@ -423,6 +423,7 @@ void _validateResponseStatus(int status, Map<String, List<String>> headers) {
   );
   switch (metadata.deviceStatus) {
     case SubscriptionDeviceStatus.required:
+    case SubscriptionDeviceStatus.unsupported:
       throw SubscriptionException(
         SubscriptionFailure.deviceRequired,
         status: status,
@@ -435,7 +436,6 @@ void _validateResponseStatus(int status, Map<String, List<String>> headers) {
         supportUri: supportUri,
       );
     case SubscriptionDeviceStatus.accepted:
-    case SubscriptionDeviceStatus.unsupported:
     case null:
       break;
   }
