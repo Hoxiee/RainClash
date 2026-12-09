@@ -552,8 +552,9 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final scale =
-                    MediaQuery.textScalerOf(context)
-                        .scale(AppTextStyle.subheadline.size) /
+                    MediaQuery.textScalerOf(
+                      context,
+                    ).scale(AppTextStyle.subheadline.size) /
                     AppTextStyle.subheadline.size;
                 final journey = _journeyIndex(state.step) != null;
                 final current = _journeyIndex(state.step) ?? 0;

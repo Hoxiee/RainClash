@@ -1388,8 +1388,9 @@ class ProfilesAction extends _$ProfilesAction {
     if (isExists) {
       await profileFile.safeDelete(recursive: true);
     }
-    await File(await appPath.getProfileRoutingPath(profileId.toString()))
-        .safeDelete();
+    await File(
+      await appPath.getProfileRoutingPath(profileId.toString()),
+    ).safeDelete();
     await deleteStoredProviderConfig(profileId);
     await ref.read(profileBrandActionProvider.notifier).forget(profileId);
     try {
