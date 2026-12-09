@@ -7,13 +7,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'labels.dart';
 
+/// What an address reads as wherever [AppSettingProps.hideIp] applies.
+const ipMask = '*****';
+
 class IpQualityText extends ConsumerWidget {
   const IpQualityText({super.key, required this.ip, this.style});
 
   final String ip;
   final TextStyle? style;
-
-  static const _mask = '*****';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,7 +22,7 @@ class IpQualityText extends ConsumerWidget {
     final hideIp = ref.watch(
       appSettingProvider.select((state) => state.hideIp),
     );
-    final shownIp = hideIp ? _mask : ip;
+    final shownIp = hideIp ? ipMask : ip;
     final color = quality?.level.color(context);
     var style = this.style;
     if (hideIp) {
