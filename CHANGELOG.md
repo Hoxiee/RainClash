@@ -2,6 +2,26 @@
 
 <!-- Generated from release_notes/ by `dart run tool/changelog.dart changelog`. Edit the notes, not this file. -->
 
+## v0.1.2
+
+Thanks to @weazzy05 for the macOS Helper, TUN and Android tile fixes.
+
+A maintenance release for the 0.1 line: TUN and platform fixes, a clearer Android tile, and routing and subscription edge cases.
+
+### Fixed
+
+- **Desktop TUN**: keeps the selected mode when the tunnel cannot start, offers Network settings, and falls back to the system proxy with the cause named.
+- **Desktop TUN startup**: a profile import waits for a pending TUN launch before continuing; the route warning ignores only the tunnel the Core reports as active.
+- **macOS Helper**: Helper installs and updates skip the launchd restart delay, and the sandboxed Core resolves its root so TUN starts.
+- **Setup**: pasting a profile link no longer asks for the administrator password before setup finishes, and the region is chosen before the first subscription fetch so identity headers and Send HWID start from the right region.
+- **Android tile**: the tile asks for VPN access first and starts after consent; with the permission granted or notifications refused, it toggles in place and keeps Quick Settings open. A pending consent survives the activity being recreated.
+- **Android updates**: an update confirmation survives process death, so the install can continue after the app is recreated.
+- **Profile routing**: MATCH rules point at the selected group, including through the setup contract that builds the profile.
+- **Subscriptions**: a device-limit hit blocks further VPN starts, while HWID stubs and direct fallbacks are flagged instead of being accepted silently.
+- **Dashboard**: Hide IP also masks the exit IP on the simple location card.
+- **Service checks**: the Sberbank and Kinopoisk checks trust the Russian Trusted Root CA while captcha and challenge responses still count as restricted.
+- **Short sheets**: the empty-state action stays visible when the sheet is short or the text is large.
+
 ## v0.1.1
 
 Thanks to @weazzy05 for finding bugs and helping with macOS.

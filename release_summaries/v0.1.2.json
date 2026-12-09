@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "tag": "v0.1.2",
+  "automaticInstall": false,
+  "locales": {
+    "en": {
+      "headline": "TUN and platform fixes",
+      "spotlight": {
+        "title": "TUN and Helper fixes",
+        "description": "Desktop TUN keeps the selected mode and falls back to the system proxy with the cause named; the macOS Helper skips the launchd restart delay.",
+        "kind": "shield"
+      },
+      "highlights": [
+        {
+          "title": "Desktop TUN",
+          "description": "Keeps the selected mode, offers Network settings, and falls back to the system proxy with the cause named.",
+          "kind": "shield"
+        },
+        {
+          "title": "macOS Helper",
+          "description": "Installs and updates skip the launchd restart delay; the sandboxed Core resolves its root.",
+          "kind": "shield",
+          "platforms": ["macos"]
+        },
+        {
+          "title": "Android tile",
+          "description": "Asks for VPN access, then toggles in place and keeps Quick Settings open.",
+          "kind": "shield",
+          "platforms": ["android"]
+        },
+        {
+          "title": "Profile routing",
+          "description": "MATCH rules point at the selected group.",
+          "kind": "link"
+        },
+        {
+          "title": "Subscriptions",
+          "description": "Device limits block new VPN starts; HWID stubs and direct fallbacks are flagged.",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    },
+    "ru": {
+      "headline": "Исправления TUN и платформ",
+      "spotlight": {
+        "title": "TUN и Helper",
+        "description": "TUN сохраняет выбранный режим и переходит на системный прокси с указанием причины; Helper на macOS пропускает задержку launchd.",
+        "kind": "shield"
+      },
+      "highlights": [
+        {
+          "title": "TUN на компьютере",
+          "description": "Сохраняет выбранный режим, предлагает настройки сети и переходит на системный прокси с указанием причины.",
+          "kind": "shield"
+        },
+        {
+          "title": "Helper на macOS",
+          "description": "Установка и обновление пропускают задержку launchd; песочница Core находит корень.",
+          "kind": "shield",
+          "platforms": ["macos"]
+        },
+        {
+          "title": "Плитка Android",
+          "description": "Спрашивает доступ к VPN, затем переключает на месте и не закрывает шторку.",
+          "kind": "shield",
+          "platforms": ["android"]
+        },
+        {
+          "title": "Маршрутизация профилей",
+          "description": "Правила MATCH указывают на выбранную группу.",
+          "kind": "link"
+        },
+        {
+          "title": "Подписки",
+          "description": "Лимит устройств блокирует новые запуски VPN; заглушки HWID и прямой фолбэк помечаются.",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}
