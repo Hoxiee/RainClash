@@ -342,14 +342,23 @@ void main() {
       expect((loadYaml(overridden.yaml) as YamlMap)['rules'], [
         'DOMAIN-SUFFIX,added.example,HK',
         'DOMAIN,existing.example,DIRECT',
-        'MATCH,Original',
+        'MATCH,HK',
       ]);
 
       final blank = await makeRealProfileTask(state.copyWith(matchTarget: ' '));
-      expect(
-        (loadYaml(blank.yaml) as YamlMap)['rules'].first,
+      expect((loadYaml(blank.yaml) as YamlMap)['rules'], [
         'DOMAIN-SUFFIX,added.example,Original',
+        'DOMAIN,existing.example,DIRECT',
+        'MATCH,Original',
+      ]);
+
+      final withoutAddedRules = await makeRealProfileTask(
+        state.copyWith(addedRules: const [], matchTarget: ' DIRECT '),
       );
+      expect((loadYaml(withoutAddedRules.yaml) as YamlMap)['rules'], [
+        'DOMAIN,existing.example,DIRECT',
+        'MATCH,DIRECT',
+      ]);
 
       final addedOnly = await makeRealProfileTask(
         state.copyWith(matchTarget: null, addedRulesOnly: true),
@@ -360,6 +369,62 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'an added rule without a MATCH placeholder still honors the target',
+    () async {
+      const state = MakeRealProfileState(
+        profilesPath: '/profiles',
+        profileId: 7,
+        rawConfig: {
+          'proxies': [],
+          'rules': ['MATCH,Proxy'],
+        },
+        realPatchConfig: PatchClashConfig(),
+        appendSystemDns: false,
+        proxyGroups: [],
+        rules: [],
+        addedRules: [
+          Rule(
+            ruleAction: RuleAction.DOMAIN_SUFFIX,
+            content: 'added.example',
+            ruleTarget: 'Proxy',
+          ),
+        ],
+        defaultUA: 'RainClash-Test',
+        matchTarget: 'DIRECT',
+      );
+
+      final res = await makeRealProfileTask(state);
+
+      expect((loadYaml(res.yaml) as YamlMap)['rules'], [
+        'DOMAIN-SUFFIX,added.example,Proxy',
+        'MATCH,DIRECT',
+      ]);
+    },
+  );
+
+  test('the subscription MATCH rewrite ignores case and spacing', () async {
+    const state = MakeRealProfileState(
+      profilesPath: '/profiles',
+      profileId: 7,
+      rawConfig: {
+        'proxies': [],
+        'rules': ['  match , Proxy '],
+      },
+      realPatchConfig: PatchClashConfig(),
+      appendSystemDns: false,
+      proxyGroups: [],
+      rules: [],
+      addedRules: [],
+      defaultUA: 'RainClash-Test',
+      matchTarget: 'DIRECT',
+    );
+
+    final res = await makeRealProfileTask(state);
+
+    expect((loadYaml(res.yaml) as YamlMap)['rules'], ['MATCH,DIRECT']);
+  });
 
   test('makeRealProfileTask rejects browser DoH ahead of every rule', () async {
     const state = MakeRealProfileState(
