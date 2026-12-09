@@ -101,6 +101,33 @@ void main() {
     expect(find.text('Retry').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('keeps the action inside a short box', (tester) async {
+    const boxHeight = 300.0;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Align(
+          child: SizedBox(
+            width: 360,
+            height: boxHeight,
+            child: NullStatus(
+              label: 'Nothing here',
+              description: 'A short description',
+              action: Text('Retry'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final box = tester.getRect(find.byType(NullStatus));
+    expect(
+      box.contains(tester.getRect(find.text('Retry')).bottomRight),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('keeps data as the default illustration', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: NullStatus(label: 'Nothing here')),
@@ -434,5 +461,41 @@ void main() {
 
     expect(find.text('Nothing here'), findsNothing);
     expect(find.byKey(const ValueKey('content')), findsOneWidget);
+  });
+
+  testWidgets('keeps the action inside at a huge text scale', (tester) async {
+    for (final scale in [2.0, 3.0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: const Align(
+              child: SizedBox(
+                width: 360,
+                height: 420,
+                child: NullStatus(
+                  label: 'Location permission required',
+                  description:
+                      'The network list needs location access to read the '
+                      'names of nearby Wi-Fi networks.',
+                  action: SizedBox(
+                    key: ValueKey('action'),
+                    width: 120,
+                    height: 48,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final box = tester.getRect(find.byType(NullStatus));
+      final action = tester.getRect(find.byKey(const ValueKey('action')));
+      expect(box.contains(action.topLeft), isTrue, reason: 'scale $scale');
+      expect(box.contains(action.bottomRight), isTrue, reason: 'scale $scale');
+      expect(tester.takeException(), isNull, reason: 'scale $scale');
+    }
   });
 }

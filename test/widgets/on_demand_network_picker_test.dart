@@ -121,4 +121,44 @@ void main() {
       expect(find.text('Office'), findsOneWidget);
     },
   );
+
+  testWidgets('the Authorize button is visible in a short sheet without '
+      'scrolling', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        locationPermissionsProvider.overrideWith(
+          () => _TestLocationPermissions(WifiSsidPermission.denied),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    const host = Size(360, 420);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          child: Align(
+            child: SizedBox.fromSize(
+              size: host,
+              child: OnDemandNetworkPicker(
+                selected: const {},
+                requiresLocation: true,
+                listSsid: () async => const [],
+                onSelected: (_) {},
+                onEnterManually: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final hostRect = tester.getRect(find.byType(OnDemandNetworkPicker));
+    final button = tester.getRect(find.text('Authorize'));
+    expect(hostRect.size, host);
+    expect(hostRect.contains(button.topLeft), isTrue);
+    expect(hostRect.contains(button.bottomRight), isTrue);
+    expect(find.text('Authorize').hitTestable(), findsOneWidget);
+  });
 }
