@@ -10,6 +10,7 @@ import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/providers/action.dart';
 import 'package:rainclash/providers/app.dart';
 import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/core.dart';
@@ -20,6 +21,19 @@ import 'package:rainclash/providers/state.dart';
 import '../helpers/test_profiles.dart';
 
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
+
+class _RecordingCoreAction extends CoreAction {
+  bool? allowPrompt;
+
+  @override
+  Future<bool> startCore({
+    bool silence = false,
+    bool allowPrompt = false,
+  }) async {
+    this.allowPrompt = allowPrompt;
+    return true;
+  }
+}
 
 class _TestRunTime extends RunTime {
   _TestRunTime(this.initial);
@@ -103,6 +117,8 @@ void main() {
     bool safeMode = false,
     Future<RegionDetectionResult?> Function()? detect,
     _TestSetupSession? session,
+    CoreAction? coreAction,
+    bool coreConnected = true,
   }) {
     final profile = Profile.normal(label: 'Wizard profile');
     final other = Profile.normal(label: 'Other profile');
@@ -119,12 +135,17 @@ void main() {
           ),
         ),
         appVisibleProvider.overrideWithValue(true),
-        coreStatusProvider.overrideWithValue(CoreStatus.connected),
+        coreStatusProvider.overrideWithBuild(
+          (_, _) =>
+              coreConnected ? CoreStatus.connected : CoreStatus.disconnected,
+        ),
         detectedRegionProvider.overrideWith(
           (_) => detect == null ? Future.value(null) : detect(),
         ),
         safeModeProvider.overrideWithValue(safeMode),
         setupSessionProvider.overrideWith(() => setupSession),
+        if (coreAction != null)
+          coreActionProvider.overrideWith(() => coreAction),
         coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
       ],
     );
@@ -332,6 +353,22 @@ void main() {
   });
 
   group('navigation', () {
+    test('prepareCore starts without prompting for privilege', () async {
+      final coreAction = _RecordingCoreAction();
+      final harness = makeHarness(
+        settings: const AppSettingProps(
+          setupCompleted: false,
+          acceptedDisclaimerVersion: disclaimerVersion,
+        ),
+        coreAction: coreAction,
+        coreConnected: false,
+      );
+      final session = harness.container.read(setupSessionProvider.notifier);
+
+      expect(await session.prepareCore(), isTrue);
+      expect(coreAction.allowPrompt, isFalse);
+    });
+
     test('next persists the step and never scans apps', () async {
       final fake = _TestSetupSession()..android = true;
       final harness = makeHarness(session: fake, settings: _russia);
