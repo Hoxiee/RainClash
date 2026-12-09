@@ -1415,8 +1415,8 @@ class SetupAction extends _$SetupAction {
     await updateConfig();
   }
 
-  Future<void> useSystemProxy() async {
-    final connect = _tunSetupRun != null;
+  Future<void> useSystemProxy({bool start = false}) async {
+    final connect = start || _tunSetupRun != null;
     final runRevision = _runIntentRevision;
     ref
         .read(networkSettingProvider.notifier)
@@ -1664,8 +1664,15 @@ class SetupAction extends _$SetupAction {
     }
     commonPrint.log('setup ===> ${profile?.realLabel}');
     final patchConfig = ref.read(patchClashConfigProvider);
+    final idleDesktopTun =
+        desktopTunRequested &&
+        _core.processOwner == CoreProcessOwner.direct &&
+        !ref.read(isStartProvider) &&
+        !ref.read(appSettingProvider).autoRun &&
+        !_allowPrivilegePrompt;
     final shouldContinueSetup =
         _startingDesktopTun != null ||
+        idleDesktopTun ||
         await requestAdmin(patchConfig.tun.enable, silence: suppressErrors);
     if (!shouldContinueSetup) {
       return _SetupTaskResult.handoffToCoreRestart;

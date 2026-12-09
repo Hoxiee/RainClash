@@ -278,13 +278,16 @@ class Bootstrap {
     await _showCrashRecoveryTip();
     final coreAction = _container.read(coreActionProvider.notifier);
     final setupAction = _container.read(setupActionProvider.notifier);
+    final desktopTunRequested = setupAction.desktopTunRequested;
     final startDesktopTun =
         !_bootDecision.isDegraded &&
         _container.read(appSettingProvider).autoRun &&
-        setupAction.desktopTunRequested;
+        desktopTunRequested;
     var coreReady = false;
     if (!startDesktopTun) {
-      coreReady = await coreAction.startCore();
+      coreReady = desktopTunRequested
+          ? await coreAction.startIdleCore(silence: false)
+          : await coreAction.startCore();
       // Honor and HyperOS fail the first Core start after install, then pass.
       if (!coreReady && system.isAndroid) {
         await Future<void>.delayed(const Duration(seconds: 2));

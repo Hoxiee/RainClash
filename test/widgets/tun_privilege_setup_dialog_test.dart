@@ -21,6 +21,7 @@ class _Window extends Mock implements WindowPort {}
 class _FakeSetupAction extends SetupAction {
   final List<Completer<Object?>> authorizations = [];
   int systemProxyChoices = 0;
+  bool startSystemProxy = false;
 
   @override
   Future<Object?> authorizeTun() {
@@ -30,7 +31,10 @@ class _FakeSetupAction extends SetupAction {
   }
 
   @override
-  Future<void> useSystemProxy() async => systemProxyChoices++;
+  Future<void> useSystemProxy({bool start = false}) async {
+    systemProxyChoices++;
+    startSystemProxy = start;
+  }
 }
 
 const _bootstrapFailed = DesktopCoreFailure(
@@ -187,6 +191,27 @@ void main() {
     expect(setupAction.authorizations, isEmpty);
   });
 
+  testWidgets('a superseded open dialog cannot switch to system proxy', (
+    tester,
+  ) async {
+    final prompt = container.read(tunPrivilegeSetupProvider.notifier);
+    prompt.request(DesktopPrivilegeSetup.install, explicit: true);
+    final revision = prompt.requestRevision;
+    await open(tester, isCurrent: () => revision == prompt.requestRevision);
+    final fallback = find.text('Use system proxy');
+    expect(fallback, findsOneWidget);
+
+    prompt.request(DesktopPrivilegeSetup.install, explicit: true);
+    await tester.tap(fallback);
+    await tester.pumpAndSettle();
+    expect(setupAction.systemProxyChoices, 0);
+    expect(find.byType(TunPrivilegeSetupDialog), findsNothing);
+    expect(
+      container.read(tunPrivilegeSetupProvider),
+      DesktopPrivilegeSetup.install,
+    );
+  });
+
   testWidgets('a Windows install offers system proxy and the one-time point', (
     tester,
   ) async {
@@ -338,6 +363,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(reason, findsOneWidget);
     expect(container.read(desktopTunNoticesProvider), isEmpty);
+    await tester.tap(find.text('Use system proxy'));
+    await tester.pumpAndSettle();
+    expect(setupAction.systemProxyChoices, 1);
+    expect(setupAction.startSystemProxy, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -369,6 +398,31 @@ void main() {
       findsNothing,
     );
     expect(container.read(desktopTunNoticesProvider), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a visible failure cannot switch a superseding run to proxy', (
+    tester,
+  ) async {
+    final notices = container.read(desktopTunNoticesProvider.notifier);
+    notices.failure(_bootstrapFailed, revision: notices.intentRevision);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          withStatusManager: true,
+          child: DesktopTunNoticeListener(child: SizedBox.shrink()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fallback = find.text('Use system proxy');
+    expect(fallback, findsOneWidget);
+
+    notices.beginIntent();
+    await tester.tap(fallback);
+    await tester.pumpAndSettle();
+    expect(setupAction.systemProxyChoices, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

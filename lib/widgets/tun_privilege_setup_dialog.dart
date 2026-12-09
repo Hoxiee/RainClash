@@ -8,6 +8,7 @@ import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/manager/status_manager.dart';
+import 'package:rainclash/models/state.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
@@ -87,8 +88,9 @@ class _DesktopTunNoticeListenerState
       final status = context.findAncestorStateOfType<StatusManagerState>();
       if (status == null) return;
       final l = context.appLocalizations;
-      for (final notice
-          in ref.read(desktopTunNoticesProvider.notifier).take()) {
+      final notices = ref.read(desktopTunNoticesProvider.notifier);
+      final revision = notices.intentRevision;
+      for (final notice in notices.take()) {
         if (notice is TunnelConflict) {
           status.message(
             _conflictMessage(l, notice),
@@ -98,6 +100,17 @@ class _DesktopTunNoticeListenerState
           status.message(
             l.desktopTunStartFailed(userFacingErrorMessage(notice, l)),
             level: MessageLevel.error,
+            actionState: MessageActionState(
+              actionText: l.tunSetupUseSystemProxy,
+              action: () {
+                if (!mounted || revision != notices.intentRevision) return;
+                unawaited(
+                  ref
+                      .read(setupActionProvider.notifier)
+                      .useSystemProxy(start: true),
+                );
+              },
+            ),
           );
         }
       }
@@ -162,7 +175,11 @@ Future<void> showTunPrivilegeSetup({
   }
   await dialogs.showCommonDialog<void>(
     dismissible: false,
-    child: TunPrivilegeSetupDialog(setup: setup, platform: platform),
+    child: TunPrivilegeSetupDialog(
+      setup: setup,
+      platform: platform,
+      isCurrent: isCurrent,
+    ),
   );
 }
 
@@ -172,12 +189,14 @@ class TunPrivilegeSetupDialog extends ConsumerStatefulWidget {
     super.key,
     required this.setup,
     required this.platform,
+    this.isCurrent,
   });
 
   final DesktopPrivilegeSetup setup;
 
   /// `linux`, `windows` or `macos`, as `Platform.operatingSystem` names it.
   final String platform;
+  final bool Function()? isCurrent;
 
   @override
   ConsumerState<TunPrivilegeSetupDialog> createState() =>
@@ -193,8 +212,14 @@ class _TunPrivilegeSetupDialogState
 
   bool get _actionable => _setup != DesktopPrivilegeSetup.unavailable;
 
+  bool _dismissIfSuperseded() {
+    if (widget.isCurrent?.call() != false) return false;
+    Navigator.of(context).pop();
+    return true;
+  }
+
   Future<void> _authorize() async {
-    if (_busy) return;
+    if (_busy || _dismissIfSuperseded()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -214,11 +239,13 @@ class _TunPrivilegeSetupDialogState
   }
 
   void _later() {
+    if (_dismissIfSuperseded()) return;
     ref.read(tunPrivilegeSetupProvider.notifier).dismiss();
     Navigator.of(context).pop();
   }
 
   void _useSystemProxy() {
+    if (_dismissIfSuperseded()) return;
     final action = ref.read(setupActionProvider.notifier);
     Navigator.of(context).pop();
     unawaited(action.useSystemProxy());

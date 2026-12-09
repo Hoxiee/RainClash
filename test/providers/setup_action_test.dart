@@ -125,6 +125,11 @@ class _NoopProxiesAction extends ProxiesAction {
   Future<void> updateGroups() async {}
 }
 
+class _NoopInitCoreAction extends CoreAction {
+  @override
+  Future<void> initCore() async {}
+}
+
 class _NoopProviders extends Providers {
   @override
   Future<void> syncProviders() async {}
@@ -311,6 +316,7 @@ void main() {
           (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
         ),
         setupActionProvider.overrideWith(() => action),
+        coreActionProvider.overrideWith(_NoopInitCoreAction.new),
         commonActionProvider.overrideWith(TestCommonAction.new),
         killSwitchHostStateProvider.overrideWith(() => killSwitch),
         environmentReaderProvider.overrideWithValue(routeReader),
@@ -391,6 +397,40 @@ void main() {
         expect(await action.setRunning(true), isTrue);
         expect(container.read(isStartProvider), isTrue);
         expect(container.read(tunAppliedProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test(
+      'inactive TUN stays stopped until the user selects system proxy',
+      () async {
+        selectTun();
+        container
+            .read(networkSettingProvider.notifier)
+            .update((state) => state.copyWith(systemProxy: false));
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: false);
+        when(() => coreHandler.start()).thenAnswer((_) async {
+          coreHandler.processOwner = CoreProcessOwner.direct;
+          return const CoreLifecycleResult(
+            revision: 2,
+            outcome: CoreLifecycleOutcome.applied,
+          );
+        });
+        expect(await action.setRunning(true, silence: true), isFalse);
+        expect(container.read(isStartProvider), isFalse);
+        expect(container.read(proxyStateProvider).isStart, isFalse);
+        expect(container.read(networkSettingProvider).systemProxy, isFalse);
+        expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+        expect(container.read(desktopTunNoticesProvider), hasLength(1));
+        verifyNever(() => coreHandler.start());
+
+        await action.useSystemProxy(start: true);
+        verify(() => coreHandler.start()).called(1);
+        expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
+        expect(container.read(isStartProvider), isTrue);
+        final proxy = container.read(proxyStateProvider);
+        expect(proxy.systemProxy, isTrue);
+        expect(proxy.isStart, isTrue);
       },
       skip: !system.isDesktop,
     );

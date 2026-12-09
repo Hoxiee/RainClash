@@ -75,11 +75,11 @@ class CoreAction extends _$CoreAction {
   Future<bool> startCore({bool silence = false, bool allowPrompt = false}) =>
       _trackStart(silence: silence, allowPrompt: allowPrompt);
 
-  Future<bool> startIdleCore() => _trackStart(
-    silence: true,
+  Future<bool> startIdleCore({bool silence = true}) => _trackStart(
+    silence: silence,
     allowPrompt: false,
     useTun: false,
-    reportFailure: false,
+    reportFailure: !silence,
   );
 
   Future<bool> _trackStart({
