@@ -32,10 +32,16 @@ class TileService : android.service.quicksettings.TileService() {
     // VPN consent exempts the app from the background foreground-service start ban, so a tap toggles in place.
     override fun onClick() {
         super.onClick()
+        if (isLocked) {
+            unlockAndRun(::runTap)
+        } else {
+            runTap()
+        }
+    }
+
+    private fun runTap() {
         if (!ServiceState.isRunRequested && !canStartInPlace()) {
             openQuickAction()
-        } else if (isLocked) {
-            unlockAndRun(::toggleInPlace)
         } else {
             toggleInPlace()
         }
@@ -46,11 +52,18 @@ class TileService : android.service.quicksettings.TileService() {
     }
 
     private fun canStartInPlace(): Boolean =
-        AndroidServiceStateHost.isVpnPermissionGranted() &&
-            AndroidServiceStateHost.isLocalNetworkPermissionGranted() &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED)
+        canStartTileInPlace(
+            vpnGranted = AndroidServiceStateHost.isVpnPermissionGranted(),
+            localNetworkGranted =
+                AndroidServiceStateHost.isLocalNetworkPermissionGranted(),
+            notificationsGranted =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) == PackageManager.PERMISSION_GRANTED,
+            notificationsRefused = NotificationPermissionState.refused(this),
+        )
 
     override fun onStopListening() {
         scope?.cancel()
