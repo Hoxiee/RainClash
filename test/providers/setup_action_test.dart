@@ -127,8 +127,23 @@ class _NoopProxiesAction extends ProxiesAction {
 }
 
 class _NoopInitCoreAction extends CoreAction {
+  int starts = 0;
+  int restarts = 0;
+
   @override
   Future<void> initCore() async {}
+
+  @override
+  Future<CoreLifecycleResult> startLifecycle() {
+    starts++;
+    return super.startLifecycle();
+  }
+
+  @override
+  Future<CoreLifecycleResult> restartLifecycle() {
+    restarts++;
+    return super.restartLifecycle();
+  }
 }
 
 class _NoopProviders extends Providers {
@@ -218,6 +233,7 @@ class TestSetupAction extends SetupAction {
       DesktopPrivilegeDecision.notRequired;
   final List<bool> authorizationPrompts = [];
   Completer<DesktopPrivilegeDecision>? pendingAuthorization;
+  Completer<void>? authorizationStarted;
 
   @override
   Future<DesktopPrivilegeDecision> preparePrivilege({
@@ -226,6 +242,9 @@ class TestSetupAction extends SetupAction {
   }) async {
     authorizeCalls++;
     authorizationPrompts.add(allowPrompt);
+    if (!(authorizationStarted?.isCompleted ?? true)) {
+      authorizationStarted!.complete();
+    }
     return await pendingAuthorization?.future ?? authorizeResult;
   }
 
@@ -382,6 +401,98 @@ void main() {
       expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
       expect(container.read(killSwitchBlockingProvider), isTrue);
       expect(killSwitch.disarmOnUserStops, 0);
+    }, skip: !system.isDesktop);
+
+    test(
+      'readiness waits for a TUN start held before the Helper answers',
+      () async {
+        markInitialized();
+        container
+            .read(appSettingProvider.notifier)
+            .update(
+              (state) =>
+                  state.copyWith(acceptedDisclaimerVersion: disclaimerVersion),
+            );
+        container
+            .read(patchClashConfigProvider.notifier)
+            .update(
+              (state) => state.copyWith(tun: state.tun.copyWith(enable: true)),
+            );
+        action.authorizeResult = DesktopPrivilegeDecision.active;
+        coreHandler.processOwner = CoreProcessOwner.helper;
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+        when(() => coreHandler.start()).thenAnswer(
+          (_) async => const CoreLifecycleResult(
+            revision: 1,
+            outcome: CoreLifecycleOutcome.applied,
+          ),
+        );
+        when(() => coreHandler.restart()).thenAnswer(
+          (_) async => const CoreLifecycleResult(
+            revision: 1,
+            outcome: CoreLifecycleOutcome.applied,
+          ),
+        );
+        final authorization = Completer<DesktopPrivilegeDecision>();
+        final authorized = Completer<void>();
+        action.pendingAuthorization = authorization;
+        action.authorizationStarted = authorized;
+        final coreAction =
+            container.read(coreActionProvider.notifier) as _NoopInitCoreAction;
+
+        final start = action.setRunning(true, silence: true);
+        await authorized.future;
+        var readyDone = false;
+        final ready = coreAction.ensureCoreReady().whenComplete(
+          () => readyDone = true,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(readyDone, isFalse);
+        expect(coreAction.starts, 0);
+        expect(coreAction.restarts, 0);
+
+        authorization.complete(DesktopPrivilegeDecision.active);
+
+        expect(await start, isTrue);
+        expect(await ready, isTrue);
+        expect(coreAction.starts, 0);
+        expect(coreAction.restarts, 1);
+        expect(container.read(isStartProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('Stop cancels a TUN start held before the Helper answers', () async {
+      markInitialized();
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update(
+            (state) => state.copyWith(tun: state.tun.copyWith(enable: true)),
+          );
+      action.authorizeResult = DesktopPrivilegeDecision.active;
+      coreHandler.processOwner = CoreProcessOwner.helper;
+      final authorization = Completer<DesktopPrivilegeDecision>();
+      final authorized = Completer<void>();
+      action.pendingAuthorization = authorization;
+      action.authorizationStarted = authorized;
+      final coreAction =
+          container.read(coreActionProvider.notifier) as _NoopInitCoreAction;
+
+      final start = action.setRunning(true, silence: true);
+      await authorized.future;
+      final ready = coreAction.ensureCoreReady();
+      await action.setRunning(false, silence: true);
+
+      authorization.complete(DesktopPrivilegeDecision.active);
+
+      expect(await start, isFalse);
+      expect(await ready, isFalse);
+      expect(coreAction.starts, 0);
+      expect(coreAction.restarts, 0);
+      expect(action.coreRunningCalls, isEmpty);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+      expect(container.read(desktopTunNoticesProvider), isEmpty);
     }, skip: !system.isDesktop);
 
     test(
@@ -702,6 +813,39 @@ void main() {
       },
       skip: !system.isDesktop,
     );
+
+    test('warns when a foreign TUN holds the configured device name', () async {
+      selectTun();
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update(
+            (state) => state.copyWith(tun: state.tun.copyWith(device: 'tun0')),
+          );
+      coreHandler.readInfo = () async =>
+          CoreInfo(tunActive: action.coreRunningCalls.contains(true));
+      routeReader.readRoutes = () => TunnelRoutes(
+        adapters: const [AdapterInfo(name: 'tun0')],
+        routes: [
+          RouteEntry(
+            adapter: 'tun0',
+            destination: InternetAddress('198.18.0.3'),
+            prefix: 16,
+          ),
+        ],
+      );
+      expect(await action.setRunning(true), isTrue);
+      final notice = container.read(desktopTunNoticesProvider).single;
+      expect(
+        notice,
+        isA<TunnelConflict>()
+            .having((conflict) => conflict.adapter, 'adapter', 'tun0')
+            .having(
+              (conflict) => conflict.reason,
+              'reason',
+              TunnelConflictReason.fakeIpRange,
+            ),
+      );
+    }, skip: !system.isDesktop);
   });
 
   group('setRunning gating', () {

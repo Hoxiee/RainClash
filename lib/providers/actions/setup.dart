@@ -66,6 +66,7 @@ class SetupAction extends _$SetupAction {
   _RunRequest? _latestRunRequest;
   _RunRequest? _startingDesktopTun;
   _RunRequest? _tunSetupRun;
+  Future<bool>? _desktopTunStart;
   bool _authorizingTun = false;
   DateTime? _heldDesktopTunStartTime;
   DateTime? _startTime;
@@ -94,6 +95,11 @@ class SetupAction extends _$SetupAction {
       ref.mounted && (_profileApplyDebounced || _profileApplyTasks > 0);
 
   Object? get runIntentOwner => _latestRunRequest?.owner;
+
+  /// The desktop TUN start that has not settled yet, registered before the
+  /// Helper is asked, so readiness callers wait for it instead of launching a
+  /// second, unprivileged Core.
+  Future<bool>? get pendingDesktopTunStart => _desktopTunStart;
 
   bool get isStartingDesktopTun =>
       system.isDesktop &&
@@ -486,11 +492,15 @@ class SetupAction extends _$SetupAction {
     if (running && !request.resume && desktopTunRequested) {
       _startingDesktopTun = request;
       _holdDesktopTun();
-      return _startDesktopTun(
+      final start = _startDesktopTun(
         request,
         replaceListeners: replaceListeners,
         fromTunDialog: fromTunDialog,
       );
+      _desktopTunStart = start;
+      return start.whenComplete(() {
+        if (identical(_desktopTunStart, start)) _desktopTunStart = null;
+      });
     }
     _setLocalRunning(running);
     return running
@@ -719,7 +729,9 @@ class SetupAction extends _$SetupAction {
         return;
       }
       final conflict = routes.conflict(
-        ours: info?.tunDevice ?? ref.read(patchClashConfigProvider).tun.device,
+        // Only a TUN the Core reports as active is ours; the saved device
+        // name may still belong to a foreign tunnel before ours comes up.
+        ours: info?.tunActive == true ? info?.tunDevice : null,
         fakeIpRanges: info?.fakeIpRanges ?? defaultFakeIpRanges,
       );
       if (conflict != null) {

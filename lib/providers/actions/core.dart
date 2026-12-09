@@ -62,6 +62,10 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<bool> ensureCoreReady({bool silence = true}) async {
+    final pendingTun = ref
+        .read(setupActionProvider.notifier)
+        .pendingDesktopTunStart;
+    if (pendingTun != null) return pendingTun;
     final operation = _restartOperation ?? _startOperation;
     if (operation != null) return operation;
     if (ref.read(coreStatusProvider) == CoreStatus.connected) return true;

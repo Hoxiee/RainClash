@@ -2028,8 +2028,9 @@ element lists elided and capped at 64 KiB.
 
 The desktop kill switch is a second, independent table, `rainclash_killswitch_<uid>`, kept by `kill_switch.rs`. `PUT
 /kill-switch` persists `kill-switch.json` (mode, TUN, `allowLan`) next to the site lock state. `always` is armed
-whenever configured; `standard` is armed when the TUN comes up during a run (the app asks, a Core `/start` alone does not) and records the boot in
-`kill-switch-armed.json`, so it survives Core exits and Helper restarts but not a reboot. On Windows the boot identity is
+whenever configured; `standard` is armed once the app confirms the run's TUN is up (a Core `/start`, a failed TUN
+attempt, or a restart without a confirmed TUN never arms it) and records the boot in `kill-switch-armed.json`, so an
+armed block survives failed TUN attempts, Core exits and Helper restarts but not a reboot. On Windows the boot identity is
 the boot minute, which Fast Startup carries over a shutdown, so the service also disarms on a session logoff. Otherwise only
 `/kill-switch/disarm` or `DELETE` ends it. While armed, output and forward reject everything but `lo`, the TUN, the
 Helper's own cgroup (the Core's upstream connections, output only), DHCP, ICMPv6 ND, link-local and multicast, and the
@@ -2063,11 +2064,13 @@ settings without changing the saved mode or the kill switch.
 Desktop TUN starts apply the selected profile before starting listeners and publish runtime only after Core confirms
 `CoreInfo.tunActive`. Live settings changed during startup are applied before runtime appears. Before starting
 listeners, SetupAction checks Doctor's route table for a foreign tunnel's
-default route, split default or overlap with the applied profile's fake-IP ranges. The check has a two-second deadline
+default route, split default or overlap with the applied profile's fake-IP ranges. Only the TUN the Core reports as
+active is excluded from that check; the saved device name alone never is. The check has a two-second deadline
 and warns once per attempt. An unavailable route table is logged and startup continues.
 
 Launch, profile and TUN failures clear the run and release RainClash's system proxy and DNS through their state
-owners. The kill switch remains armed. The authorization flow or a window-visible app notice shows the failure,
+owners. An armed standard kill switch stays armed; a failed first attempt arms nothing.
+The authorization flow or a window-visible app notice shows the failure,
 including on quiet starts, using Core's native adapter error when available. A newer run, launch, or mode selection
 discards buffered notices from earlier intents.
 Stop revokes pending grants and releases the Core while TUN startup is pending, including after IPC connects.

@@ -42,7 +42,9 @@ Registration does not enable TUN until the managed lease is active, and system D
 
 Enabling desktop TUN during a run uses the connection start path. It applies the profile with listeners stopped,
 checks competing routes, and publishes the run after Core confirms its TUN. Failed attempts retain the selected
-mode and clear the run so system proxy and DNS settings are released.
+mode and clear the run so system proxy and DNS settings are released; a failed first attempt arms no standard kill
+switch, while an already armed one stays. A readiness caller that arrives while the Helper is still being asked waits
+for that launch instead of starting a second Core, and Stop supersedes it.
 
 To move a setting onto this path:
 
