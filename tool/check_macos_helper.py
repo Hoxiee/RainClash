@@ -93,7 +93,8 @@ def run(root):
                                 '/var/db/timezone', '/private/var/db/timezone'},
             f'Unexpected root-readable subtree: {allowed_subpaths}')
     allowed_files = set(re.findall(r'\(literal "([^"]+)"\)', profile))
-    require(allowed_files == {'%s', '/etc/hosts', '/private/etc/hosts', '/etc/resolv.conf',
+    # '/' is the root directory itself: macOS 27 dyld reads it to find the shared cache.
+    require(allowed_files == {'%s', '/', '/etc/hosts', '/private/etc/hosts', '/etc/resolv.conf',
                              '/private/etc/resolv.conf', '/private/var/run/resolv.conf',
                              '/etc/localtime', '/private/etc/localtime',
                              '/dev/null', '/dev/random', '/dev/urandom'},

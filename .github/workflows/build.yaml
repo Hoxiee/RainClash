@@ -233,6 +233,10 @@ jobs:
         if: matrix.platform == 'windows'
         run: git config --global core.longpaths true
 
+      - name: Check macOS Core sandbox profile
+        if: matrix.platform == 'macos'
+        run: bash tool/check_macos_sandbox_profile.sh
+
       - name: Prepare application sources
         run: dart tool/prepare.dart
 
