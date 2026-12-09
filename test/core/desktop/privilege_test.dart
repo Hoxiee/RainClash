@@ -239,21 +239,6 @@ void main() {
     );
   });
 
-  test('a failed launch suspends elevation until an explicit grant', () async {
-    final privileges = coordinator(ready: () async => HelperReadiness.ready)
-      ..configure(tunEnabled: true)
-      ..suspend();
-    expect(
-      await privileges.prepare(tunEnabled: true),
-      DesktopPrivilegeDecision.authorizationRequired,
-    );
-    expect(await privileges.resolve(), same(direct));
-    expect(
-      await privileges.prepare(tunEnabled: true, allowPrompt: true),
-      DesktopPrivilegeDecision.restartRequired,
-    );
-  });
-
   test('inspection tells an install from an update', () async {
     final privileges = coordinator();
     failure = const HelperException(code: 'unreachable', message: '');

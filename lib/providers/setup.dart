@@ -355,7 +355,7 @@ class SetupSession extends Notifier<SetupSessionState> {
     if (ref.read(coreStatusProvider) != CoreStatus.connected) {
       final started = await ref
           .read(coreActionProvider.notifier)
-          .startCore(silence: true);
+          .startIdleCore();
       if (!started) {
         throw MessageException(currentAppLocalizations.setupUnknownError);
       }

@@ -6,6 +6,7 @@ import 'package:rainclash/features/doctor/environment/linux.dart';
 import 'package:rainclash/features/doctor/environment/macos.dart';
 import 'package:rainclash/features/doctor/environment/reader.dart';
 import 'package:rainclash/features/doctor/environment/tunnels.dart';
+import 'package:rainclash/features/doctor/environment/windows.dart';
 
 const _procRoute = '''
 Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
@@ -16,6 +17,161 @@ wlan0	0000A8C0	00000000	0001	0	0	600	00FFFFFF	0	0	0
 ''';
 
 void main() {
+  group('foreign tunnel route conflicts', () {
+    test(
+      'macOS detects FlClashX and ignores interface-scoped IPv6 defaults',
+      () {
+        final routes = parseMacosTunnelRoutes(
+          'en0 utun0 utun1 utun4',
+          '''
+Destination        Gateway            Flags      Netif Expire
+default            192.168.1.1        UGScg      en0
+1                  198.18.0.1         UGSc       utun4
+2/7                198.18.0.1         UGSc       utun4
+198.18.0.1         198.18.0.1         UH         utun4
+''',
+          '''
+Destination        Gateway            Flags      Netif Expire
+default            fe80::%utun0       UGcIg      utun0
+fe80::%utun1/64    link#19            UcI        utun1
+''',
+        )!;
+        final conflict = routes.conflict();
+        expect(conflict?.adapter, 'utun4');
+        expect(conflict?.reason, TunnelConflictReason.fakeIpRange);
+        expect(conflict?.route, '198.18.0.1/32');
+        expect(routes.conflict(ours: 'utun4'), isNull);
+        expect(routes.conflict(fakeIpRanges: const []), isNull);
+      },
+    );
+
+    test('macOS detects one half of a global IPv6 split default', () {
+      final routes = parseMacosTunnelRoutes(
+        'en0 utun5',
+        '',
+        '8000::/1 fe80::%utun5 UGSc utun5',
+      )!;
+      final conflict = routes.conflict();
+      expect(conflict?.adapter, 'utun5');
+      expect(conflict?.reason, TunnelConflictReason.splitDefault);
+    });
+
+    test('Linux detects a split default in a WireGuard policy table', () {
+      final routes = TunnelRoutes(
+        adapters: const [AdapterInfo(name: 'work', description: 'wireguard')],
+        routes: parseLinuxRouteJson('''
+[
+  {"dst":"default","gateway":"192.168.1.1","dev":"wlan0"},
+  {"dst":"0.0.0.0/1","dev":"work","table":51820}
+]
+''', InternetAddressType.IPv4),
+      );
+      final conflict = routes.conflict();
+      expect(conflict?.adapter, 'work');
+      expect(conflict?.reason, TunnelConflictReason.splitDefault);
+      expect(conflict?.route, '0.0.0.0/1');
+    });
+
+    test('Linux detects another TUN with a custom Linux interface name', () {
+      final adapter = parseSysNetAdapter(
+        name: 'vpn-work',
+        type: '65534',
+        flags: '0x1',
+        hasTunFlags: true,
+      )!;
+      final routes = TunnelRoutes(
+        adapters: [adapter],
+        routes: parseProcNetRoute('''
+Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask	MTU	Window	IRTT
+vpn-work	00000000	00000000	0001	0	0	0	00000000	0	0	0
+'''),
+      );
+      expect(routes.conflict()?.reason, TunnelConflictReason.defaultRoute);
+      expect(routes.conflict()?.adapter, 'vpn-work');
+    });
+
+    test('Linux detects a default route through an active PPP interface', () {
+      final adapter = parseSysNetAdapter(
+        name: 'ppp0',
+        type: '512',
+        flags: '0x1',
+        hasTunFlags: false,
+      );
+      final routes = TunnelRoutes(
+        adapters: [?adapter],
+        routes: parseLinuxRouteJson(
+          '[{"dst":"default","dev":"ppp0"}]',
+          InternetAddressType.IPv4,
+        ),
+      );
+      expect(routes.conflict()?.reason, TunnelConflictReason.defaultRoute);
+      expect(routes.conflict()?.adapter, 'ppp0');
+    });
+
+    test('Windows matches adapter indexes and both kinds of CIDR overlap', () {
+      final routes = buildWindowsTunnelRoutes(
+        adapters: const [
+          WindowsAdapter(
+            name: 'Other VPN',
+            description: 'Wintun Userspace Tunnel',
+            index: 10,
+            index6: 11,
+            metric4: 5,
+            metric6: 5,
+          ),
+          WindowsAdapter(
+            name: 'RainClash',
+            description: 'Wintun Userspace Tunnel',
+            index: 12,
+            index6: 13,
+            metric4: 5,
+            metric6: 5,
+          ),
+        ],
+        rows: [
+          (
+            index: 12,
+            destination: InternetAddress('0.0.0.0'),
+            prefix: 0,
+            metric: 1,
+          ),
+          (
+            index: 10,
+            destination: InternetAddress('203.0.112.0'),
+            prefix: 23,
+            metric: 1,
+          ),
+          (
+            index: 11,
+            destination: InternetAddress('fd12:3456::'),
+            prefix: 48,
+            metric: 1,
+          ),
+        ],
+      );
+      expect(routes.conflict(ours: 'rainclash'), isNull);
+      for (final (range, cidr) in [
+        ('203.0.113.1/24', '203.0.112.0/23'),
+        ('fd12::/16', 'fd12:3456::/48'),
+      ]) {
+        final conflict = routes.conflict(
+          ours: 'rainclash',
+          fakeIpRanges: [range],
+        );
+        expect(conflict?.adapter, 'Other VPN');
+        expect(conflict?.reason, TunnelConflictReason.fakeIpRange);
+        expect(conflict?.route, cidr);
+      }
+    });
+
+    test('distinguishes an unavailable table from an empty one', () {
+      expect(parseMacosTunnelRoutes('utun0', null, null), isNull);
+      final empty = parseMacosTunnelRoutes('utun0', '', '');
+      expect(empty, isNotNull);
+      expect(empty?.conflict(), isNull);
+    });
+  });
+
   test('parses /proc/net/route and finds split defaults', () {
     final routes = parseProcNetRoute(_procRoute);
     expect(routes, hasLength(4));

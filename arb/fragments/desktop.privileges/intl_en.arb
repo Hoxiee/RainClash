@@ -85,30 +85,61 @@
   "@tunSetupLater": {
     "description": "Secondary button that dismisses the TUN setup alert"
   },
-  "tunSetupWithoutTun": "Without TUN",
-  "@tunSetupWithoutTun": {
-    "description": "Button that continues the connection without TUN"
-  },
   "tunSetupWaiting": "Waiting for confirmation in the system window…",
   "@tunSetupWaiting": {
     "description": "Status shown while the system authorization window is open"
   },
-  "tunSetupDone": "TUN is on",
+  "tunSetupDone": "TUN setup complete",
   "@tunSetupDone": {
-    "description": "Status shown once TUN has been enabled after setup"
+    "description": "Confirmation that the desktop TUN helper setup succeeded"
   },
-  "tunFallbackSubtitle": "System proxy in use",
-  "@tunFallbackSubtitle": {
-    "description": "Subtitle of the TUN switch while TUN is unavailable and the system proxy carries the traffic"
-  },
-  "tunFallbackNotice": "TUN could not start, so RainClash is using the system proxy instead. {reason}",
-  "@tunFallbackNotice": {
-    "description": "Notice shown when the privileged TUN launch failed and the app fell back to the system proxy; reason is the user-facing cause",
+  "desktopTunStartFailed": "TUN connection failed. {reason}",
+  "@desktopTunStartFailed": {
+    "description": "Notice explaining why a desktop TUN connection did not start",
     "placeholders": {
       "reason": {
-        "type": "String",
-        "example": "The Helper is unavailable."
+        "type": "String"
       }
     }
+  },
+  "desktopTunDefaultRouteConflict": "Another tunnel ({adapter}) has a default route ({route}) that may interfere with TUN.",
+  "@desktopTunDefaultRouteConflict": {
+    "description": "Warning about a foreign tunnel's default route",
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopTunSplitDefaultConflict": "Another tunnel ({adapter}) has a split default route ({route}) that may interfere with TUN.",
+  "@desktopTunSplitDefaultConflict": {
+    "description": "Warning about one half of a foreign tunnel's split default route",
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "desktopTunFakeIpConflict": "Another tunnel ({adapter}) has a route ({route}) that overlaps the profile’s fake-IP range.",
+  "@desktopTunFakeIpConflict": {
+    "description": "Warning about a foreign route overlapping the active profile's fake-IP range",
+    "placeholders": {
+      "adapter": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "tunSetupOpenNetworkSettings": "Open network settings",
+  "@tunSetupOpenNetworkSettings": {
+    "description": "Opens network settings from a desktop TUN setup or failure"
   }
 }

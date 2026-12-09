@@ -29,8 +29,6 @@ mixin CoreInterface {
 
   void allowPrivilegeInstall() {}
 
-  void suspendPrivilege() {}
-
   Future<DesktopPrivilegeSetup> inspectPrivilege({
     required bool tunEnabled,
   }) async => DesktopPrivilegeSetup.notRequired;

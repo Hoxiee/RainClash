@@ -40,6 +40,10 @@ and disable revokes a pending authorization.
 Registration does not enable TUN until the managed lease is active, and system DNS follows confirmed `tunActive`. On Android,
 `updateListeners` skips TUN, so a `tun` update reaches the VPN only through a restart.
 
+Enabling desktop TUN during a run uses the connection start path. It applies the profile with listeners stopped,
+checks competing routes, and publishes the run after Core confirms its TUN. Failed attempts retain the selected
+mode and clear the run so system proxy and DNS settings are released.
+
 To move a setting onto this path:
 
 1. Add it to Dart `UpdateParams` and `toUpdateParams`.
@@ -102,8 +106,8 @@ database once instead of watching them. Content is applied explicitly by whateve
   one content `CoreManager` watches, small enough to keep watched, so no writer has to remember the apply: any change
   to them calls `applyIfGlobalRulesUsed`, since only a profile with the standard extension takes them in.
 - A profile switch runs `fullSetup`.
-- A start applies again with `force` unless the last apply saw the same inputs (`inputsApplied`), the `testUrl` and
-  `skipCertVerify` that only `SetupParams` carries included.
+- A desktop TUN start always applies with `force` before starting listeners. Other starts apply again if
+  `inputsApplied` finds changed inputs, including the `testUrl` and `skipCertVerify` that only `SetupParams` carries.
 
 ## Restart
 

@@ -9,6 +9,8 @@
   "tags": ["with_gvisor"],
   "workingDirectory": "/home/rainclash/.config",
   "executablePath": "/usr/bin/RainClashCore",
-  "tunActive": false,
+  "tunActive": true,
+  "tunDevice": "RainClash",
+  "fakeIpRanges": ["198.19.64.0/20", "fd12:3456::/48"],
   "extensionProtocol": [1]
 }

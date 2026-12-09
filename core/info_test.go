@@ -3,14 +3,18 @@ package core
 import (
 	"core/extensions"
 	"encoding/json"
+	"net/netip"
 	"os"
 	"reflect"
 	"runtime"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
+	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/log"
 )
 
 func TestCoreInfoUsesRunningBinaryMetadata(t *testing.T) {
@@ -69,6 +73,117 @@ func TestCoreInfoSharedWireFixture(t *testing.T) {
 	if !reflect.DeepEqual(actual, fixture) {
 		t.Fatalf("CoreInfo wire fields changed: %s", result)
 	}
+}
+
+func TestCoreInfoReportsAppliedFakeIPRanges(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  *config.Config
+		want string
+	}{
+		{name: "no applied profile"},
+		{name: "no configured ranges", cfg: &config.Config{DNS: &config.DNS{}}, want: `[]`},
+		{name: "default IPv4", cfg: &config.Config{DNS: &config.DNS{
+			FakeIPRange: netip.MustParsePrefix(config.DefaultRawConfig().DNS.FakeIPRange),
+		}}, want: `["198.18.0.0/16"]`},
+		{name: "custom IPv4 and IPv6", cfg: &config.Config{DNS: &config.DNS{
+			FakeIPRange:  netip.MustParsePrefix("198.19.64.1/20"),
+			FakeIPRange6: netip.MustParsePrefix("fd12:3456::1/48"),
+		}}, want: `["198.19.64.0/20","fd12:3456::/48"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configMu.Lock()
+			previous := currentConfig
+			currentConfig = tc.cfg
+			configMu.Unlock()
+			t.Cleanup(func() {
+				configMu.Lock()
+				currentConfig = previous
+				configMu.Unlock()
+			})
+			data, err := json.Marshal(handleGetCoreInfo())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(data, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(fields["fakeIpRanges"]); got != tc.want {
+				t.Errorf("fakeIpRanges = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCoreInfoIgnoresStaleTunConfigWithoutAnAppliedProfile(t *testing.T) {
+	configMu.Lock()
+	previousConfig, previousTun := currentConfig, listener.LastTunConf
+	previousRunning := isRunning.Swap(true)
+	currentConfig = nil
+	listener.LastTunConf.Enable = true
+	configMu.Unlock()
+	t.Cleanup(func() {
+		configMu.Lock()
+		defer configMu.Unlock()
+		currentConfig = previousConfig
+		listener.LastTunConf = previousTun
+		isRunning.Store(previousRunning)
+	})
+	if info := handleGetCoreInfo(); info.TunActive {
+		t.Fatal("an absent listener must not inherit the previous TUN status")
+	}
+}
+
+func TestCoreInfoReportsTheCurrentTunStartFailure(t *testing.T) {
+	if features.Android {
+		t.Skip("desktop TUN is not used on Android")
+	}
+	configMu.Lock()
+	previousConfig, previousTun := currentConfig, listener.LastTunConf
+	previousRunning, previousPaused := isRunning.Load(), onDemandPaused.Swap(false)
+	cfg := &config.Config{General: &config.General{}}
+	cfg.General.Tun.Enable = true
+	cfg.General.Tun.DNSMode = "first-invalid-mode"
+	currentConfig = cfg
+	configMu.Unlock()
+	previousLevel := log.Level()
+	log.SetLevel(log.SILENT)
+	t.Cleanup(func() {
+		handleStopListener()
+		configMu.Lock()
+		defer configMu.Unlock()
+		currentConfig = previousConfig
+		listener.LastTunConf = previousTun
+		isRunning.Store(previousRunning)
+		onDemandPaused.Store(previousPaused)
+		log.SetLevel(previousLevel)
+	})
+
+	check := func(want string) {
+		t.Helper()
+		info := handleGetCoreInfo()
+		if info.TunActive {
+			t.Fatal("an invalid adapter config must not start a TUN")
+		}
+		if info.TunError != want {
+			t.Errorf("tunError = %q, want %q", info.TunError, want)
+		}
+	}
+
+	if !handleStartListener() {
+		t.Fatal("the listener RPC must remain compatible")
+	}
+	check("invalid dns-mode: first-invalid-mode")
+	handleSetOnDemandPaused(&OnDemandPauseParams{Paused: true})
+	check("")
+	configMu.Lock()
+	cfg.General.Tun.DNSMode = "second-invalid-mode"
+	configMu.Unlock()
+	handleSetOnDemandPaused(&OnDemandPauseParams{})
+	check("invalid dns-mode: second-invalid-mode")
+	handleStopListener()
+	check("")
 }
 
 func TestCoreBuildTime(t *testing.T) {

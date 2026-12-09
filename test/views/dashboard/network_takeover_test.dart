@@ -1,5 +1,6 @@
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/providers/action.dart';
 import 'package:rainclash/providers/app.dart';
 import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/database.dart';
@@ -32,6 +33,18 @@ class _RowCase {
   final bool initial;
 }
 
+class _RecordingSetupAction extends SetupAction {
+  final tunChanges = <bool>[];
+
+  @override
+  Future<void> setTunEnabled(bool enabled) async {
+    tunChanges.add(enabled);
+    ref
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith.tun(enable: enabled));
+  }
+}
+
 final _rowCases = <_RowCase>[
   _RowCase(
     'system proxy',
@@ -60,11 +73,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late ProviderContainer container;
+  late _RecordingSetupAction setup;
 
   setUp(() {
+    setup = _RecordingSetupAction();
     container = ProviderContainer(
       overrides: [
         profilesProvider.overrideWith(TestProfiles.new),
+        setupActionProvider.overrideWith(() => setup),
         networkSettingProvider.overrideWithBuild(
           (_, _) => const NetworkProps(systemProxy: true),
         ),
@@ -119,6 +135,9 @@ void main() {
       await tester.tap(switchOf(testCase));
       await tester.pumpAndSettle();
       expect(testCase.read(container), testCase.initial);
+      if (testCase.name == 'TUN') {
+        expect(setup.tunChanges, [false, true]);
+      }
     });
 
     testWidgets('tapping the ${testCase.name} row flips it in place', (

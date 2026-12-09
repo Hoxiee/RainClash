@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:proxy/proxy.dart';
@@ -41,7 +44,7 @@ List<RouteEntry> parseProcNetIpv6Route(String text) {
     if (f.length < 10 || f[0].length != 32) continue;
     final prefix = int.tryParse(f[1], radix: 16);
     final metric = int.tryParse(f[5], radix: 16);
-    if (prefix == null) continue;
+    if (prefix == null || prefix < 0 || prefix > 128) continue;
     routes.add(
       RouteEntry(
         adapter: f[9],
@@ -53,6 +56,50 @@ List<RouteEntry> parseProcNetIpv6Route(String text) {
         ),
         prefix: prefix,
         metric: metric,
+      ),
+    );
+  }
+  return routes;
+}
+
+/// `ip -json route show table all` includes policy tables that procfs omits.
+List<RouteEntry> parseLinuxRouteJson(String text, InternetAddressType family) {
+  final entries = jsonDecode(text) as List<Object?>;
+  final routes = <RouteEntry>[];
+  for (final entry in entries.whereType<Map<String, Object?>>()) {
+    final device = entry['dev'];
+    final destination = entry['dst'];
+    if (device is! String || destination is! String) continue;
+    final flags = entry['flags'];
+    if (flags is List<Object?> && flags.contains('linkdown')) continue;
+    final isDefault = destination == 'default';
+    final v4 = family == InternetAddressType.IPv4;
+    final parts = destination.split('/');
+    final address = isDefault
+        ? (v4 ? InternetAddress.anyIPv4 : InternetAddress.anyIPv6)
+        : InternetAddress.tryParse(parts.first);
+    final bits = v4 ? 32 : 128;
+    final prefix = switch (parts.length) {
+      1 => isDefault ? 0 : bits,
+      2 => int.tryParse(parts.last),
+      _ => null,
+    };
+    if (address == null ||
+        address.type != family ||
+        prefix == null ||
+        prefix < 0 ||
+        prefix > bits) {
+      continue;
+    }
+    routes.add(
+      RouteEntry(
+        adapter: device,
+        destination: address,
+        prefix: prefix,
+        metric: switch (entry['metric']) {
+          final int value => value,
+          _ => null,
+        },
       ),
     );
   }
@@ -159,7 +206,7 @@ SystemProxyFact? parseKioslavercProxy(String text) {
 }
 
 /// One `/sys/class/net/<name>` entry; null when it is not a tunnel that is
-/// up. A kernel tunnel has ARPHRD_NONE (65534) as its type.
+/// up. ARPHRD_NONE (65534) and ARPHRD_PPP (512) can carry tunnel routes.
 AdapterInfo? parseSysNetAdapter({
   required String name,
   required String type,
@@ -172,9 +219,14 @@ AdapterInfo? parseSysNetAdapter({
           1) !=
       0;
   if (!up) return null;
-  if (type.trim() != '65534' && !hasTunFlags) return null;
+  final linkType = type.trim();
+  if (linkType != '65534' && linkType != '512' && !hasTunFlags) return null;
   final wireguard = uevent.contains('DEVTYPE=wireguard');
-  return AdapterInfo(name: name, description: wireguard ? 'wireguard' : '');
+  return AdapterInfo(
+    name: name,
+    description: wireguard ? 'wireguard' : '',
+    isTunnel: true,
+  );
 }
 
 final class LinuxReader extends EnvironmentReader {
@@ -213,7 +265,21 @@ final class LinuxReader extends EnvironmentReader {
   }
 
   @override
-  Future<TunnelsFact?> tunnels({String? ours}) async {
+  Future<TunnelsFact?> tunnels({String? ours}) async =>
+      (await readTunnelRoutes())?.toFact(ours: ours, checkRouting: false);
+
+  @override
+  Future<TunnelRoutes?> readTunnelRoutes() => Isolate.run(() async {
+    final (adapters, ipv4, ipv6) = await (
+      _tunnelAdapters(),
+      _routes(InternetAddressType.IPv4),
+      _routes(InternetAddressType.IPv6),
+    ).wait;
+    if (adapters == null || ipv4 == null && ipv6 == null) return null;
+    return TunnelRoutes(adapters: adapters, routes: [...?ipv4, ...?ipv6]);
+  });
+
+  Future<List<AdapterInfo>?> _tunnelAdapters() async {
     final adapters = <AdapterInfo>[];
     try {
       await for (final entry in Directory('/sys/class/net').list()) {
@@ -231,19 +297,32 @@ final class LinuxReader extends EnvironmentReader {
           continue;
         }
       }
-      final routes = [
-        ...parseProcNetRoute(await _readOr('/proc/net/route')),
-        ...parseProcNetIpv6Route(await _readOr('/proc/net/ipv6_route')),
-      ];
-      return buildTunnels(
-        adapters: adapters,
-        routes: routes,
-        ours: ours,
-        checkRouting: false,
-      );
+      return adapters;
     } on Object {
       return null;
     }
+  }
+
+  Future<List<RouteEntry>?> _routes(InternetAddressType family) async {
+    final v4 = family == InternetAddressType.IPv4;
+    try {
+      final result = await Process.run('ip', [
+        '-json',
+        v4 ? '-4' : '-6',
+        'route',
+        'show',
+        'table',
+        'all',
+      ]);
+      if (result.exitCode == 0) {
+        return parseLinuxRouteJson(result.stdout as String, family);
+      }
+    } on Object {
+      // Minimal Linux installations may only have procfs.
+    }
+    final text = await _read(v4 ? '/proc/net/route' : '/proc/net/ipv6_route');
+    if (text == null) return null;
+    return v4 ? parseProcNetRoute(text) : parseProcNetIpv6Route(text);
   }
 
   @override
@@ -343,10 +422,12 @@ final class LinuxReader extends EnvironmentReader {
   }
 }
 
-Future<String> _readOr(String path) async {
+Future<String> _readOr(String path) async => await _read(path) ?? '';
+
+Future<String?> _read(String path) async {
   try {
     return await File(path).readAsString();
   } on Object {
-    return '';
+    return null;
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
@@ -70,9 +72,6 @@ class _TakeoverRow extends ConsumerWidget {
         : ref.watch(
             patchClashConfigProvider.select((state) => state.tun.enable),
           );
-    final fellBack =
-        kind == TakeoverSwitch.tun &&
-        ref.watch(tunFallbackProvider.select((error) => error != null));
     final on = systemProxy
         ? appLocalizations.portValue(
             ref.watch(
@@ -80,21 +79,22 @@ class _TakeoverRow extends ConsumerWidget {
             ),
           )
         : appLocalizations.enabled;
-    void change(bool value) => systemProxy
-        ? ref
-              .read(networkSettingProvider.notifier)
-              .update((state) => state.copyWith(systemProxy: value))
-        : ref
-              .read(patchClashConfigProvider.notifier)
-              .update((state) => state.copyWith.tun(enable: value));
+    void change(bool value) {
+      if (systemProxy) {
+        ref
+            .read(networkSettingProvider.notifier)
+            .update((state) => state.copyWith(systemProxy: value));
+      } else {
+        unawaited(ref.read(setupActionProvider.notifier).setTunEnabled(value));
+      }
+    }
+
     return DashboardSwitchRow(
       glyph: systemProxy ? AppGlyphs.shuffle : AppGlyphs.vpn,
       title: title,
       subtitle: metrics.subtitle
           ? value
-                ? fellBack
-                      ? appLocalizations.tunFallbackSubtitle
-                      : on
+                ? on
                 : appLocalizations.disabled
           : null,
       value: value,

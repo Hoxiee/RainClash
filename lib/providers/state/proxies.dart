@@ -65,11 +65,6 @@ ProxyState proxyState(Ref ref) {
   final systemProxy = ref.watch(
     networkSettingProvider.select((state) => state.systemProxy),
   );
-  // TUN was chosen but its privileged launch failed: the system proxy carries
-  // the traffic instead of leaving the connection on with nothing routed.
-  final tunFellBack =
-      ref.watch(tunFallbackProvider) != null &&
-      ref.watch(patchClashConfigProvider.select((state) => state.tun.enable));
   final bypassDomain = ref.watch(
     networkSettingProvider.select((state) => state.bypassDomain),
   );
@@ -78,7 +73,7 @@ ProxyState proxyState(Ref ref) {
   );
   return ProxyState(
     isStart: suspend || ref.watch(sandboxProvider) ? false : isStart,
-    systemProxy: systemProxy || tunFellBack,
+    systemProxy: systemProxy,
     bassDomain: bypassDomain,
     port: mixedPort,
   );
