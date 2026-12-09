@@ -271,11 +271,12 @@ class ProfilesAction extends _$ProfilesAction {
       return const {};
     }
     try {
+      final setup = ref.read(setupSessionProvider);
       final store = await DeviceIdentityStore.create();
       return await store.requestFields(
             profile.id,
             sendByDefault: sendsDeviceIdentityByDefault(
-              ref.read(appSettingProvider).regionCode,
+              setup.identityRegion(ref.read(appSettingProvider)),
             ),
           ) ??
           const {};

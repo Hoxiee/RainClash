@@ -16,7 +16,7 @@ void main() {
       );
       expect(
         resumableSetupStep(SetupStep.agreement.index, accepted: true),
-        SetupStep.profile,
+        SetupStep.region,
       );
       expect(
         resumableSetupStep(SetupStep.region.index, accepted: true),

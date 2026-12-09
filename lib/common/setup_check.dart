@@ -8,6 +8,7 @@ enum SetupCoverage { tun, system, local }
 SetupStep resumableSetupStep(int step, {required bool accepted}) {
   if (step <= SetupStep.language.index) return SetupStep.language;
   if (!accepted) return SetupStep.agreement;
+  if (step <= SetupStep.agreement.index) return SetupStep.region;
   if (step <= SetupStep.profile.index) return SetupStep.profile;
   if (step == SetupStep.coverage.index) return SetupStep.coverage;
   if (step == SetupStep.region.index) return SetupStep.region;

@@ -484,6 +484,10 @@ void main() {
 
       await session.acceptAgreement();
       await tester.pumpAndSettle();
+      await _tap(
+        tester,
+        find.text(currentAppLocalizations.setupLanguageContinue),
+      );
       await _openImport(tester);
       expect(
         tester.widget<TextField>(find.byType(TextField).first).controller?.text,
@@ -526,10 +530,7 @@ void main() {
       harness.container.read(appSettingProvider).acceptedDisclaimerVersion,
       disclaimerVersion,
     );
-    expect(
-      harness.container.read(setupSessionProvider).step,
-      SetupStep.profile,
-    );
+    expect(harness.container.read(setupSessionProvider).step, SetupStep.region);
   });
 
   group('layout', () {
@@ -1414,7 +1415,7 @@ void main() {
       );
     });
 
-    testWidgets('back returns to coverage with the draft kept', (tester) async {
+    testWidgets('back returns to language with the draft kept', (tester) async {
       final harness = _harness(
         step: SetupStep.region,
         acceptedDisclaimerVersion: disclaimerVersion,
@@ -1429,7 +1430,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final state = harness.container.read(setupSessionProvider);
-      expect(state.step, SetupStep.coverage);
+      expect(state.step, SetupStep.language);
       expect(state.draft.regionCode, 'CN');
       expect(state.draft.coverage, SetupCoverage.system);
 

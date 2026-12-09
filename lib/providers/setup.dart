@@ -37,6 +37,9 @@ class SetupSessionState {
   final bool saveError;
   final String? pendingLink;
 
+  String? identityRegion(AppSettingProps settings) =>
+      active ? draft.regionCode : settings.regionCode;
+
   SetupSessionState copyWith({
     bool? active,
     SetupStep? step,
@@ -144,6 +147,20 @@ class SetupSession extends Notifier<SetupSessionState> {
     return code == null ? draft : draft.withRegion(code);
   }
 
+  Future<void> ensureIdentityRegion() async {
+    if (!state.active || state.draft.regionChosen) return;
+    String? code;
+    try {
+      final detected = await ref.read(detectedRegionProvider.future);
+      code = sanitizeRegionCode(detected?.countryCode);
+    } on Object {
+      return;
+    }
+    if (code == null) return;
+    if (!ref.mounted || !state.active || state.draft.regionChosen) return;
+    state = state.copyWith(draft: state.draft.withRegion(code));
+  }
+
   SetupCoverage get currentCoverage => isAndroid
       ? ref.read(vpnSettingProvider).enable
             ? SetupCoverage.tun
@@ -220,7 +237,7 @@ class SetupSession extends Notifier<SetupSessionState> {
           (settings) =>
               settings.copyWith(acceptedDisclaimerVersion: disclaimerVersion),
         );
-    return next(SetupStep.profile);
+    return next(SetupStep.region);
   }
 
   void _edit(SetupDraft draft) {
@@ -515,7 +532,7 @@ class SetupSession extends Notifier<SetupSessionState> {
     state = SetupSessionState(
       active: true,
       step: settings.acceptedDisclaimerVersion >= disclaimerVersion
-          ? SetupStep.profile
+          ? SetupStep.region
           : SetupStep.language,
       draft: _withDetectedRegion(
         _draftOf(

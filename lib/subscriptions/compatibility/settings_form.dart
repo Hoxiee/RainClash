@@ -16,11 +16,13 @@ class SubscriptionClientSettingsSection extends StatefulWidget {
     required this.initial,
     required this.onChanged,
     required this.onFormChanged,
+    this.extraItems = const [],
   });
 
   final SubscriptionClientSettings initial;
   final ValueChanged<SubscriptionClientSettings> onChanged;
   final VoidCallback onFormChanged;
+  final List<Widget> extraItems;
 
   @override
   State<SubscriptionClientSettingsSection> createState() =>
@@ -74,6 +76,7 @@ class _SubscriptionClientSettingsSectionState
             invalid: !_value.isValid,
             onChanged: (_) => _changed(),
           ),
+        ...widget.extraItems,
       ],
     );
   }
@@ -98,10 +101,12 @@ class SubscriptionSendHwidRow extends ConsumerStatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.regionCode,
   });
 
   final bool? value;
   final ValueChanged<bool> onChanged;
+  final String? Function()? regionCode;
 
   @override
   ConsumerState<SubscriptionSendHwidRow> createState() =>
@@ -114,6 +119,9 @@ class _SubscriptionSendHwidRowState
 
   bool get _enabled => widget.value ?? _global;
 
+  String? get _regionCode =>
+      widget.regionCode?.call() ?? ref.read(appSettingProvider).regionCode;
+
   @override
   void initState() {
     super.initState();
@@ -123,9 +131,7 @@ class _SubscriptionSendHwidRowState
   Future<void> _loadGlobal() async {
     final store = await DeviceIdentityStore.create();
     final enabled = await store.globalSendEnabled(
-      byDefault: sendsDeviceIdentityByDefault(
-        ref.read(appSettingProvider).regionCode,
-      ),
+      byDefault: sendsDeviceIdentityByDefault(_regionCode),
     );
     if (mounted) setState(() => _global = enabled);
   }
@@ -141,10 +147,7 @@ class _SubscriptionSendHwidRowState
       if (!mounted || accepted != true) return;
     }
     if (!value && _enabled) {
-      final confirmed = await confirmDeviceIdentityOff(
-        context,
-        ref.read(appSettingProvider).regionCode,
-      );
+      final confirmed = await confirmDeviceIdentityOff(context, _regionCode);
       if (!mounted || !confirmed) return;
     }
     widget.onChanged(value);
