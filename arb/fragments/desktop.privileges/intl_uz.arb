@@ -40,5 +40,5 @@
   "desktopTunDefaultRouteConflict": "Boshqa tunnelning ({adapter}) standart marshruti ({route}) TUN ishiga xalaqit berishi mumkin.",
   "desktopTunSplitDefaultConflict": "Boshqa tunnelning ({adapter}) ikkiga bo‘lingan standart marshruti ({route}) TUN ishiga xalaqit berishi mumkin.",
   "desktopTunFakeIpConflict": "Boshqa tunnelning ({adapter}) marshruti ({route}) profilning fake-IP diapazoni bilan kesishadi.",
-  "tunSetupUseSystemProxy": "Tizim proksisidan foydalanish"
+  "tunSetupOpenNetworkSettings": "Tarmoq sozlamalarini ochish"
 }

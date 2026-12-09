@@ -480,6 +480,7 @@ abstract class CoreInfo with _$CoreInfo {
     @Default('') String executablePath,
     @Default(false) bool tunActive,
     @JsonKey(includeIfNull: false) String? tunDevice,
+    @JsonKey(includeIfNull: false) String? tunError,
     @JsonKey(includeIfNull: false) List<String>? fakeIpRanges,
     @Default(<int>[]) List<int> extensionProtocol,
   }) = _CoreInfo;

@@ -27,6 +27,7 @@ import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/core.dart';
 import 'package:rainclash/providers/kill_switch.dart';
 import 'package:rainclash/providers/database.dart';
+import 'package:rainclash/providers/on_demand.dart';
 import 'package:rainclash/providers/state.dart';
 import 'package:rainclash/providers/web_dashboard.dart';
 import 'package:rainclash/providers/provider_settings.dart';
@@ -181,10 +182,12 @@ class TestCommonAction extends CommonAction {
 
 class TestSetupAction extends SetupAction {
   final pauseCalls = <(bool, bool)>[];
+  void Function(bool)? onPause;
 
   @override
   Future<bool> setOnDemandPause(bool paused, {required bool fullStop}) async {
     pauseCalls.add((paused, fullStop));
+    onPause?.call(paused);
     return true;
   }
 
@@ -401,39 +404,33 @@ void main() {
       skip: !system.isDesktop,
     );
 
-    test(
-      'inactive TUN stays stopped until the user selects system proxy',
-      () async {
-        selectTun();
-        container
-            .read(networkSettingProvider.notifier)
-            .update((state) => state.copyWith(systemProxy: false));
-        coreHandler.readInfo = () async => const CoreInfo(tunActive: false);
-        when(() => coreHandler.start()).thenAnswer((_) async {
-          coreHandler.processOwner = CoreProcessOwner.direct;
-          return const CoreLifecycleResult(
-            revision: 2,
-            outcome: CoreLifecycleOutcome.applied,
-          );
-        });
-        expect(await action.setRunning(true, silence: true), isFalse);
-        expect(container.read(isStartProvider), isFalse);
-        expect(container.read(proxyStateProvider).isStart, isFalse);
-        expect(container.read(networkSettingProvider).systemProxy, isFalse);
-        expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
-        expect(container.read(desktopTunNoticesProvider), hasLength(1));
-        verifyNever(() => coreHandler.start());
+    test('inactive TUN does not select or start system proxy', () async {
+      selectTun();
+      container
+          .read(networkSettingProvider.notifier)
+          .update((state) => state.copyWith(systemProxy: false));
+      coreHandler.readInfo = () async => const CoreInfo(tunActive: false);
+      expect(await action.setRunning(true, silence: true), isFalse);
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(proxyStateProvider).isStart, isFalse);
+      expect(container.read(networkSettingProvider).systemProxy, isFalse);
+      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+      expect(container.read(desktopTunNoticesProvider), hasLength(1));
+      verifyNever(() => coreHandler.start());
+    }, skip: !system.isDesktop);
 
-        await action.useSystemProxy(start: true);
-        verify(() => coreHandler.start()).called(1);
-        expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
-        expect(container.read(isStartProvider), isTrue);
-        final proxy = container.read(proxyStateProvider);
-        expect(proxy.systemProxy, isTrue);
-        expect(proxy.isStart, isTrue);
-      },
-      skip: !system.isDesktop,
-    );
+    test('an inactive TUN reports the native adapter failure', () async {
+      selectTun();
+      final l10n = await AppLocalizations.load(const Locale('en'));
+      const detail = 'adapter creation failed: permission denied';
+      coreHandler.readInfo = () async =>
+          CoreInfo.fromJson({'tunError': detail});
+
+      expect(await action.setRunning(true, silence: true), isFalse);
+
+      final failure = container.read(desktopTunNoticesProvider).single;
+      expect(userFacingErrorMessage(failure, l10n), detail);
+    }, skip: !system.isDesktop);
 
     test(
       'Stop releases the connected Core while the TUN profile is applying',
@@ -460,9 +457,169 @@ void main() {
       skip: !system.isDesktop,
     );
 
+    test(
+      'the common toggle stops desktop TUN autostart during profile apply',
+      () async {
+        selectTun();
+        container
+            .read(appSettingProvider.notifier)
+            .update((state) => state.copyWith(autoRun: true));
+        final applying = Completer<void>();
+        final applied = Completer<bool>();
+        action.applyProfileGate = () {
+          if (!applying.isCompleted) applying.complete();
+          return applied.future;
+        };
+        final autostart = action.initStatus();
+        await applying.future;
+        expect(container.read(isStartProvider), isFalse);
+
+        final toggle = container
+            .read(commonActionProvider.notifier)
+            .toggleRunning();
+        applied.complete(false);
+        await toggle;
+        await autostart;
+
+        verify(() => coreHandler.stop()).called(1);
+        expect(action.applyProfileCalls, 1);
+        expect(action.coreRunningCalls, isEmpty);
+        expect(killSwitch.disarmOnUserStops, 1);
+        expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+        expect(container.read(runTimeProvider), isNull);
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('the common toggle stops an in-flight desktop TUN restart', () async {
+      selectTun();
+      coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+      expect(await action.setRunning(true), isTrue);
+      final restarted = Completer<CoreLifecycleResult>();
+      when(() => coreHandler.restart()).thenAnswer((_) => restarted.future);
+      final coreAction = container.read(coreActionProvider.notifier);
+      final restart = coreAction.restartCore();
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(coreStatusProvider), CoreStatus.connecting);
+
+      final toggle = container
+          .read(commonActionProvider.notifier)
+          .toggleRunning();
+      restarted.complete(
+        const CoreLifecycleResult(
+          revision: 2,
+          outcome: CoreLifecycleOutcome.applied,
+        ),
+      );
+      await toggle;
+
+      expect(await restart, isFalse);
+      verify(() => coreHandler.stop()).called(1);
+      expect(action.applyProfileCalls, 1);
+      expect(killSwitch.disarmOnUserStops, 1);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+      expect(container.read(runTimeProvider), isNull);
+      expect(container.read(desktopTunNoticesProvider), isEmpty);
+    }, skip: !system.isDesktop);
+
+    for (final tunActive in [true, false]) {
+      test(
+        'replays pending listener settings and confirms effective TUN ($tunActive)',
+        () async {
+          selectTun();
+          final applying = Completer<void>();
+          final applied = Completer<bool>();
+          action.applyProfileGate = () {
+            applying.complete();
+            return applied.future;
+          };
+          const firstPort = 9900;
+          const latestPort = 9901;
+          final updated = <int>[];
+          void changePort(int port) => container
+              .read(patchClashConfigProvider.notifier)
+              .update((state) => state.copyWith(mixedPort: port));
+          when(() => coreHandler.updateConfig(any())).thenAnswer((call) async {
+            expect(applied.isCompleted, isTrue);
+            expect(container.read(runTimeProvider), isNull);
+            final params = call.positionalArguments.single as UpdateParams;
+            expect(params.tun.enable, isTrue);
+            updated.add(params.mixedPort);
+            if (params.mixedPort == firstPort) {
+              changePort(latestPort);
+              return 'first port is unavailable';
+            }
+            return '';
+          });
+          coreHandler.readInfo = () async => CoreInfo(
+            tunActive: updated.lastOrNull != latestPort || tunActive,
+          );
+
+          final start = action.setRunning(true, silence: true);
+          await applying.future;
+          changePort(firstPort);
+          await action.updateConfig();
+          expect(updated, isEmpty);
+          applied.complete(true);
+
+          expect(await start, tunActive);
+          expect(updated, [firstPort, latestPort]);
+          expect(container.read(tunAppliedProvider), tunActive);
+          expect(container.read(isStartProvider), tunActive);
+          expect(container.read(proxyStateProvider).isStart, tunActive);
+          expect(
+            container.read(desktopTunNoticesProvider),
+            hasLength(tunActive ? 0 : 1),
+          );
+        },
+        skip: !system.isDesktop,
+      );
+    }
+
+    test(
+      'resumes and confirms TUN when suspend changes during replay',
+      () async {
+        selectTun();
+        container.listen(onDemandOverrideProvider, (_, _) {});
+        final onDemand = container.read(onDemandOverrideProvider.notifier);
+        await onDemand.setPaused(true);
+        container
+            .read(vpnSettingProvider.notifier)
+            .update((state) => state.copyWith(onDemandFullStop: true));
+        coreHandler.readInfo = () async =>
+            CoreInfo(tunActive: action.pauseCalls.lastOrNull?.$1 != true);
+        action.onPause = (paused) {
+          if (paused) {
+            container
+                .read(patchClashConfigProvider.notifier)
+                .update((state) => state.copyWith(mixedPort: 9900));
+          }
+        };
+        final replaying = Completer<void>();
+        final replayed = Completer<String>();
+        when(() => coreHandler.updateConfig(any())).thenAnswer((_) {
+          replaying.complete();
+          return replayed.future;
+        });
+
+        final start = action.setRunning(true, silence: true);
+        await replaying.future;
+        expect(container.read(runTimeProvider), isNull);
+        expect(action.pauseCalls.map((call) => call.$1), [true]);
+        await onDemand.setPaused(false);
+        replayed.complete('');
+
+        expect(await start, isTrue);
+        expect(action.pauseCalls.map((call) => call.$1), [true, false]);
+        expect(container.read(tunAppliedProvider), isTrue);
+        expect(container.read(isStartProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
     for (final (label, supersede) in [
       ('Stop', () => action.setRunning(false)),
-      ('system proxy selection', () => action.useSystemProxy()),
       ('new Start', () => action.setRunning(true)),
     ]) {
       test('drops a buffered failure after $label', () async {
@@ -545,23 +702,6 @@ void main() {
       },
       skip: !system.isDesktop,
     );
-
-    test('system proxy is selected only on explicit request', () async {
-      selectTun();
-      when(() => coreHandler.updateConfig(any())).thenAnswer((_) async => '');
-      container
-          .read(networkSettingProvider.notifier)
-          .update((state) => state.copyWith(systemProxy: false));
-      action.authorizeResult = DesktopPrivilegeDecision.authorizationRequired;
-      expect(await action.setRunning(true), isFalse);
-      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
-      expect(container.read(isStartProvider), isFalse);
-      expect(container.read(networkSettingProvider).systemProxy, isFalse);
-      await action.useSystemProxy();
-      expect(container.read(patchClashConfigProvider).tun.enable, isFalse);
-      expect(container.read(networkSettingProvider).systemProxy, isTrue);
-      expect(container.read(isStartProvider), isTrue);
-    }, skip: !system.isDesktop);
   });
 
   group('setRunning gating', () {

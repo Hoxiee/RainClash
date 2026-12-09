@@ -40,5 +40,5 @@
   "desktopTunDefaultRouteConflict": "У другого туннеля ({adapter}) есть маршрут по умолчанию ({route}), который может мешать работе TUN.",
   "desktopTunSplitDefaultConflict": "У другого туннеля ({adapter}) есть часть разделённого маршрута по умолчанию ({route}), которая может мешать работе TUN.",
   "desktopTunFakeIpConflict": "Маршрут другого туннеля ({adapter}) с префиксом {route} пересекается с диапазоном fake-IP профиля.",
-  "tunSetupUseSystemProxy": "Использовать системный прокси"
+  "tunSetupOpenNetworkSettings": "Открыть настройки сети"
 }

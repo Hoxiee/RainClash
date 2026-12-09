@@ -9,6 +9,7 @@ import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/manager/status_manager.dart';
 import 'package:rainclash/models/state.dart';
+import 'package:rainclash/models/tools.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
@@ -101,14 +102,10 @@ class _DesktopTunNoticeListenerState
             l.desktopTunStartFailed(userFacingErrorMessage(notice, l)),
             level: MessageLevel.error,
             actionState: MessageActionState(
-              actionText: l.tunSetupUseSystemProxy,
+              actionText: l.tunSetupOpenNetworkSettings,
               action: () {
                 if (!mounted || revision != notices.intentRevision) return;
-                unawaited(
-                  ref
-                      .read(setupActionProvider.notifier)
-                      .useSystemProxy(start: true),
-                );
+                _openNetworkSettings(ref);
               },
             ),
           );
@@ -143,44 +140,64 @@ String _conflictMessage(AppLocalizations l, TunnelConflict conflict) =>
       ),
     };
 
-Future<Object?> _authorizeTun(WidgetRef ref) async {
-  try {
-    return await ref.read(setupActionProvider.notifier).authorizeTun();
-  } catch (error) {
-    return error;
-  }
+void _openNetworkSettings(WidgetRef ref) {
+  ref.read(currentPageLabelProvider.notifier).toPage(PageLabel.tools);
+  ref
+      .read(toolsSessionProvider.notifier)
+      .open(const ToolRoute(ToolPage.network));
 }
 
 Future<void> showTunPrivilegeSetup({
   required WidgetRef ref,
   required DesktopPrivilegeSetup setup,
   required String platform,
-  bool Function()? isCurrent,
 }) async {
+  final action = ref.read(setupActionProvider.notifier);
+  final prompt = ref.read(tunPrivilegeSetupProvider.notifier);
+  final promptRevision = prompt.requestRevision;
+  final privilegeRevision = action.tunPrivilegeIntentRevision;
+  var runRevision = action.runIntentRevision;
+  bool isCurrent() =>
+      ref.context.mounted &&
+      prompt.requestRevision == promptRevision &&
+      action.tunPrivilegeIntentRevision == privilegeRevision &&
+      action.runIntentRevision == runRevision;
+  Future<Object?> authorize() async {
+    try {
+      final result = action.authorizeTun();
+      // Resuming this prompt's run advances the revision before it waits.
+      runRevision = action.runIntentRevision;
+      return await result;
+    } catch (error) {
+      return error;
+    }
+  }
+
   await windowPort?.show();
-  if (!ref.context.mounted || isCurrent?.call() == false) return;
+  if (!isCurrent() || ref.read(tunPrivilegeSetupProvider) != setup) return;
+  final bool? openSettings;
   if (setup == DesktopPrivilegeSetup.update) {
-    final failure = await _authorizeTun(ref);
-    if (!ref.context.mounted ||
-        failure == null ||
-        isDesktopLaunchCancelled(failure)) {
+    final failure = await authorize();
+    if (!isCurrent() || failure == null || isDesktopLaunchCancelled(failure)) {
       return;
     }
-    await dialogs.showAlert(
-      message: TextSpan(
-        text: userFacingErrorMessage(failure, currentAppLocalizations),
+    final l = ref.context.appLocalizations;
+    openSettings = await dialogs.showMessage(
+      message: TextSpan(text: userFacingErrorMessage(failure, l)),
+      confirmText: l.tunSetupOpenNetworkSettings,
+    );
+  } else {
+    openSettings = await dialogs.showCommonDialog<bool>(
+      dismissible: false,
+      child: TunPrivilegeSetupDialog(
+        setup: setup,
+        platform: platform,
+        isCurrent: isCurrent,
+        authorize: authorize,
       ),
     );
-    return;
   }
-  await dialogs.showCommonDialog<void>(
-    dismissible: false,
-    child: TunPrivilegeSetupDialog(
-      setup: setup,
-      platform: platform,
-      isCurrent: isCurrent,
-    ),
-  );
+  if (openSettings == true && isCurrent()) _openNetworkSettings(ref);
 }
 
 /// Explains first installation or missing system approval before authorization.
@@ -189,14 +206,16 @@ class TunPrivilegeSetupDialog extends ConsumerStatefulWidget {
     super.key,
     required this.setup,
     required this.platform,
-    this.isCurrent,
+    required this.isCurrent,
+    required this.authorize,
   });
 
   final DesktopPrivilegeSetup setup;
 
   /// `linux`, `windows` or `macos`, as `Platform.operatingSystem` names it.
   final String platform;
-  final bool Function()? isCurrent;
+  final bool Function() isCurrent;
+  final Future<Object?> Function() authorize;
 
   @override
   ConsumerState<TunPrivilegeSetupDialog> createState() =>
@@ -213,7 +232,7 @@ class _TunPrivilegeSetupDialogState
   bool get _actionable => _setup != DesktopPrivilegeSetup.unavailable;
 
   bool _dismissIfSuperseded() {
-    if (widget.isCurrent?.call() != false) return false;
+    if (widget.isCurrent()) return false;
     Navigator.of(context).pop();
     return true;
   }
@@ -225,8 +244,8 @@ class _TunPrivilegeSetupDialogState
       _error = null;
     });
     try {
-      final failure = await _authorizeTun(ref);
-      if (!mounted) return;
+      final failure = await widget.authorize();
+      if (!mounted || _dismissIfSuperseded()) return;
       if (failure == null) {
         Navigator.of(context).pop();
         context.showNotifier(context.appLocalizations.tunSetupDone);
@@ -244,11 +263,9 @@ class _TunPrivilegeSetupDialogState
     Navigator.of(context).pop();
   }
 
-  void _useSystemProxy() {
+  void _showNetworkSettings() {
     if (_dismissIfSuperseded()) return;
-    final action = ref.read(setupActionProvider.notifier);
-    Navigator.of(context).pop();
-    unawaited(action.useSystemProxy());
+    Navigator.of(context).pop(true);
   }
 
   String _title(AppLocalizations l) => switch (_setup) {
@@ -305,11 +322,10 @@ class _TunPrivilegeSetupDialogState
             onPressed: _busy ? null : _later,
             child: Text(_actionable ? l.tunSetupLater : l.close),
           ),
-          if (_setup != DesktopPrivilegeSetup.update)
-            TextButton(
-              onPressed: _busy ? null : _useSystemProxy,
-              child: Text(l.tunSetupUseSystemProxy),
-            ),
+          TextButton(
+            onPressed: _busy ? null : _showNetworkSettings,
+            child: Text(l.tunSetupOpenNetworkSettings),
+          ),
           if (_actionable)
             TextButton(
               onPressed: _busy ? null : _authorize,

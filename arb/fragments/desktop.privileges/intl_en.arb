@@ -138,8 +138,8 @@
       }
     }
   },
-  "tunSetupUseSystemProxy": "Use system proxy",
-  "@tunSetupUseSystemProxy": {
-    "description": "Button that selects system proxy instead of TUN during setup"
+  "tunSetupOpenNetworkSettings": "Open network settings",
+  "@tunSetupOpenNetworkSettings": {
+    "description": "Opens network settings from a desktop TUN setup or failure"
   }
 }

@@ -14,7 +14,10 @@ class CommonAction extends _$CommonAction {
     if (ref.read(isStartProvider) && ref.read(suspendProvider)) {
       return ref.read(onDemandOverrideProvider.notifier).setPaused(false);
     }
-    final running = !(_pendingToggleRunning ?? ref.read(isStartProvider));
+    final running =
+        !(_pendingToggleRunning ??
+            (ref.read(isStartProvider) ||
+                ref.read(setupActionProvider.notifier).isStartingDesktopTun));
     if (!running) {
       unawaited(
         ref.read(killSwitchHostStateProvider.notifier).disarmOnUserStop(),

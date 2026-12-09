@@ -18,6 +18,11 @@ typedef _SetupInputs = (
   SetupParams,
 );
 
+typedef _DesktopTunAttempt = ({
+  bool Function() current,
+  Future<bool> Function() finish,
+});
+
 typedef BuiltProfile = ({
   String yaml,
   String md5,
@@ -69,6 +74,7 @@ class SetupAction extends _$SetupAction {
   var _lastPushDuration = Duration.zero;
   var _pendingForceApply = false;
   var _runIntentRevision = 0;
+  int _updateParamsRevision = 0;
   int _profileApplyRevision = 0;
   int _profileApplyTasks = 0;
   bool _profileApplyDebounced = false;
@@ -80,12 +86,19 @@ class SetupAction extends _$SetupAction {
 
   int get runIntentRevision => _runIntentRevision;
 
+  int get tunPrivilegeIntentRevision => _privilegeIntentRevision;
+
   int get profileApplyRevision => _profileApplyRevision;
 
   bool get isProfileApplyPending =>
       ref.mounted && (_profileApplyDebounced || _profileApplyTasks > 0);
 
   Object? get runIntentOwner => _latestRunRequest?.owner;
+
+  bool get isStartingDesktopTun =>
+      system.isDesktop &&
+      (_startingDesktopTun != null ||
+          ref.read(coreActionProvider.notifier)._restartingDesktopTun);
 
   bool get _isRunning => _startTime != null && _startTime!.isBeforeNow;
 
@@ -95,6 +108,12 @@ class SetupAction extends _$SetupAction {
       !ref.read(safeModeProvider) &&
       !ref.read(sandboxProvider);
 
+  int _readUpdateParamsRevision() {
+    // A settings change can invalidate this provider before its listener runs.
+    ref.read(updateParamsProvider);
+    return _updateParamsRevision;
+  }
+
   @override
   void build() {
     ref.onDispose(() {
@@ -103,6 +122,9 @@ class SetupAction extends _$SetupAction {
       debouncer.cancel(FunctionTag.applyProfile);
     });
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
+    ref.listen(updateParamsProvider, (previous, next) {
+      if (previous != next) _updateParamsRevision++;
+    });
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
       (_, _) => _syncRuntimeTicker(),
@@ -424,6 +446,7 @@ class SetupAction extends _$SetupAction {
   }) {
     _runIntentRevision++;
     ref.read(desktopTunNoticesProvider.notifier).beginIntent();
+    final pendingTun = !running && isStartingDesktopTun;
     final wasStartingDesktopTun = _startingDesktopTun != null;
     final replaceListeners = _startTime != null || wasStartingDesktopTun;
     _startingDesktopTun = null;
@@ -439,10 +462,6 @@ class SetupAction extends _$SetupAction {
       _core.revokePrivilegePrompt();
       ref.read(tunPrivilegeSetupProvider.notifier).clear();
       final status = ref.read(coreStatusProvider);
-      final pendingTun =
-          system.isDesktop &&
-          (wasStartingDesktopTun ||
-              ref.read(coreActionProvider.notifier)._restartingDesktopTun);
       if (system.isDesktop &&
           (status == CoreStatus.connecting ||
               (pendingTun && status == CoreStatus.connected))) {
@@ -553,6 +572,7 @@ class SetupAction extends _$SetupAction {
         if (!stopped) throw _unanswered(CoreMethod.stopListener);
         if (!current()) return false;
       }
+      final updateRevision = _readUpdateParamsRevision();
       if (!await applyProfile(
         force: true,
         silence: true,
@@ -564,12 +584,14 @@ class SetupAction extends _$SetupAction {
         if (!current()) return false;
         await _warnAboutTunnelConflict(current);
         if (!current()) return false;
-        await _startCoreRunning(request, tunAttempt: current);
-        if (!current()) return false;
-        _startTime = _heldDesktopTunStartTime;
-        _heldDesktopTunStartTime = null;
-        _setLocalRunning(true);
-        return true;
+        await _startCoreRunning(
+          request,
+          tunAttempt: (
+            current: current,
+            finish: () => _finishDesktopTun(current, updateRevision),
+          ),
+        );
+        return current();
       });
     } catch (error) {
       if (!current()) return false;
@@ -583,6 +605,86 @@ class SetupAction extends _$SetupAction {
     } finally {
       if (identical(_startingDesktopTun, request)) _startingDesktopTun = null;
     }
+  }
+
+  Future<bool> _finishDesktopTun(
+    bool Function() current,
+    int updateRevision,
+  ) async {
+    Future<bool> confirmTun({bool paused = false}) async {
+      while (current()) {
+        final revision = _readUpdateParamsRevision();
+        if (updateRevision != revision) {
+          try {
+            await _pushUpdateConfig();
+          } catch (_) {
+            if (!current()) return false;
+            if (revision != _readUpdateParamsRevision()) continue;
+            rethrow;
+          }
+          if (!current()) return false;
+          updateRevision = revision;
+        }
+        final info = paused ? null : await _core.getCoreInfo();
+        if (!current()) return false;
+        if (updateRevision != _readUpdateParamsRevision()) continue;
+        if (!paused && info?.tunActive != true) {
+          throw DesktopPrivilegeException(
+            'tun_not_ready',
+            detail: info?.tunError,
+          );
+        }
+        return true;
+      }
+      return false;
+    }
+
+    if (!await confirmTun() || !current()) return false;
+    var appliedPause = (paused: false, fullStop: false);
+    ({bool paused, bool fullStop}) readPause() {
+      final paused = ref.read(suspendProvider);
+      return (
+        paused: paused,
+        fullStop: paused && ref.read(vpnSettingProvider).onDemandFullStop,
+      );
+    }
+
+    while (current()) {
+      final requestedPause = readPause();
+      final resumed = appliedPause.paused && !requestedPause.paused;
+      if (requestedPause != appliedPause) {
+        final answered = await setOnDemandPause(
+          requestedPause.paused,
+          fullStop: requestedPause.fullStop,
+        );
+        if (!current()) return false;
+        if (!answered) throw _unanswered(CoreMethod.setOnDemandPaused);
+        appliedPause = requestedPause;
+        if (appliedPause.paused &&
+            ref.read(vpnSettingProvider).onDemandCloseConnections) {
+          await _core.closeConnections();
+          if (!current()) return false;
+        }
+      }
+      if (resumed || updateRevision != _readUpdateParamsRevision()) {
+        if (!await confirmTun(paused: appliedPause.paused) || !current()) {
+          return false;
+        }
+      }
+      final options = await ref.read(vpnOptionsProvider.future);
+      if (!current()) return false;
+      if (appliedPause != readPause() ||
+          updateRevision != _readUpdateParamsRevision()) {
+        continue;
+      }
+      ref.read(runningVpnOptionsProvider.notifier).value = options;
+      ref.read(tunAppliedProvider.notifier).value = !appliedPause.paused;
+      _startTime = _heldDesktopTunStartTime;
+      _heldDesktopTunStartTime = null;
+      _setLocalRunning(true);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _stopFailedTun() async {
@@ -680,7 +782,7 @@ class SetupAction extends _$SetupAction {
 
   Future<void> _startCoreRunning(
     _RunRequest request, {
-    bool Function()? tunAttempt,
+    _DesktopTunAttempt? tunAttempt,
   }) async {
     if (!await _setCoreRunning(request, tunAttempt: tunAttempt) &&
         _isCurrent(request)) {
@@ -713,7 +815,7 @@ class SetupAction extends _$SetupAction {
 
   Future<bool> _setCoreRunning(
     _RunRequest request, {
-    bool Function()? tunAttempt,
+    _DesktopTunAttempt? tunAttempt,
   }) {
     if (!request.running && request.cancelledStart) {
       ref.read(tunAppliedProvider.notifier).value = false;
@@ -746,9 +848,9 @@ class SetupAction extends _$SetupAction {
 
   Future<bool> _setListening(
     _RunRequest request, {
-    bool Function()? tunAttempt,
+    _DesktopTunAttempt? tunAttempt,
   }) async {
-    bool current() => _isCurrent(request) && (tunAttempt?.call() ?? true);
+    bool current() => _isCurrent(request) && (tunAttempt?.current() ?? true);
     final running = request.running;
     await ref.read(vpnOptionsProvider.future);
     if (!current()) return true;
@@ -757,14 +859,7 @@ class SetupAction extends _$SetupAction {
     }
     final answered = await setCoreRunning(running);
     if (!current()) return true;
-    if (answered && tunAttempt != null) {
-      final info = await _core.getCoreInfo();
-      if (!current()) return true;
-      if (info?.tunActive != true) {
-        throw const DesktopPrivilegeException('tun_not_ready');
-      }
-      ref.read(tunAppliedProvider.notifier).value = true;
-    }
+    if (answered && tunAttempt != null) return tunAttempt.finish();
     // The service starts from the options synced up to now, not from those
     // read before the start: anything that settled meanwhile is not a change.
     final started = running && answered
@@ -783,9 +878,6 @@ class SetupAction extends _$SetupAction {
       );
       if (!paused) throw _unanswered(CoreMethod.setOnDemandPaused);
       if (!current()) return true;
-      if (tunAttempt != null) {
-        ref.read(tunAppliedProvider.notifier).value = false;
-      }
       if (vpn.onDemandCloseConnections) await _core.closeConnections();
     }
     return answered;
@@ -820,7 +912,11 @@ class SetupAction extends _$SetupAction {
       await stop;
       if (current(stopRevision)) {
         notices.failure(
-          failure ?? const DesktopPrivilegeException('tun_not_ready'),
+          failure ??
+              DesktopPrivilegeException(
+                'tun_not_ready',
+                detail: info?.tunError,
+              ),
           revision: noticeRevision,
         );
       }
@@ -929,21 +1025,26 @@ class SetupAction extends _$SetupAction {
       // Read after the prompt and inside the scheduler.
       await _setupScheduler.run(() async {
         if (!ref.mounted ||
+            _startingDesktopTun != null ||
             ref.read(coreStatusProvider) != CoreStatus.connected) {
           return;
         }
-        final patchConfig = ref.read(patchClashConfigProvider);
-        final networkSetting = ref.read(networkSettingProvider);
-        final message = await _core.updateConfig(
-          _effectivePatchConfig(patchConfig).toUpdateParams(
-            authentication: networkSetting.authentication.credentials,
-            skipCertVerify: !ref.read(appSettingProvider).checkCertificate,
-          ),
-        );
-        if (message.isNotEmpty) throw MessageException(message);
+        await _pushUpdateConfig();
         await _syncTunApplied();
       });
     });
+  }
+
+  Future<void> _pushUpdateConfig() async {
+    final patchConfig = ref.read(patchClashConfigProvider);
+    final networkSetting = ref.read(networkSettingProvider);
+    final message = await _core.updateConfig(
+      _effectivePatchConfig(patchConfig).toUpdateParams(
+        authentication: networkSetting.authentication.credentials,
+        skipCertVerify: !ref.read(appSettingProvider).checkCertificate,
+      ),
+    );
+    if (message.isNotEmpty) throw MessageException(message);
   }
 
   @protected
@@ -1415,21 +1516,6 @@ class SetupAction extends _$SetupAction {
     await updateConfig();
   }
 
-  Future<void> useSystemProxy({bool start = false}) async {
-    final connect = start || _tunSetupRun != null;
-    final runRevision = _runIntentRevision;
-    ref
-        .read(networkSettingProvider.notifier)
-        .update((settings) => settings.copyWith(systemProxy: true));
-    await setTunEnabled(false);
-    if (ref.mounted &&
-        connect &&
-        runRevision == _runIntentRevision &&
-        !ref.read(patchClashConfigProvider).tun.enable) {
-      await ref.read(commonActionProvider.notifier).setRunning(true);
-    }
-  }
-
   @protected
   Future<DesktopPrivilegeDecision> preparePrivilege({
     required bool tunEnabled,
@@ -1663,6 +1749,7 @@ class SetupAction extends _$SetupAction {
       }
     }
     commonPrint.log('setup ===> ${profile?.realLabel}');
+    if (_startingDesktopTun != null) _readUpdateParamsRevision();
     final patchConfig = ref.read(patchClashConfigProvider);
     final idleDesktopTun =
         desktopTunRequested &&

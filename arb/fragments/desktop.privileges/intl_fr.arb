@@ -40,5 +40,5 @@
   "desktopTunDefaultRouteConflict": "Un autre tunnel ({adapter}) a une route par défaut ({route}) qui peut perturber le TUN.",
   "desktopTunSplitDefaultConflict": "Un autre tunnel ({adapter}) a une route par défaut scindée ({route}) qui peut perturber le TUN.",
   "desktopTunFakeIpConflict": "Une route ({route}) d’un autre tunnel ({adapter}) chevauche la plage fake-IP du profil.",
-  "tunSetupUseSystemProxy": "Utiliser le proxy système"
+  "tunSetupOpenNetworkSettings": "Ouvrir les paramètres réseau"
 }

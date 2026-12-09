@@ -173,7 +173,14 @@ String? desktopPrivilegeErrorMessage(Object error, AppLocalizations l10n) {
   if (code.contains('authorization_required')) {
     return l10n.desktopAuthorizationRequired;
   }
-  if (code.contains('tun_not_ready')) return l10n.desktopTunNotReady;
+  if (code.contains('tun_not_ready')) {
+    final cause = error is DesktopCoreFailure ? error.cause : error;
+    final detail = switch (cause) {
+      DesktopPrivilegeException(:final detail) => detail?.trim(),
+      _ => null,
+    };
+    return detail == null || detail.isEmpty ? l10n.desktopTunNotReady : detail;
+  }
   if (code == 'linux_registrationconflict') {
     return l10n.desktopHelperRegistrationConflict;
   }

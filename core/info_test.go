@@ -14,6 +14,7 @@ import (
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/log"
 )
 
 func TestCoreInfoUsesRunningBinaryMetadata(t *testing.T) {
@@ -132,6 +133,57 @@ func TestCoreInfoIgnoresStaleTunConfigWithoutAnAppliedProfile(t *testing.T) {
 	if info := handleGetCoreInfo(); info.TunActive {
 		t.Fatal("an absent listener must not inherit the previous TUN status")
 	}
+}
+
+func TestCoreInfoReportsTheCurrentTunStartFailure(t *testing.T) {
+	if features.Android {
+		t.Skip("desktop TUN is not used on Android")
+	}
+	configMu.Lock()
+	previousConfig, previousTun := currentConfig, listener.LastTunConf
+	previousRunning, previousPaused := isRunning.Load(), onDemandPaused.Swap(false)
+	cfg := &config.Config{General: &config.General{}}
+	cfg.General.Tun.Enable = true
+	cfg.General.Tun.DNSMode = "first-invalid-mode"
+	currentConfig = cfg
+	configMu.Unlock()
+	previousLevel := log.Level()
+	log.SetLevel(log.SILENT)
+	t.Cleanup(func() {
+		handleStopListener()
+		configMu.Lock()
+		defer configMu.Unlock()
+		currentConfig = previousConfig
+		listener.LastTunConf = previousTun
+		isRunning.Store(previousRunning)
+		onDemandPaused.Store(previousPaused)
+		log.SetLevel(previousLevel)
+	})
+
+	check := func(want string) {
+		t.Helper()
+		info := handleGetCoreInfo()
+		if info.TunActive {
+			t.Fatal("an invalid adapter config must not start a TUN")
+		}
+		if info.TunError != want {
+			t.Errorf("tunError = %q, want %q", info.TunError, want)
+		}
+	}
+
+	if !handleStartListener() {
+		t.Fatal("the listener RPC must remain compatible")
+	}
+	check("invalid dns-mode: first-invalid-mode")
+	handleSetOnDemandPaused(&OnDemandPauseParams{Paused: true})
+	check("")
+	configMu.Lock()
+	cfg.General.Tun.DNSMode = "second-invalid-mode"
+	configMu.Unlock()
+	handleSetOnDemandPaused(&OnDemandPauseParams{})
+	check("invalid dns-mode: second-invalid-mode")
+	handleStopListener()
+	check("")
 }
 
 func TestCoreBuildTime(t *testing.T) {

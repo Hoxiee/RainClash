@@ -146,7 +146,6 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         ref: ref,
         setup: setup,
         platform: Platform.operatingSystem,
-        isCurrent: isCurrent,
       );
     } finally {
       _tunPrivilegeSetupOpen = false;

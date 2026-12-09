@@ -3,6 +3,7 @@ package core
 import (
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +16,8 @@ import (
 	"github.com/metacubex/mihomo/constant/features"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/listener"
+	LC "github.com/metacubex/mihomo/listener/config"
+	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
@@ -25,6 +28,7 @@ var (
 	onDemandPaused   atomic.Bool
 	onDemandFullStop atomic.Bool
 	sdkVersion       atomic.Int32
+	desktopTunError  string
 )
 
 func handleInitClash(params *InitParams) bool {
@@ -67,6 +71,7 @@ func handleStopListener() bool {
 	defer configMu.Unlock()
 	isRunning.Store(false)
 	onDemandPaused.Store(false)
+	desktopTunError = ""
 	listener.StopListener()
 	resolver.ResetConnection()
 	if e := rcxIfReady(); e != nil {
@@ -82,6 +87,7 @@ func stopListenersAfterTunClose() {
 }
 
 func updateListeners(cfg *config.Config) {
+	desktopTunError = ""
 	if cfg == nil || !isRunning.Load() {
 		return
 	}
@@ -117,8 +123,43 @@ func updateListeners(cfg *config.Config) {
 		if onDemandPaused.Load() {
 			tunConf.Enable = false
 		}
-		listener.ReCreateTun(tunConf, tunnel.Tunnel)
+		desktopTunError = recreateDesktopTun(tunConf)
 	}
+}
+
+func recreateDesktopTun(cfg LC.Tun) (failure string) {
+	if !cfg.Enable {
+		listener.ReCreateTun(cfg, tunnel.Tunnel)
+		return ""
+	}
+	sub := log.Subscribe()
+	result := make(chan string, 1)
+	go func() {
+		var message string
+		for event := range sub {
+			detail, matches := strings.CutPrefix(event.Payload, "Start TUN listening error: ")
+			if matches && event.LogLevel == log.ERROR {
+				message = detail
+			}
+		}
+		result <- message
+	}()
+	failed := false
+	defer func() {
+		log.UnSubscribe(sub)
+		if captured := <-result; failed {
+			failure = captured
+		}
+	}()
+
+	listener.ReCreateTun(cfg, tunnel.Tunnel)
+	failed = !listener.GetTunConf().Enable
+	if failed {
+		// ReCreateTun only logs its error. A second send to mihomo's unbuffered
+		// source waits for the first event to reach subscribers before we detach.
+		log.Debugln("Desktop TUN listener unavailable after setup")
+	}
+	return ""
 }
 
 func handleShutdown() bool {
@@ -128,6 +169,7 @@ func handleShutdown() bool {
 	configMu.Lock()
 	isRunning.Store(false)
 	onDemandPaused.Store(false)
+	desktopTunError = ""
 	listener.StopListener()
 	updater.StopGeoUpdater()
 	executor.Shutdown()

@@ -40,5 +40,5 @@
   "desktopTunDefaultRouteConflict": "另一个隧道（{adapter}）的默认路由（{route}）可能干扰 TUN。",
   "desktopTunSplitDefaultConflict": "另一个隧道（{adapter}）的拆分默认路由（{route}）可能干扰 TUN。",
   "desktopTunFakeIpConflict": "另一个隧道（{adapter}）的路由（{route}）与配置的 fake-IP 地址范围重叠。",
-  "tunSetupUseSystemProxy": "使用系统代理"
+  "tunSetupOpenNetworkSettings": "打开网络设置"
 }

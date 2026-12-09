@@ -2057,17 +2057,19 @@ at all, so TUN starts with the app and at login. Installing or updating either n
 that the setup flow gives. `SetupAction.requestAdmin` publishes missing setup (`install`, `update`, `approval`,
 `unavailable`) through `tunPrivilegeSetupProvider`. The app shell brings its window forward, and `authorizeTun` resumes
 the requested connection after permission. An `update` proceeds to system authorization directly and shows a failure
-in an alert. "Not now" quiets the dialog until the user asks for TUN again. The dialog offers an explicit system-proxy
-choice.
+in an alert. "Not now" quiets the dialog until the user asks for TUN again. Setup and failure actions open network
+settings without changing the saved mode or the kill switch.
 
 Desktop TUN starts apply the selected profile before starting listeners and publish runtime only after Core confirms
-`CoreInfo.tunActive`. Before starting listeners, SetupAction checks Doctor's route table for a foreign tunnel's
+`CoreInfo.tunActive`. Live settings changed during startup are applied before runtime appears. Before starting
+listeners, SetupAction checks Doctor's route table for a foreign tunnel's
 default route, split default or overlap with the applied profile's fake-IP ranges. The check has a two-second deadline
 and warns once per attempt. An unavailable route table is logged and startup continues.
 
 Launch, profile and TUN failures clear the run and release RainClash's system proxy and DNS through their state
 owners. The kill switch remains armed. The authorization flow or a window-visible app notice shows the failure,
-including on quiet starts. A newer run, launch, or mode selection discards buffered notices from earlier intents.
+including on quiet starts, using Core's native adapter error when available. A newer run, launch, or mode selection
+discards buffered notices from earlier intents.
 Stop revokes pending grants and releases the Core while TUN startup is pending, including after IPC connects.
 An unconfirmed process exit prevents replacement. Core RPCs answer null at once while the lifecycle is failed or closed.
 

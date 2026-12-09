@@ -287,6 +287,12 @@ void main() {
     expect(withoutRanges.toJson(), containsPair('fakeIpRanges', <String>[]));
   });
 
+  test('CoreInfo carries an optional native TUN listener error', () {
+    expect(CoreInfo.fromJson({}).toJson(), isNot(contains('tunError')));
+    final info = CoreInfo.fromJson({'tunError': 'adapter creation failed'});
+    expect(info.toJson(), containsPair('tunError', 'adapter creation failed'));
+  });
+
   test('core interface sends structured request parameters', () async {
     final handler = _RecordingCoreHandler();
 

@@ -40,5 +40,5 @@
   "desktopTunDefaultRouteConflict": "다른 터널({adapter})의 기본 경로({route})가 TUN과 충돌할 수 있습니다.",
   "desktopTunSplitDefaultConflict": "다른 터널({adapter})의 분할 기본 경로({route})가 TUN과 충돌할 수 있습니다.",
   "desktopTunFakeIpConflict": "다른 터널({adapter})의 경로({route})가 프로필의 fake-IP 범위와 겹칩니다.",
-  "tunSetupUseSystemProxy": "시스템 프록시 사용"
+  "tunSetupOpenNetworkSettings": "네트워크 설정 열기"
 }

@@ -24,6 +24,7 @@ type CoreInfo struct {
 	ExecutablePath    string     `json:"executablePath"`
 	TunActive         bool       `json:"tunActive"`
 	TunDevice         string     `json:"tunDevice,omitempty"`
+	TunError          string     `json:"tunError,omitempty"`
 	FakeIPRanges      *[]string  `json:"fakeIpRanges,omitempty"`
 	ExtensionProtocol []int      `json:"extensionProtocol"`
 }
@@ -53,6 +54,8 @@ func handleGetCoreInfo() CoreInfo {
 			if tun := listener.GetTunConf(); tun.Enable {
 				info.TunActive = true
 				info.TunDevice = tun.Device
+			} else {
+				info.TunError = desktopTunError
 			}
 		}
 	}
