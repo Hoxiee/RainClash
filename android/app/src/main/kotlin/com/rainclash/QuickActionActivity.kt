@@ -16,13 +16,25 @@ class QuickActionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handle(intent)
+        if (savedInstanceState == null) {
+            handle(intent)
+            return
+        }
+        pendingAction = savedInstanceState.getString(PENDING_ACTION)?.let { name ->
+            QuickAction.entries.firstOrNull { it.name == name }
+        }
+        if (pendingAction == null) finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingAction?.let { outState.putString(PENDING_ACTION, it.name) }
     }
 
     // A caller that repeats an action before this instance is gone reaches it here, not onCreate.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handle(intent)
+        if (pendingAction == null) handle(intent)
     }
 
     private fun handle(intent: Intent) {
@@ -75,5 +87,6 @@ class QuickActionActivity : Activity() {
 
     private companion object {
         const val VPN_CONSENT_REQUEST = 1
+        const val PENDING_ACTION = "pendingAction"
     }
 }
