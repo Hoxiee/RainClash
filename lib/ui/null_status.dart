@@ -183,50 +183,66 @@ class _NullStatusState extends State<NullStatus> {
     final NullStatus(:label, :description, :action, :illustration) = widget;
     final colorScheme = context.colorScheme;
     final compact = MediaQuery.sizeOf(context).height < _compactHeight;
+    // The action stays outside the scroll view, so a short box or a large text
+    // scale scrolls the illustration and text, never the action.
     return Align(
-      child: SingleChildScrollView(
-        controller: _controller,
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _EnterItem(
-                child: EmptyIllustration(
-                  type: illustration,
-                  dimension: compact ? 120 : 160,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _controller,
+                padding: EdgeInsets.fromLTRB(
+                  32,
+                  24,
+                  32,
+                  action == null ? 24 : 0,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _EnterItem(
+                      child: EmptyIllustration(
+                        type: illustration,
+                        dimension: compact ? 120 : 160,
+                      ),
+                    ),
+                    if (label != null) ...[
+                      SizedBox(height: compact ? 12 : 16),
+                      _EnterItem(
+                        delay: _staggerStep,
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyle.headline
+                              .of(context)
+                              .copyWith(color: colorScheme.onSurface),
+                        ),
+                      ),
+                    ],
+                    if (description != null) ...[
+                      const SizedBox(height: 8),
+                      _EnterItem(
+                        delay: _staggerStep * 2,
+                        child: Text(
+                          description,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyle.subheadline
+                              .of(context)
+                              .copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (label != null) ...[
-                SizedBox(height: compact ? 12 : 16),
-                _EnterItem(
-                  delay: _staggerStep,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyle.headline
-                        .of(context)
-                        .copyWith(color: colorScheme.onSurface),
-                  ),
-                ),
-              ],
-              if (description != null) ...[
-                const SizedBox(height: 8),
-                _EnterItem(
-                  delay: _staggerStep * 2,
-                  child: Text(
-                    description,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyle.subheadline
-                        .of(context)
-                        .copyWith(color: colorScheme.onSurfaceVariant),
-                  ),
-                ),
-              ],
-              if (action != null) ...[
-                const SizedBox(height: 24),
-                _EnterItem(
+            ),
+            if (action != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 24, 32, 24),
+                child: _EnterItem(
                   delay: _staggerStep * (description != null ? 3 : 2),
                   child: Theme(
                     data: Theme.of(
@@ -235,9 +251,8 @@ class _NullStatusState extends State<NullStatus> {
                     child: action,
                   ),
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
