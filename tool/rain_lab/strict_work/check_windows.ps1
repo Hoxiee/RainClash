@@ -44,7 +44,7 @@ try {
     & git status --short | Out-File -Append (Join-Path $output 'source.txt')
     & git -C rain-core rev-parse HEAD | Out-File -Append (Join-Path $output 'source.txt')
     & git -C rain-core status --short | Out-File -Append (Join-Path $output 'source.txt')
-    Get-ChildItem 'rain-core/patches/rainclash/0040-terminal-egress.patch', 'rain-core/patches/rainclash/0081-outbound-config.patch' |
+    Get-ChildItem 'rain-core/patches/rainclash/0040-terminal-egress.patch', 'rain-core/patches/rainclash/0080-product-config.patch' |
         Get-FileHash -Algorithm SHA256 | Format-List |
         Out-File -Append (Join-Path $output 'source.txt')
     Invoke-Check 'engine' 'dart' @('tool/mihomo.dart', 'apply')
