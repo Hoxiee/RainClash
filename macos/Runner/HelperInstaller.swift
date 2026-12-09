@@ -236,13 +236,15 @@ enum HelperInstaller {
         /bin/chmod 0644 "$PLIST_DEST"
         /usr/bin/plutil -lint "$PLIST_DEST" >/dev/null
         /bin/launchctl enable "system/$HELPER_ID" >/dev/null 2>&1 || true
+        bootstrapped=0
         for _ in 1 2 3; do
             if /bin/launchctl bootstrap system "$PLIST_DEST" 2>/dev/null; then
+                bootstrapped=1
                 break
             fi
             /bin/sleep 1
         done
-        /bin/launchctl kickstart -k "system/$HELPER_ID" >/dev/null 2>&1 || true
+        [[ "$bootstrapped" == 1 ]] || /bin/launchctl kickstart -k "system/$HELPER_ID" >/dev/null 2>&1 || true
         /bin/launchctl print "system/$HELPER_ID" >/dev/null
         """
     }
