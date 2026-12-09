@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME}
   "application_actions.cc"
   "hotkey_channel.cc"
   "wayland_subsurface.cc"
+  "work_key_store.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -27,6 +28,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::X11)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::WAYLAND)
+pkg_check_modules(WORK_LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1>=0.18.4)
+target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::WORK_LIBSECRET)
 
 # Export the executable's wl_proxy_marshal_array_flags so libwayland-client's
 # internal call is interposed (see wayland_subsurface.cc).

@@ -10,6 +10,7 @@ import 'core.dart';
 import 'profile.dart';
 import 'proxy_chain.dart';
 import 'notification.dart';
+import 'work_network.dart';
 
 part 'generated/state.freezed.dart';
 part 'generated/state.g.dart';
@@ -254,6 +255,7 @@ abstract class MigrationData with _$MigrationData {
     @Default([]) List<CustomProxy> customProxies,
     @Default([]) List<ProxyDialer> proxyDialers,
     @Default([]) List<ProxyChain> proxyChains,
+    @Default([]) List<WorkNetwork> workNetworks,
   }) = _MigrationData;
 }
 

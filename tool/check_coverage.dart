@@ -32,6 +32,7 @@ const _groupFloors = <String, double>{
   'pages': 71.0,
   'plugins': 67.0,
   'subscriptions': 70.0,
+  'work': 95.0,
   'lib': 20.0,
 };
 

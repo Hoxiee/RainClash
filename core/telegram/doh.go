@@ -24,17 +24,19 @@ var dohEndpoints = []string{
 	"https://dns.adguard-dns.com/dns-query",
 }
 
-var dohCache struct {
+type resolverCache struct {
 	sync.Mutex
 	entries map[string]dohEntry
 }
+
+var dohCache resolverCache
 
 type dohEntry struct {
 	address string
 	expires time.Time
 }
 
-func cachedDoH(domain string, now time.Time) string {
+func (dohCache *resolverCache) cached(domain string, now time.Time) string {
 	dohCache.Lock()
 	defer dohCache.Unlock()
 	entry, ok := dohCache.entries[domain]
@@ -45,7 +47,7 @@ func cachedDoH(domain string, now time.Time) string {
 	return entry.address
 }
 
-func storeDoH(domain, address string, now time.Time) {
+func (dohCache *resolverCache) store(domain, address string, now time.Time) {
 	dohCache.Lock()
 	defer dohCache.Unlock()
 	if dohCache.entries == nil {
@@ -56,12 +58,23 @@ func storeDoH(domain, address string, now time.Time) {
 
 // resolveDoH asks public resolvers and the system one in parallel. Cloudflare-proxied hosts fail
 // on networks whose DNS is poisoned, while their IPs stay reachable.
+type ResolveFunc func(context.Context, string) string
+
+func NewResolver(client *http.Client, lookup func(context.Context, string) ([]string, error)) ResolveFunc {
+	cache := &resolverCache{}
+	return func(ctx context.Context, domain string) string { return cache.resolve(ctx, domain, client, lookup) }
+}
+
 func resolveDoH(ctx context.Context, domain string) string {
+	return dohCache.resolve(ctx, domain, http.DefaultClient, net.DefaultResolver.LookupHost)
+}
+
+func (cache *resolverCache) resolve(ctx context.Context, domain string, client *http.Client, lookup func(context.Context, string) ([]string, error)) string {
 	if net.ParseIP(domain) != nil {
 		return domain
 	}
 	now := time.Now()
-	if address := cachedDoH(domain, now); address != "" {
+	if address := cache.cached(domain, now); address != "" {
 		return address
 	}
 	ctx, cancel := context.WithTimeout(ctx, dohTimeout)
@@ -69,7 +82,7 @@ func resolveDoH(ctx context.Context, domain string) string {
 	results := make(chan string, len(dohEndpoints)+1)
 	for _, endpoint := range dohEndpoints {
 		go func(endpoint string) {
-			address := queryDoH(ctx, endpoint, domain)
+			address := queryDoHWithClient(ctx, endpoint, domain, client)
 			select {
 			case results <- address:
 			case <-ctx.Done():
@@ -77,7 +90,7 @@ func resolveDoH(ctx context.Context, domain string) string {
 		}(endpoint)
 	}
 	go func() {
-		addresses, err := net.DefaultResolver.LookupHost(ctx, domain)
+		addresses, err := lookup(ctx, domain)
 		address := ""
 		if err == nil {
 			address = preferredIP(addresses)
@@ -91,7 +104,7 @@ func resolveDoH(ctx context.Context, domain string) string {
 		select {
 		case address := <-results:
 			if address != "" {
-				storeDoH(domain, address, now)
+				cache.store(domain, address, now)
 				return address
 			}
 		case <-ctx.Done():
@@ -102,13 +115,17 @@ func resolveDoH(ctx context.Context, domain string) string {
 }
 
 func queryDoH(ctx context.Context, endpoint, domain string) string {
+	return queryDoHWithClient(ctx, endpoint, domain, http.DefaultClient)
+}
+
+func queryDoHWithClient(ctx context.Context, endpoint, domain string, client *http.Client) string {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		endpoint+"?name="+url.QueryEscape(domain)+"&type=A", nil)
 	if err != nil {
 		return ""
 	}
 	request.Header.Set("Accept", "application/dns-json")
-	response, err := http.DefaultClient.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return ""
 	}

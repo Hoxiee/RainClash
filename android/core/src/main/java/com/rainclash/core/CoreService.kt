@@ -1,10 +1,16 @@
 package com.rainclash.core
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentCallbacks2
 import android.content.Intent
+import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import com.rainclash.common.startForeground
 import java.io.File
 
 /**
@@ -152,6 +158,10 @@ class CoreService : Service() {
 
         override fun getNotificationServer(group: String?): String =
             group?.let(Core::getNotificationServer).orEmpty()
+
+        override fun stopForegroundNotification() {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
     }
 
     private fun readRequest(path: String): String? {
@@ -195,8 +205,58 @@ class CoreService : Service() {
 
     override fun onBind(intent: Intent): IBinder = binder
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
-        START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_FOREGROUND) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            return START_NOT_STICKY
+        }
+        runCatching { startCoreForeground() }
+            .onFailure { android.util.Log.w("RainClashCore", "Core foreground start failed: ${it.message}") }
+        return START_NOT_STICKY
+    }
+
+    private fun startCoreForeground() {
+        ensureCoreChannel()
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        val open = launch?.let {
+            PendingIntent.getActivity(
+                this,
+                0,
+                it,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
+        val notification = NotificationCompat.Builder(this, CORE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_core)
+            .setContentTitle(applicationInfo.loadLabel(packageManager))
+            .setContentText("Core service")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .apply {
+                if (open != null) setContentIntent(open)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    foregroundServiceBehavior = NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
+                }
+            }
+            .build()
+        startForeground(notification, CORE_NOTIFICATION_ID)
+    }
+
+    private fun ensureCoreChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CORE_CHANNEL) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CORE_CHANNEL,
+                "RainClash core",
+                NotificationManager.IMPORTANCE_MIN,
+            ).apply { setShowBadge(false) },
+        )
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         // No client means the UI process is gone; an orphan started Core must
@@ -225,6 +285,14 @@ class CoreService : Service() {
         Core.updateEventListener(null)
         Core.stopListener()
         Core.stopTun()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
+    }
+
+    companion object {
+        internal const val ACTION_STOP_FOREGROUND =
+            "com.rainclash.core.action.STOP_FOREGROUND"
+        private const val CORE_NOTIFICATION_ID = 3
+        private const val CORE_CHANNEL = "RainClashCore"
     }
 }

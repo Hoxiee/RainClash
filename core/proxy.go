@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"sync"
 
 	"core/extensions"
@@ -22,7 +23,8 @@ const globalProxyName = "GLOBAL"
 var (
 	// Selection writes need the mutual exclusion mihomo's Selector.Set lacks.
 	// The lock order is configMu -> selectMu.
-	selectMu sync.Mutex
+	selectMu            sync.Mutex
+	workSelectionReplay map[string]string
 
 	errGroupNotFound    = errors.New("Not found group")
 	errGroupInvalidType = errors.New("Group has invalid proxy type")
@@ -227,6 +229,9 @@ func changeProxy(params *ChangeProxyParams) *ChangeProxyResult {
 	} else if err := selector.Set(params.ProxyName); err != nil {
 		return &ChangeProxyResult{Message: err.Error()}
 	}
+	if workSelectionReplay != nil {
+		workSelectionReplay[params.GroupName] = params.ProxyName
+	}
 	changed := selector.Now() != before
 	refreshRouteLocked(routeUnchanged)
 	return &ChangeProxyResult{Changed: changed}
@@ -236,6 +241,14 @@ func patchSelectGroup(mapping map[string]string) {
 	selectMu.Lock()
 	defer selectMu.Unlock()
 	proxies := tunnel.AllProxies()
+	if workSelectionReplay != nil {
+		combined := maps.Clone(mapping)
+		if combined == nil {
+			combined = make(map[string]string)
+		}
+		maps.Copy(combined, workSelectionReplay)
+		mapping = combined
+	}
 	for name, selected := range mapping {
 		if forceSetGroup(proxies[name], selected) {
 			continue

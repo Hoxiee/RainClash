@@ -6,7 +6,11 @@ must:
   shapes: Known FlClash and RainClash schema-21 shapes converge at RainClash schema 22 without discarding existing profile, provider or subscription data.
   staging: Backup migration modifies only the extracted staging database; the source archive and active database remain untouched until validated restore. Restored configs advance the local upgrade marker, and extracted entries are bounded in count and bytes.
   newer: Unknown newer config or database versions are rejected, never relabeled to bypass compatibility checks.
-watch: [lib/database/database.dart, lib/common/backup.dart, lib/providers/actions/backup.dart, test/database/migration_v1_to_v2_test.dart, test/common/backup_task_test.dart, test/providers/backup_action_test.dart, tool/database_schema.dart, test/tool/database_schema_tool_test.dart]
+  work-public: Schema 28 preserves released 26 and development 27 data. Work configuration and immutable registration references are public; private and preshared keys live only in the Windows or Linux OS keystore, with no file fallback. Import never activates a network.
+  work-restore: Backups omit work registrations and desired intent from a separate snapshot copy. Restores merge validated public definitions under fresh identities and preserve existing local registrations, revisions and activation intent, including override restores. A malformed work definition rejects the archive without logging its contents.
+  work-session: The desktop work screen exposes import, guarded activation, exact resume and explicit off. Safe Mode does not mutate protection. A failed or locked Linux Secret Service request surfaces a redacted error without file fallback.
+watch: [lib/database/database.dart, lib/database/work_networks.dart, lib/database/converter.dart, lib/common/backup.dart, lib/models/work_network.dart, lib/models/state.dart, 'lib/work/**', lib/providers/work.dart, lib/providers/actions/backup.dart, lib/views/work_networks.dart, 'arb/fragments/work.networks/**', 'linux/runner/work_key_store.*', test/database/migration_v1_to_v2_test.dart, test/database/work_networks_test.dart, test/common/backup_task_test.dart, test/common/wallpaper_backup_test.dart, test/providers/backup_action_test.dart, test/views/work_networks_test.dart, 'test/work/**', tool/database_schema.dart, test/tool/database_schema_tool_test.dart]
 checks:
   database-compatibility: [shapes, staging, newer]
+  work-storage: [work-public, work-restore, work-session]
 drop: Upstream and downstream storage shapes converge and all supported backup fixtures remain readable.

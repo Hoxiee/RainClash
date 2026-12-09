@@ -91,6 +91,9 @@ enum CoreMethod {
   siteLockStatus,
   siteLockPolicy,
   siteLockExits,
+  workPolicyStatus,
+  workPolicyPrepare,
+  workPolicySubmit,
 }
 
 class CoreMethodCall {

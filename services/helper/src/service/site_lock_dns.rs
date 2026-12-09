@@ -1,6 +1,9 @@
 use regex::RegexSet;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 pub(super) const MAX_NAMES: usize = 262_144;
@@ -157,6 +160,16 @@ impl NameSet {
 
 /// Set by the queue on a locked query; the ruleset redirects or drops it.
 pub(super) const LOCKED_MARK: u32 = 0x5c1d;
+pub(super) const TCP_GATEWAY_MARK: u32 = 0x5c1e;
+pub(super) const TCP_UPSTREAM_MARK: u32 = 0x5c1f;
+pub(super) const TCP_WORK_MARK: u32 = 0x5c20;
+pub(super) const UDP_REPLY_MARK: u32 = 0x5c21;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct TcpTarget {
+    pub(super) address: SocketAddr,
+    pub(super) mark: u32,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Query {
@@ -165,28 +178,63 @@ pub(super) enum Query {
     Unreadable,
 }
 
-#[derive(Default)]
 pub(super) struct Matcher {
+    digest: Option<[u8; 32]>,
     names: NameSet,
     guarded: Vec<(NameSet, NameSet)>,
+    tcp_target: Option<SocketAddr>,
+    initialized: bool,
+    epoch: AtomicU64,
+}
+
+impl Default for Matcher {
+    fn default() -> Self {
+        Self {
+            digest: None,
+            names: NameSet::default(),
+            guarded: Vec::new(),
+            tcp_target: None,
+            initialized: true,
+            epoch: AtomicU64::default(),
+        }
+    }
 }
 
 impl Matcher {
+    pub(super) fn unavailable() -> Self {
+        Self {
+            initialized: false,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn digest(names: &Names, guarded: &[GuardedNames]) -> [u8; 32] {
+        Sha256::digest(serde_json::to_vec(&(names, guarded)).expect("DNS names serialize")).into()
+    }
+
     /// Refuses a pattern the filter cannot compile, so a lock is never reported
     /// as mirrored while its names pass.
     pub(super) fn new(names: &Names, guarded: &[GuardedNames]) -> Result<Self, String> {
         Ok(Self {
+            digest: Some(Self::digest(names, guarded)),
             names: NameSet::new(names)?,
             guarded: guarded
                 .iter()
                 .map(|lock| Ok((NameSet::new(&lock.names)?, NameSet::new(&lock.except)?)))
                 .collect::<Result<_, String>>()?,
+            tcp_target: None,
+            initialized: true,
+            epoch: AtomicU64::default(),
         })
     }
 
     /// For a state an earlier Helper accepted: filters every pattern that still compiles.
     pub(super) fn lenient(names: &Names, guarded: &[GuardedNames]) -> Self {
         Self {
+            digest: None,
+            tcp_target: None,
+            initialized: true,
+            epoch: AtomicU64::default(),
             names: NameSet::lenient(names),
             guarded: guarded
                 .iter()
@@ -209,9 +257,50 @@ impl Matcher {
                 .any(|(names, except)| names.matches(&qname) && !except.matches(&qname))
     }
 
+    pub(super) fn set_tcp_target(&mut self, target: Option<SocketAddr>) {
+        self.tcp_target = target;
+    }
+
+    pub(super) fn tcp_target(
+        &self,
+        questions: &[(String, u16, u16)],
+        original: SocketAddr,
+    ) -> Option<TcpTarget> {
+        if !self.initialized {
+            return None;
+        }
+        if questions.iter().any(|(name, _, _)| self.matches(name)) {
+            self.tcp_target.map(|address| TcpTarget {
+                address,
+                mark: TCP_WORK_MARK,
+            })
+        } else {
+            Some(TcpTarget {
+                address: original,
+                mark: TCP_UPSTREAM_MARK,
+            })
+        }
+    }
+
+    pub(super) fn revision(&self) -> u64 {
+        self.epoch.load(Ordering::Acquire)
+    }
+
+    pub(super) fn fence(&self) -> Result<(), String> {
+        self.epoch
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |epoch| {
+                epoch.checked_add(1)
+            })
+            .map(|_| ())
+            .map_err(|_| "DNS epoch exhausted".into())
+    }
+
     /// A packet this filter cannot read in full is unreadable: a query it cannot
     /// see must not slip past it, nor be redirected as if it were locked.
     pub(super) fn inspect(&self, packet: &[u8]) -> Query {
+        if !self.initialized {
+            return Query::Unreadable;
+        }
         if self.names.is_empty() && self.guarded.iter().all(|(names, _)| names.is_empty()) {
             return Query::Pass;
         }
@@ -223,7 +312,7 @@ impl Matcher {
     }
 }
 
-fn ip_payload(packet: &[u8]) -> Option<(u8, &[u8])> {
+pub(super) fn ip_payload(packet: &[u8]) -> Option<(u8, &[u8])> {
     match packet.first()? >> 4 {
         4 => {
             let header = usize::from(packet[0] & 0x0f) * 4;
@@ -281,24 +370,32 @@ pub(super) fn question_names(packet: &[u8]) -> Option<Vec<String>> {
 }
 
 fn read_questions(message: &[u8], names: &mut Vec<String>) -> Option<()> {
+    names.extend(question_keys(message)?.into_iter().map(|(name, _, _)| name));
+    Some(())
+}
+
+pub(super) fn question_keys(message: &[u8]) -> Option<Vec<(String, u16, u16)>> {
     if message.len() < 12 {
         return None;
     }
+    let mut questions = Vec::new();
     let mut position = 12;
     for _ in 0..u16::from_be_bytes([message[4], message[5]]) {
         let (name, end) = read_name(message, position)?;
         position = end + 4;
-        if position > message.len() {
-            return None;
-        }
-        names.push(name);
+        let fields = message.get(end..position)?;
+        questions.push((
+            name,
+            u16::from_be_bytes([fields[0], fields[1]]),
+            u16::from_be_bytes([fields[2], fields[3]]),
+        ));
     }
-    Some(())
+    Some(questions)
 }
 
 /// The name at [start] and the offset after it, following compression
 /// pointers; each must point backwards, so a loop cannot form.
-fn read_name(message: &[u8], start: usize) -> Option<(String, usize)> {
+pub(super) fn read_name(message: &[u8], start: usize) -> Option<(String, usize)> {
     let mut name = String::new();
     let mut position = start;
     let mut end = None;
@@ -344,6 +441,19 @@ pub(super) trait DnsQueue: Send + Sync {
     fn start(&self) -> Result<(), String>;
     /// Whether the queue still answers packets the ruleset sends to it.
     fn running(&self) -> bool;
+    fn holds(&self, _digest: &[u8; 32]) -> bool {
+        false
+    }
+    fn tcp_ports(&self) -> Option<(u16, u16)> {
+        None
+    }
+    fn holds_tcp_target(&self, _target: Option<SocketAddr>) -> bool {
+        false
+    }
+    fn confirm_tcp_rules(&self) {}
+    fn fence(&self) -> Result<(), String> {
+        Ok(())
+    }
     /// Returns the matcher it replaces.
     fn set_matcher(&self, matcher: Arc<Matcher>) -> Arc<Matcher>;
 }
@@ -368,6 +478,13 @@ pub(super) struct SystemQueue {
     queue: u16,
     matcher: Arc<RwLock<Arc<Matcher>>>,
     started: Mutex<bool>,
+    bound: Arc<AtomicBool>,
+    alive: Arc<AtomicBool>,
+    tcp_ready: Arc<AtomicBool>,
+    #[cfg(target_os = "linux")]
+    tcp: Mutex<Option<super::site_lock_dns_tcp::TcpGateway>>,
+    #[cfg(target_os = "linux")]
+    udp: Arc<Mutex<Option<super::site_lock_dns_udp::UdpProxy>>>,
 }
 
 impl SystemQueue {
@@ -378,8 +495,15 @@ impl SystemQueue {
             .get_or_init(|| {
                 Arc::new(SystemQueue {
                     queue,
-                    matcher: Arc::new(RwLock::new(Arc::new(Matcher::default()))),
+                    matcher: Arc::new(RwLock::new(Arc::new(Matcher::unavailable()))),
                     started: Mutex::new(false),
+                    bound: Arc::default(),
+                    alive: Arc::default(),
+                    tcp_ready: Arc::default(),
+                    #[cfg(target_os = "linux")]
+                    tcp: Mutex::new(None),
+                    #[cfg(target_os = "linux")]
+                    udp: Arc::default(),
                 })
             })
             .clone()
@@ -390,17 +514,47 @@ impl DnsQueue for SystemQueue {
     #[cfg(target_os = "linux")]
     fn start(&self) -> Result<(), String> {
         let mut started = self.started.lock().unwrap_or_else(|e| e.into_inner());
-        if *started {
+        {
+            let mut tcp = self.tcp.lock().unwrap_or_else(|e| e.into_inner());
+            if tcp.as_ref().and_then(|tcp| tcp.ports()).is_none() {
+                tcp.take();
+                *tcp = Some(
+                    super::site_lock_dns_tcp::TcpGateway::start(self.matcher.clone())
+                        .map_err(|e| format!("cannot start TCP DNS gateway: {e}"))?,
+                );
+            }
+        }
+        {
+            let mut udp = self.udp.lock().unwrap_or_else(|e| e.into_inner());
+            if !udp.as_ref().is_some_and(|udp| udp.running()) {
+                udp.take();
+                *udp = Some(
+                    super::site_lock_dns_udp::UdpProxy::start(self.matcher.clone())
+                        .map_err(|e| format!("cannot start UDP DNS proxy: {e}"))?,
+                );
+            }
+        }
+        if *started && self.alive.load(Ordering::Acquire) {
             return Ok(());
         }
         let number = self.queue;
         let queue = open_queue(number)
             .map_err(|error| format!("cannot bind DNS queue {number}: {error}"))?;
         let matcher = self.matcher.clone();
+        let bound = self.bound.clone();
+        let alive = self.alive.clone();
+        let tcp_ready = self.tcp_ready.clone();
+        let udp = self.udp.clone();
+        bound.store(true, Ordering::Release);
+        alive.store(true, Ordering::Release);
         std::thread::Builder::new()
             .name("site-lock-dns".into())
-            .spawn(move || serve(queue, number, &matcher))
-            .map_err(|error| format!("cannot start DNS filter thread: {error}"))?;
+            .spawn(move || serve(queue, number, &matcher, &bound, &alive, &tcp_ready, &udp))
+            .map_err(|error| {
+                self.bound.store(false, Ordering::Release);
+                self.alive.store(false, Ordering::Release);
+                format!("cannot start DNS filter thread: {error}")
+            })?;
         *started = true;
         Ok(())
     }
@@ -412,7 +566,58 @@ impl DnsQueue for SystemQueue {
     }
 
     fn running(&self) -> bool {
-        *self.started.lock().unwrap_or_else(|e| e.into_inner())
+        self.bound.load(Ordering::Acquire)
+            && self.alive.load(Ordering::Acquire)
+            && self.tcp_ready.load(Ordering::Acquire)
+            && self.tcp_ports().is_some()
+            && self.udp_running()
+    }
+
+    fn tcp_ports(&self) -> Option<(u16, u16)> {
+        #[cfg(target_os = "linux")]
+        {
+            self.tcp
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .and_then(|tcp| tcp.ports())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            None
+        }
+    }
+
+    fn holds_tcp_target(&self, target: Option<SocketAddr>) -> bool {
+        self.running()
+            && self
+                .matcher
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .tcp_target
+                == target
+    }
+
+    fn confirm_tcp_rules(&self) {
+        self.tcp_ready.store(true, Ordering::Release);
+    }
+
+    fn fence(&self) -> Result<(), String> {
+        self.matcher
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .fence()
+    }
+
+    fn holds(&self, digest: &[u8; 32]) -> bool {
+        self.running()
+            && self
+                .matcher
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .digest
+                .as_ref()
+                == Some(digest)
     }
 
     fn set_matcher(&self, matcher: Arc<Matcher>) -> Arc<Matcher> {
@@ -420,6 +625,23 @@ impl DnsQueue for SystemQueue {
             &mut *self.matcher.write().unwrap_or_else(|e| e.into_inner()),
             matcher,
         )
+    }
+}
+
+impl SystemQueue {
+    fn udp_running(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.udp
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_some_and(|udp| udp.running())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
     }
 }
 
@@ -431,18 +653,58 @@ fn open_queue(number: u16) -> std::io::Result<nfq::Queue> {
 }
 
 #[cfg(target_os = "linux")]
-fn serve(mut queue: nfq::Queue, number: u16, matcher: &RwLock<Arc<Matcher>>) {
+fn serve(
+    mut queue: nfq::Queue,
+    number: u16,
+    matcher: &RwLock<Arc<Matcher>>,
+    bound: &AtomicBool,
+    alive: &AtomicBool,
+    tcp_ready: &AtomicBool,
+    udp: &Mutex<Option<super::site_lock_dns_udp::UdpProxy>>,
+) {
+    struct Binding<'a>(&'a AtomicBool, &'a AtomicBool);
+    impl Drop for Binding<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+            self.1.store(false, Ordering::Release);
+        }
+    }
+    let _binding = Binding(bound, alive);
     loop {
         match queue.recv() {
             Ok(mut message) => {
-                let current = matcher.read().unwrap_or_else(|e| e.into_inner()).clone();
-                let verdict = match current.inspect(message.get_payload()) {
-                    Query::Pass => nfq::Verdict::Accept,
-                    Query::Locked => {
-                        message.set_nfmark(LOCKED_MARK);
-                        nfq::Verdict::Accept
+                let current = matcher.read().unwrap_or_else(|e| e.into_inner());
+                let tcp_output = message.get_hook() == 3
+                    && ip_payload(message.get_payload()).is_some_and(|(protocol, _)| protocol == 6);
+                let verdict = if !current.initialized {
+                    nfq::Verdict::Drop
+                } else if tcp_output && tcp_ready.load(Ordering::Acquire) {
+                    message.set_nfmark(TCP_GATEWAY_MARK);
+                    nfq::Verdict::Accept
+                } else {
+                    match current.inspect(message.get_payload()) {
+                        Query::Pass => nfq::Verdict::Accept,
+                        Query::Locked => {
+                            if message.get_hook() == 3 {
+                                if tcp_ready.load(Ordering::Acquire) {
+                                    if let Some(proxy) =
+                                        udp.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+                                    {
+                                        proxy.submit(
+                                            message.get_payload(),
+                                            message.get_outdev(),
+                                            current.clone(),
+                                        );
+                                    }
+                                }
+                                nfq::Verdict::Drop
+                            } else {
+                                message.set_nfmark(LOCKED_MARK);
+                                nfq::Verdict::Accept
+                            }
+                        }
+                        Query::Unreadable => nfq::Verdict::Drop,
                     }
-                    Query::Unreadable => nfq::Verdict::Drop,
                 };
                 message.set_verdict(verdict);
                 if let Err(error) = queue.verdict(message) {
@@ -452,12 +714,16 @@ fn serve(mut queue: nfq::Queue, number: u16, matcher: &RwLock<Arc<Matcher>>) {
             Err(error) if transient(&error) => continue,
             Err(error) => {
                 eprintln!("Helper DNS filter lost its queue: {error}");
+                bound.store(false, Ordering::Release);
                 drop(queue);
                 let mut delay = REBIND_DELAY;
                 queue = loop {
                     std::thread::sleep(delay);
                     match open_queue(number) {
-                        Ok(queue) => break queue,
+                        Ok(queue) => {
+                            bound.store(true, Ordering::Release);
+                            break queue;
+                        }
                         Err(error) => eprintln!("Helper DNS filter cannot rebind: {error}"),
                     }
                     delay = (delay * 2).min(MAX_REBIND_DELAY);

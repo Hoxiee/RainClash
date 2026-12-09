@@ -1,9 +1,11 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
+	"github.com/metacubex/mihomo/component/egress"
 	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/log"
@@ -51,9 +53,10 @@ func handleUpdateGeoData(geoType string) error {
 	if !claimGeoUpdate(geoType) {
 		return fmt.Errorf("geo update already in progress: %s", geoType)
 	}
+	domain := egress.Snapshot()
 	safeGo("updateGeoData("+geoType+")", func() {
 		defer releaseGeoUpdate(geoType)
-		if err := resource.update(); err != nil {
+		if err := egress.Run(domain, func(context.Context) error { return resource.update() }); err != nil {
 			logError("updateGeoData(%s) error: %v", geoType, err)
 		}
 	})

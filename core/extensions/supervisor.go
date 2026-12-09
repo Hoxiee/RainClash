@@ -38,8 +38,9 @@ func (s nodeState) String() string {
 }
 
 var (
-	errStopped = errors.New("stopped")
-	errFull    = errors.New("extension processes are already in use")
+	errWorkProtection = errors.New("extension subprocesses are unavailable during strict work protection")
+	errStopped        = errors.New("stopped")
+	errFull           = errors.New("extension processes are already in use")
 )
 
 const slotPoll = 100 * time.Millisecond
@@ -240,6 +241,9 @@ func (m *Manager) evictLocked() bool {
 }
 
 func (m *Manager) startLocked(n *node) error {
+	if m.networkPaused.Load() {
+		return errWorkProtection
+	}
 	if m.closing {
 		return errStopped
 	}
@@ -344,6 +348,7 @@ func (m *Manager) run(n *node, gen uint64) {
 		DataDir:  data,
 		LogLevel: m.cfg.LogLevel(),
 	}
+	m.subprocessHistory.Store(true)
 	p, err := startProcess(inst, request)
 	if err != nil {
 		egress.remove(credentials.Username)

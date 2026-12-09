@@ -17,6 +17,10 @@ import 'desktop/privilege.dart';
 import 'method.dart';
 
 mixin CoreInterface {
+  Future<Map<String, dynamic>?> workPolicyCall(
+    CoreMethod method, {
+    Map<String, Object?>? arguments,
+  });
   CoreProcessOwner? get processOwner => null;
 
   int? get processId => null;
@@ -274,6 +278,26 @@ Map<String, Object?> telegramProxyArguments(TelegramProxyProps props) => {
 };
 
 abstract class CoreHandlerInterface with CoreInterface {
+  @override
+  Future<Map<String, dynamic>?> workPolicyCall(
+    CoreMethod method, {
+    Map<String, Object?>? arguments,
+  }) {
+    if (!{
+      CoreMethod.workPolicyStatus,
+      CoreMethod.workPolicyPrepare,
+      CoreMethod.workPolicySubmit,
+    }.contains(method)) {
+      throw ArgumentError.value(method);
+    }
+    // Work submissions contain keys and must bypass argument logging.
+    return invokeMethod<Map<String, dynamic>>(
+      method: method,
+      arguments: arguments,
+      timeout: const Duration(minutes: 2),
+    );
+  }
+
   /// The typed API when this transport does not use rain-core's method
   /// protocol. A core that speaks Concord's JSON-RPC answers `RpcCoreApi`.
   RainClashCoreApi? get apiOverride => null;

@@ -24,6 +24,8 @@ checks:
     argv: [flutter, test, tool/fork_atlas/test/server_test.dart]
   database-compatibility:
     argv: [flutter, test, test/database/migration_v1_to_v2_test.dart, test/common/backup_task_test.dart, test/providers/backup_action_test.dart]
+  work-storage:
+    argv: [flutter, test, test/work, test/views/work_networks_test.dart, test/database/work_networks_test.dart, test/database/migration_v1_to_v2_test.dart, test/common/wallpaper_backup_test.dart, test/providers/backup_action_test.dart]
   code-generation:
     argv: [flutter, test, test/tool/prepare_test.dart, test/tool/github_workflows_test.dart]
   preferences-storage:
@@ -113,6 +115,8 @@ checks:
     argv: [flutter, test, test/core/desktop, test/core/service_test.dart, test/providers/action_test.dart, test/providers/setup_action_test.dart, test/providers/common_action_test.dart, test/providers/state_derived_test.dart, test/common/launch_test.dart, test/common/system_test.dart]
   core-contracts:
     argv: [flutter, test, test/core/controller_test.dart, test/core/lib_test.dart, test/core/desktop/lifecycle_test.dart, test/core/desktop/transport_test.dart, test/core/desktop/helper_client_test.dart, test/core/protocol_contract_test.dart]
+  strict-work:
+    argv: [dart, tool/test_core.dart, -tags=with_gvisor, ./workpolicy, ./sitelock, ./cmd/core, ., -run, 'Work|Recovery|Coordinator|TransportDomain|HostJournal|HostClient']
   desktop-window:
     argv: [flutter, test, test/manager/window_manager_test.dart, test/manager/window_header_test.dart, test/common/window_test.dart, test/common/window_visibility_test.dart]
   process-settings:

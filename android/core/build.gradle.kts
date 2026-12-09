@@ -328,4 +328,6 @@ androidComponents {
 
 dependencies {
     implementation(files(bindCore.flatMap { it.classesJar }))
+    implementation(project(":common"))
+    implementation(libs.androidx.core)
 }

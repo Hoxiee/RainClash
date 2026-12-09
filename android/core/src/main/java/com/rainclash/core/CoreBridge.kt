@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -23,6 +24,7 @@ object CoreBridge {
     private val requestSerial = AtomicLong()
 
     private val lock = Any()
+    private val lifecycleLock = Any()
     private var context: Context? = null
     private var service: ICoreService? = null
     private var binding = false
@@ -152,34 +154,65 @@ object CoreBridge {
     fun hold(owner: Any, context: Context? = null) {
         context?.let(::attach)
         var appContext: Context? = null
-        var shouldStart = false
+        var first = false
         synchronized(lock) {
             appContext = this.context ?: return
-            shouldStart = heldBy.isEmpty()
+            first = heldBy.isEmpty()
             heldBy.add(owner)
         }
-        if (!shouldStart) return
+        if (!first) return
         val target = appContext ?: return
-        try {
-            target.startService(Intent(target, CoreService::class.java))
-        } catch (error: Exception) {
-            synchronized(lock) { heldBy.remove(owner) }
-            Log.w(TAG, "Unable to keep the core service started: ${error.message}")
+        synchronized(lifecycleLock) {
+            // releaseHold() may have run between the bookkeeping above and here.
+            if (!synchronized(lock) { heldBy.contains(owner) }) return
+            try {
+                val intent = Intent(target, CoreService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    target.startForegroundService(intent)
+                } else {
+                    target.startService(intent)
+                }
+            } catch (error: Exception) {
+                synchronized(lock) { heldBy.remove(owner) }
+                Log.w(TAG, "Unable to keep the core service started: ${error.message}")
+            }
         }
     }
 
     fun releaseHold(owner: Any) {
         var appContext: Context? = null
-        var shouldStop = false
+        var last = false
         synchronized(lock) {
             if (!heldBy.remove(owner)) return
             appContext = context
-            shouldStop = heldBy.isEmpty()
+            last = heldBy.isEmpty()
         }
-        if (!shouldStop) return
+        if (!last) return
         val target = appContext ?: return
-        runCatching { target.stopService(Intent(target, CoreService::class.java)) }
-            .onFailure { Log.w(TAG, "Unable to release the core service: ${it.message}") }
+        synchronized(lifecycleLock) {
+            // A newer hold may have arrived while this release was waiting.
+            if (!synchronized(lock) { heldBy.isEmpty() }) return
+            val core = synchronized(lock) { service }
+            val stopped = core?.let {
+                runCatching { it.stopForegroundNotification() }
+                    .onFailure { error ->
+                        Log.w(TAG, "Unable to clear the core notification: ${error.message}")
+                    }
+                    .isSuccess
+            } ?: false
+            if (!stopped) {
+                runCatching {
+                    target.startService(
+                        Intent(target, CoreService::class.java)
+                            .setAction(CoreService.ACTION_STOP_FOREGROUND),
+                    )
+                }.onFailure { error ->
+                    Log.w(TAG, "Unable to clear the core notification: ${error.message}")
+                }
+            }
+            runCatching { target.stopService(Intent(target, CoreService::class.java)) }
+                .onFailure { Log.w(TAG, "Unable to release the core service: ${it.message}") }
+        }
     }
 
     /// The process that stages requests also clears files a previous UI run

@@ -59,6 +59,7 @@ func runOneShot(inst installation, command string, input any) ([]byte, error) {
 		killGroup(cmd.Process)
 	})
 	err := cmd.Wait()
+	killGroup(cmd.Process)
 	timer.Stop()
 	if timedOut.Load() {
 		return nil, fmt.Errorf("%s timed out after %s", command, commandTimeout)
@@ -76,7 +77,7 @@ func runOneShot(inst installation, command string, input any) ([]byte, error) {
 }
 
 func (m *Manager) checkVersion(inst installation) error {
-	data, err := runOneShot(inst, CommandVersion, nil)
+	data, err := m.command(inst, CommandVersion, nil)
 	if err != nil {
 		return err
 	}
@@ -93,4 +94,14 @@ func (m *Manager) checkVersion(inst installation) error {
 		}
 	}
 	return fmt.Errorf("%s reports protocol %v, this Core speaks %v", CommandVersion, response.Protocol, SupportedProtocols)
+}
+
+func (m *Manager) command(inst installation, command string, input any) ([]byte, error) {
+	m.networkMu.RLock()
+	defer m.networkMu.RUnlock()
+	if m.networkPaused.Load() {
+		return nil, errWorkProtection
+	}
+	m.subprocessHistory.Store(true)
+	return runOneShot(inst, command, input)
 }

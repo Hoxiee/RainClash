@@ -1,5 +1,8 @@
 # Subscription import / share-link / validation attack report
 
+Historical audit; temporary fixtures below are not retained. For current
+checks and limitations, see [RESULTS.md](RESULTS.md).
+
 Scope: RainClash product import (`convertSubscriptionImport`) and the Core's
 second link route (`core/share_link.go` → `common/convert` → mihomo), plus the
 Core validator (`core/validate.go`).
@@ -15,7 +18,7 @@ from it.)
 ```bash
 # Dart importer over the corpus (writes /tmp/fmtlab/state/out/<id>.yaml + summary.json)
 cd /home/hoshi/Projects/_NEW_NEW_NEW_/dev/_rainclash/RainClash
-RAIN_LAB_DIR=/tmp/fmtlab/state flutter test tool/rain_lab/convert_test.dart -r failures-only
+RAIN_LAB_DIR=/tmp/fmtlab/state ftest tool/rain_lab/convert_test.dart -r failures-only
 
 # Core link route: one file per link, body is the link text
 cd core

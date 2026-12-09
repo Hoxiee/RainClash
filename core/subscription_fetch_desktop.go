@@ -11,28 +11,25 @@ import (
 	"github.com/metacubex/mihomo/component/resolver"
 )
 
-type desktopSubscriptionConnector struct{}
+type desktopSubscriptionConnector struct{ dialer dialer.Dialer }
 
 func init() {
 	bypassSubscriptionConnector = func() (subscriptionConnector, error) {
-		return desktopSubscriptionConnector{}, nil
+		systemResolver := resolver.SystemResolver
+		if systemResolver == nil {
+			return nil, errors.New("system DNS resolver unavailable")
+		}
+		return desktopSubscriptionConnector{dialer.NewDialer(
+			dialer.WithFallbackBind(true),
+			dialer.WithResolver(systemResolver),
+		)}, nil
 	}
 }
 
-func (desktopSubscriptionConnector) DialContext(
+func (connector desktopSubscriptionConnector) DialContext(
 	ctx context.Context,
 	network string,
 	address string,
 ) (net.Conn, error) {
-	systemResolver := resolver.SystemResolver
-	if systemResolver == nil {
-		return nil, errors.New("system DNS resolver unavailable")
-	}
-	return dialer.DialContext(
-		ctx,
-		network,
-		address,
-		dialer.WithFallbackBind(true),
-		dialer.WithResolver(systemResolver),
-	)
+	return connector.dialer.DialContext(ctx, network, address)
 }

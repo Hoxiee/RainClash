@@ -19,6 +19,9 @@ import (
 
 func init() {
 	adapter.DialPolicyHook = func(p *adapter.Proxy, m *C.Metadata) error {
+		if work, err := checkWorkDial(p, m); work || err != nil {
+			return err
+		}
 		if err := checkGroupLockDial(p, m); err != nil {
 			return err
 		}

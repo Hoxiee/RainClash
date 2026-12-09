@@ -103,7 +103,7 @@ func (m *Manager) describeGroup(id string, indexes []int, links []string, result
 	for i, index := range indexes {
 		requested[i] = links[index]
 	}
-	data, err := runOneShot(inst, CommandDescribe, DescribeRequest{Links: requested})
+	data, err := m.command(inst, CommandDescribe, DescribeRequest{Links: requested})
 	if err != nil {
 		for _, index := range indexes {
 			result[index].Error = err.Error()

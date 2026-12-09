@@ -451,8 +451,8 @@ Its read boundaries and optional browser smoke check are documented in `tool/for
 
 ## Verify
 
-In the public repository every branch push runs the `dart` job; in the private
-`origin` every check job runs only when started by hand (`workflow_dispatch`).
+The public repository runs the full checks on pushes and pull requests targeting `main`, `dev`, or `release/*`.
+Other branch pushes get desktop smoke builds. In a private copy, checks run only via `workflow_dispatch`.
 The `dart` job performs these root-package checks in order:
 
 ```bash
@@ -471,9 +471,13 @@ new hook script needs only its test file next to it, not a workflow step.
 
 Run `flutter analyze --no-fatal-infos` before committing; CI runs the same command and fails on a warning or error.
 
-Release builds run for `v*` tag pushes. Pull requests to `main` and `dev` run the checks.
+The pre-push hook analyzes the code but does not measure coverage. To verify coverage before pushing a backport,
+run the test and coverage commands above from the `release/X.Y` worktree; a result from `dev` is not transferable.
+
+Release builds run for `v*` tag pushes.
 A manual run checks the repository by default; enable `build_packages` to also build the complete package matrix
-without publishing. Manual package artifacts are retained for seven days. Android packages without signing secrets
+without publishing. Failed checks still mark the run as failed but do not cancel manual packaging.
+Manual package artifacts are retained for seven days. Android packages without signing secrets
 use the debug signing key and `com.rainclash.dev`; tag builds require release signing secrets.
 Root analysis excludes `plugins/**`, and root tests do not discover nested
 plugin packages, so parallel jobs validate the rest from their own package

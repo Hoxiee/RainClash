@@ -29,6 +29,7 @@ part 'proxy_chains.dart';
 part 'rules.dart';
 part 'scripts.dart';
 part 'traffic_usage.dart';
+part 'work_networks.dart';
 
 @DriftDatabase(
   tables: [
@@ -45,6 +46,9 @@ part 'traffic_usage.dart';
     IpQualities,
     TrafficUsage,
     ProxyChains,
+    WorkNetworks,
+    WorkDeviceRegistrations,
+    WorkIntents,
   ],
   daos: [
     ProfilesDao,
@@ -59,12 +63,13 @@ part 'traffic_usage.dart';
     IpQualitiesDao,
     TrafficUsageDao,
     ProxyChainsDao,
+    WorkNetworksDao,
   ],
 )
 class Database extends _$Database {
   Database([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
-  static const _schemaVersion = 27;
+  static const _schemaVersion = 28;
 
   @override
   int get schemaVersion => _schemaVersion;
@@ -201,8 +206,11 @@ class Database extends _$Database {
         if (from < 26) {
           await _addColumnIfMissing(m, profiles, profiles.favoriteSet);
         }
-        if (from < 27) {
+        if (from < 28) {
           await _addColumnIfMissing(m, profiles, profiles.validationError);
+          await _createTableIfMissing(m, workNetworks);
+          await _createTableIfMissing(m, workDeviceRegistrations);
+          await _createTableIfMissing(m, workIntents);
         }
       }),
       beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

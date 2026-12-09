@@ -19,6 +19,9 @@ type CoreMethod string
 
 const (
 	messageMethod                  CoreMethod = "message"
+	workPolicyStatusMethod         CoreMethod = "workPolicyStatus"
+	workPolicyPrepareMethod        CoreMethod = "workPolicyPrepare"
+	workPolicySubmitMethod         CoreMethod = "workPolicySubmit"
 	initClashMethod                CoreMethod = "initClash"
 	getIsInitMethod                CoreMethod = "getIsInit"
 	getCoreInfoMethod              CoreMethod = "getCoreInfo"

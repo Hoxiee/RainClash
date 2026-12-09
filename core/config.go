@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"core/rcx"
+	"core/sitelock"
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/inbound"
@@ -30,8 +31,10 @@ import (
 )
 
 var (
-	configMu      sync.Mutex
-	currentConfig *config.Config
+	configMu        sync.Mutex
+	currentConfig   *config.Config
+	lastSetupParams *SetupParams
+	configRevision  uint64
 
 	errConfigNotApplied = errors.New("config is not applied")
 	errNotInitialized   = errors.New("not initialized")
@@ -221,8 +224,17 @@ func applyConfig(params *SetupParams) error {
 	runtime.GC()
 	configMu.Lock()
 	defer configMu.Unlock()
+	return applyConfigLocked(params, false)
+}
 
+func applyConfigLocked(params *SetupParams, replay bool) error {
 	params = withLatestRoutingPolicy(params)
+	if params.SiteLocks != nil {
+		set, _ := sitelock.Compile(*params.SiteLocks)
+		if problems := workLockProblems(set); len(problems) > 0 {
+			return &MethodError{Code: "work_lock_incompatible", Message: "site lock " + problems[0].ID + ": " + problems[0].Message}
+		}
+	}
 	siteLockGroupConfig.Store(nil)
 	if params.SiteLocks != nil && (params.callSequence == 0 || params.callSequence >= lastSiteLockCall || params.Rcx == nil || params.Rcx.ProfileScope != appliedRCXProfileScope) {
 		applySetupSiteLocks(params.SiteLocks)
@@ -242,6 +254,9 @@ func applyConfig(params *SetupParams) error {
 	cfg := load.cfg
 	if err != nil && (policy.enforced() || activeProviderPolicy.Load().enforced()) {
 		return blockProviderPolicy(err)
+	}
+	if err != nil && replay {
+		return err
 	}
 	if err != nil {
 		// The fallback is what keeps the listeners serving while the host
@@ -264,6 +279,12 @@ func applyConfig(params *SetupParams) error {
 		cfg = fallback
 	}
 
+	if replay {
+		cfg.General, cfg.Controller, cfg.Users = currentConfig.General, currentConfig.Controller, currentConfig.Users
+	}
+	if workErr := validateWorkConfig(cfg); workErr != nil {
+		return workErr
+	}
 	if policyErr := installProviderPolicy(policy); policyErr != nil {
 		return blockProviderPolicy(policyErr)
 	}
@@ -297,7 +318,26 @@ func applyConfig(params *SetupParams) error {
 	updateListeners(cfg)
 	reconcileGeoUpdater()
 	scheduleLoadMemoryRelease()
+	configRevision++
+	lastSetupParams = nil
+	if err == nil {
+		lastSetupParams = cloneSetupParams(params)
+	}
 	return err
+}
+
+func cloneSetupParams(params *SetupParams) *SetupParams {
+	data, err := json.Marshal(params)
+	if err != nil {
+		return nil
+	}
+	defer clear(data)
+	var copy SetupParams
+	if json.Unmarshal(data, &copy) != nil {
+		return nil
+	}
+	copy.callSequence = params.callSequence
+	return &copy
 }
 
 func updateConfig(params *UpdateParams) error {
@@ -307,6 +347,13 @@ func updateConfig(params *UpdateParams) error {
 		return errConfigNotApplied
 	}
 
+	if params.Tun != nil {
+		next := currentConfig.General.Tun
+		patchTun(&next, params.Tun)
+		if err := validateWorkTunChange(currentConfig.General.Tun, next); err != nil {
+			return err
+		}
+	}
 	general := currentConfig.General
 	if params.MixedPort != nil {
 		general.MixedPort = *params.MixedPort
@@ -369,6 +416,7 @@ func updateConfig(params *UpdateParams) error {
 	if routeChange != routeUnchanged {
 		changeRoute(routeChange)
 	}
+	configRevision++
 	return nil
 }
 

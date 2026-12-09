@@ -22,6 +22,10 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 
 class CoreController {
+  Future<Map<String, dynamic>?> workPolicyCall(
+    CoreMethod method, {
+    Map<String, Object?>? arguments,
+  }) => _interface.workPolicyCall(method, arguments: arguments);
   static CoreController? _instance;
   late CoreHandlerInterface _interface;
 

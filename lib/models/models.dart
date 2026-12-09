@@ -16,5 +16,6 @@ export 'rcx.dart';
 export 'record_filter.dart';
 export 'references.dart';
 export 'site_lock.dart';
+export 'work_network.dart';
 export 'state.dart';
 export 'wallpaper.dart';

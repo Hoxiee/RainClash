@@ -1,0 +1,40 @@
+{
+  "workTitle": "Work networks",
+  "workDescription": "Work destinations use only their own WireGuard exit. Switching can temporarily block all work traffic.",
+  "workCoverage": "Work CIDRs and DNS suffixes",
+  "workCoverageHint": "One CIDR or DNS suffix per line. Leave empty to use the configuration policy.",
+  "workImportHint": "Import keeps the network off. Backups contain public settings only; restored networks need their WireGuard file again.",
+  "workOff": "Protection off",
+  "workBlocked": "Work traffic blocked",
+  "workConnecting": "Work exit open; connection unconfirmed",
+  "workReady": "Work connected",
+  "workUnknown": "Protection status unknown",
+  "workResume": "Resume work network",
+  "workMissingKey": "The device key is missing. Attach the original WireGuard file.",
+  "workPrerequisites": "Enable your personal TUN and use a compatible Helper. Restart Core through Helper after installing it.",
+  "workSafeMode": "Work protection cannot be changed in Safe Mode.",
+  "workGeneration": "Generation {generation}",
+  "@workGeneration": {
+    "placeholders": {
+      "generation": {
+        "type": "int"
+      }
+    }
+  },
+  "workInputError": "Invalid or unsupported field: {field}",
+  "@workInputError": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "workActionError": "The operation could not be confirmed. Check the protection status before retrying.",
+  "workAttach": "Attach WireGuard file",
+  "workDisable": "Disable work protection",
+  "workEnable": "Enable work protection",
+  "workDisablePrompt": "Work destinations will return to personal routing. Disable work protection?",
+  "workDisableFirst": "Disable work protection before deleting this network.",
+  "workRestart": "Restart Core through Helper",
+  "workKeysUnavailable": "The OS key store is locked or unavailable. Unlock it and retry. No key is stored in a file."
+}

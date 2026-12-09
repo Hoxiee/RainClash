@@ -1,6 +1,6 @@
 rcx: 1
 title: Russia · mobile whitelists
-description: "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere."
+description: "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere."
 level: advanced
 extends: builtin/bypass-ru
 tags:
@@ -13,40 +13,46 @@ network:
 on:
   whitelist:
     prefer:
-      - { label: Bypass node, when: 'tag(bypass) and not dead' }
-      - { label: Opens blocked, when: 'passes(open)' }
+      - { label: Tagged node, when: 'tag(bypass) and not dead' }
+      - { label: Reachable, when: 'passes(open)' }
       - { label: Any working, when: 'not dead', last-resort: true }
 l10n:
   es:
     Russia · mobile whitelists: Rusia · listas blancas móviles
-    Bypass node: Nodo de bypass
+    Tagged node: Nodo etiquetado
+    Reachable: Accesible
     Any working: Cualquiera que funcione
-    "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "Para redes móviles rusas que solo permiten sitios en listas blancas. Allí usa nodos de bypass y, en otros casos, funciona como el bypass de Rusia."
+    "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "Para redes móviles rusas que solo permiten sitios en listas blancas. Allí usa servidores etiquetados y, en otros casos, sigue la ruta exterior de Rusia."
   fr:
     Russia · mobile whitelists: Russie · listes blanches mobiles
-    Bypass node: Nœud de contournement
+    Tagged node: Nœud étiqueté
+    Reachable: Accessible
     Any working: Tout serveur actif
-    "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "Pour les réseaux mobiles russes n’autorisant que les sites en liste blanche. Utilise des nœuds de contournement, sinon agit comme le contournement Russie."
-  ja: { Russia · mobile whitelists: ロシア · モバイルホワイトリスト, Bypass node: バイパスノード, Any working: 動作中のもの, "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "ホワイトリストのサイトのみ許可するロシアのモバイル回線向け。その場合はバイパスノードを使い、それ以外はロシアの遮断回避と同じ動作です。" }
+    "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "Pour les réseaux mobiles russes n’autorisant que les sites en liste blanche. Utilise des serveurs étiquetés, sinon suit la route extérieure de Russie."
+  ja: { Russia · mobile whitelists: ロシア · モバイルホワイトリスト, Tagged node: タグ付きノード, Reachable: 接続可能, Any working: 動作中のもの, "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "ホワイトリストのサイトのみ許可するロシアのモバイル回線向け。その場合はタグ付きサーバーを使い、それ以外はロシアの海外ルートに従います。" }
   kk:
     Russia · mobile whitelists: Ресей · мобильді ақ тізімдер
-    Bypass node: Айналып өту түйіні
+    Tagged node: Белгіленген түйін
+    Reachable: Қолжетімді
     Any working: Кез келген жұмыс істейтіні
-    "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "Тек ақ тізімдегі сайттарға рұқсат беретін Ресей мобильді желілеріне арналған. Онда айналып өту түйіндерін пайдаланады, өзге жерде Ресейдегідей."
-  ko: { Russia · mobile whitelists: 러시아 · 모바일 화이트리스트, Bypass node: 우회 노드, Any working: 작동하는 아무거나, "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "화이트리스트 사이트만 허용하는 러시아 모바일 망용입니다. 그 경우 우회 노드를 쓰고, 그 외에는 러시아 차단 우회처럼 동작합니다." }
+    "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "Тек ақ тізімдегі сайттарға рұқсат беретін Ресей мобильді желілері үшін. Онда белгіленген серверлерді пайдаланады, өзге жерде — Ресейдің шетелдік маршруты."
+  ko: { Russia · mobile whitelists: 러시아 · 모바일 화이트리스트, Tagged node: 태그된 노드, Reachable: 접속 가능, Any working: 작동하는 아무거나, "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "화이트리스트 사이트만 허용하는 러시아 모바일 망용입니다. 그 경우 태그된 서버를 쓰고, 그 외에는 러시아 해외 경로를 따릅니다." }
   ru:
     Russia · mobile whitelists: Россия · мобильные белые списки
-    Bypass node: Узел обхода
+    Tagged node: Узел с меткой
+    Reachable: Доступен
     Any working: Любой рабочий
-    "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "Для мобильных сетей России, пропускающих только сайты из белых списков. Там использует узлы обхода, в остальных случаях работает как обход для России."
+    "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "Для мобильных сетей России, где открыты только сайты из белых списков. Там использует отмеченные серверы, иначе — зарубежный маршрут для России."
   tk:
     Russia · mobile whitelists: Russiýa · mobil ak sanawlar
-    Bypass node: Aýlanyp geçiş düwüni
+    Tagged node: Bellikli düwün
+    Reachable: Elýeterli
     Any working: Islendik işleýän
-    "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "Diňe ak sanawdaky sahypalara rugsat berýän Russiýanyň mobil ulgamlary üçin. Şol ýerde aýlanyp geçiş düwünlerini ulanýar, galanda Russiýa ýaly."
+    "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "Russiýanyň ak sanawly mobil ulgamlary üçin. Şol ýerde bellikli serwerleri ulanýar, galanda daşary ýurt ýoluna eýerýär."
   uz:
     Russia · mobile whitelists: Rossiya · mobil oq ro‘yxatlar
-    Bypass node: Aylanib o‘tish tuguni
+    Tagged node: Belgilangan tugun
+    Reachable: Ulanish mumkin
     Any working: Istalgan ishlaydigani
-    "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "Faqat oq ro‘yxatdagi saytlarga ruxsat beradigan Rossiya mobil tarmoqlari uchun. U yerda bypass tugunlarini ishlatadi, boshqa joyda Rossiya bypass kabi."
-  zh-CN: { Russia · mobile whitelists: 俄罗斯 · 移动白名单, Bypass node: 绕过节点, Any working: 任意可用, "For Russian mobile networks that allow only whitelisted sites. Uses bypass-node servers there, and works like Russia bypass elsewhere.": "适用于只允许白名单网站的俄罗斯移动网络。此时使用绕过节点，其他情况下与俄罗斯绕过封锁相同。" }
+    "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "Faqat oq ro‘yxatdagi saytlarga ruxsat beradigan Rossiya mobil tarmoqlari uchun. U yerda belgilangan serverlar, boshqa joyda — Rossiyaning chet el yo‘li."
+  zh-CN: { Russia · mobile whitelists: 俄罗斯 · 移动白名单, Tagged node: 带标签节点, Reachable: 可访问, Any working: 任意可用, "For Russian mobile networks that allow only whitelisted sites. Uses tagged servers there, and follows the Russia foreign route elsewhere.": "适用于只允许白名单网站的俄罗斯移动网络。此时使用带标签的服务器，其他情况下遵循俄罗斯境外线路。" }

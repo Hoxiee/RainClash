@@ -101,7 +101,8 @@ class BackupAction extends _$BackupAction {
     final isOverride =
         ref.read(appSettingProvider).restoreStrategy ==
         RestoreStrategy.override;
-    final previousWallpaper = ref.read(themeSettingProvider).wallpaper;
+    final previousConfig = ref.read(configProvider);
+    final previousWallpaper = previousConfig.themeProps.wallpaper;
     if (config != null) {
       await _validateWallpapers(config.themeProps.wallpaper, stagingDirPath);
     }
@@ -113,7 +114,6 @@ class BackupAction extends _$BackupAction {
             stagingDirPath,
             includeWallpapers: config != null,
           );
-    final previousConfig = ref.read(configProvider);
     try {
       await database.transaction(() async {
         await database.restore(
@@ -128,16 +128,22 @@ class BackupAction extends _$BackupAction {
           proxyChains: data.proxyChains,
           isOverride: isOverride,
         );
+        if (option != RestoreOption.onlyProfiles) {
+          await WorkNetworkRepository.restoreDefinitions(
+            database,
+            data.workNetworks,
+          );
+        }
         if (config == null) return;
         // A desktop backup carries no package lists; the apps picked here stay.
         final accessControlProps =
             config.vpnProps.accessControlProps.hasPackages
             ? config.vpnProps.accessControlProps
-            : ref.read(vpnSettingProvider).accessControlProps;
+            : previousConfig.vpnProps.accessControlProps;
         writeConfig(
           ref,
           config.copyWith(
-            davProps: config.davProps ?? ref.read(davSettingProvider),
+            davProps: config.davProps ?? previousConfig.davProps,
             vpnProps: config.vpnProps.copyWith(
               accessControlProps: accessControlProps,
             ),

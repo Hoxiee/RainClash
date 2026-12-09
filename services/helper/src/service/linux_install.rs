@@ -114,6 +114,8 @@ struct Registration {
     bundle: Manifest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     package: Option<LinuxPackage>,
+    #[serde(default, rename = "workState")]
+    work_state: bool,
 }
 
 pub(super) struct Layout {
@@ -232,6 +234,7 @@ pub(super) fn unit_contents(executable: &Path, owner: Owner) -> String {
          User={}\n\
          Group={}\n\
          ExecStart={}\n\
+         OpenFile=/var/lib/rainclash-helper/{owner_uid}/recovery-state:work-state\n\
          Environment=RAINCLASH_HELPER_OWNER_UID={}\n\
          Environment=RAINCLASH_HELPER_OWNER_GID={}\n\
          AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\n\
@@ -266,6 +269,7 @@ pub(super) fn unit_contents(executable: &Path, owner: Owner) -> String {
         owner.gid,
         owner.uid,
         owner.uid,
+        owner_uid = owner.uid,
     )
 }
 
@@ -892,6 +896,13 @@ fn snapshot(
             let executable = layout.bundle(owner, &registration.bundle).join(HELPER_NAME);
             let recognized = [
                 unit_contents(&executable, previous_owner),
+                unit_contents(&executable, previous_owner).replace(
+                    &format!(
+                        "OpenFile=/var/lib/rainclash-helper/{}/recovery-state:work-state\n",
+                        previous_owner.uid
+                    ),
+                    "",
+                ),
                 protocol_9_unit_contents(&executable, previous_owner),
             ];
             if !recognized
@@ -1071,6 +1082,14 @@ fn install_bundle(
 ) -> Result<()> {
     let _lock = layout.prepare(owner)?;
     let previous = snapshot(layout, owner, systemd, source.replace_owned)?;
+    let work_state = layout.owner_dir(owner).join("recovery-state");
+    if previous.registration.as_ref().is_some_and(|r| r.work_state) && !work_state.exists() {
+        bail!("mandatory protected work state is missing");
+    }
+    if !work_state.exists() && layout.site_lock_cleanup {
+        super::work_policy::require_disabled(&state_path(owner)).map_err(anyhow::Error::msg)?;
+    }
+    super::work_store::provision(&work_state, layout.root_uid)?;
     let bundle =
         stage_install(layout, owner, &mut source).context(InstallFailure::BundleInvalid)?;
     let directory = secure_directory(&bundle, layout.root_uid)?;
@@ -1095,6 +1114,7 @@ fn install_bundle(
         gid: owner.gid,
         bundle: source.manifest.clone(),
         package: source.package,
+        work_state: true,
     };
     let attempted_at = SystemTime::now();
     let result = (|| {
@@ -1187,10 +1207,19 @@ fn uninstall_owner(
     }) {
         return Ok(());
     }
+    if layout.site_lock_cleanup {
+        if registration.work_state && !super::work_store::path(owner.uid).exists() {
+            bail!("mandatory protected work state is missing");
+        }
+        super::work_store::require_disabled(owner.uid).map_err(anyhow::Error::msg)?;
+        super::work_policy::require_disabled(&state_path(owner)).map_err(anyhow::Error::msg)?;
+    }
     let name = service_name(owner);
     stop_confirmed(systemd, &name)?;
     // Right after the stop: the DNS queue has no listener until the table is gone.
     if layout.site_lock_cleanup {
+        super::work_store::require_disabled(owner.uid).map_err(anyhow::Error::msg)?;
+        super::work_policy::require_disabled(&state_path(owner)).map_err(anyhow::Error::msg)?;
         let site_lock =
             SiteLockService::new(state_path(owner), Scope::of(owner.uid), Box::new(SystemNft));
         if let Err(error) = site_lock.clear() {

@@ -474,7 +474,7 @@ func (r *Relay) connectCloudflare(ctx context.Context, dest target, budget time.
 		}
 		raw, tries, err := dialHedged(ctx, r.config.Dial, net.JoinHostPort(p.host, port), cfDialAttempts, dialStagger)
 		if err != nil {
-			if resolved := resolveDoH(ctx, p.host); resolved != "" {
+			if resolved := r.config.Resolve(ctx, p.host); resolved != "" {
 				raw, tries, err = dialHedged(ctx, r.config.Dial, net.JoinHostPort(resolved, port), cfDialAttempts, dialStagger)
 			}
 			if err != nil {

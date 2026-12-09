@@ -2,6 +2,8 @@ package core
 
 import (
 	"core/extensions"
+	"net/http"
+	"time"
 
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
@@ -24,6 +26,7 @@ var extensionManager = extensions.New(extensions.Config{
 	LogLevel:   func() string { return log.Level().String() },
 	CatalogURL: extensionCatalogURL,
 	CatalogKey: extensions.PinnedCatalogKey(),
+	HTTPClient: &http.Client{Transport: coreHTTPTransport{}, Timeout: 2 * time.Minute},
 })
 
 func init() {
@@ -48,15 +51,22 @@ func handleGetExtensions() extensions.Catalog {
 }
 
 func handleDescribeExtensions(args extensions.DescribeArgs) []extensions.Description {
-	return extensionManager.Describe(args.Links)
+	result, err := networkEffect(func() ([]extensions.Description, error) { return extensionManager.Describe(args.Links), nil })
+	if err != nil {
+		result = make([]extensions.Description, len(args.Links))
+		for i, link := range args.Links {
+			result[i] = extensions.Description{Link: link, Error: err.Error()}
+		}
+	}
+	return result
 }
 
 func handleInstallExtension(args extensions.InstallArgs) (extensions.Installed, error) {
-	return extensionManager.Install(args.ID)
+	return networkEffect(func() (extensions.Installed, error) { return extensionManager.Install(args.ID) })
 }
 
 func handleInstallLocalExtension(args extensions.LocalInstallArgs) (extensions.Installed, error) {
-	return extensionManager.InstallLocal(args.Path)
+	return networkEffect(func() (extensions.Installed, error) { return extensionManager.InstallLocal(args.Path) })
 }
 
 func handleRemoveExtension(args extensions.ExtensionIDArgs) (bool, error) {
@@ -69,7 +79,7 @@ func handleRetryExtension(args extensions.ExtensionIDArgs) bool {
 }
 
 func refreshExtensionCatalog() (extensions.Catalog, error) {
-	if err := extensionManager.RefreshCatalog(); err != nil {
+	if _, err := networkEffect(func() (bool, error) { return true, extensionManager.RefreshCatalog() }); err != nil {
 		return extensions.Catalog{}, err
 	}
 	return extensionManager.Catalog(), nil

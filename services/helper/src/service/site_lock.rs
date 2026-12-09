@@ -1,8 +1,12 @@
 use super::hub::{error_response, json_response, log_message};
 use super::kill_switch::KillSwitchService;
+#[cfg(target_os = "linux")]
+use super::site_lock_dns::SystemQueue;
 use super::site_lock_dns::{
-    validate_names, DnsQueue, GuardedNames, Matcher, Names, NoQueue, SystemQueue, LOCKED_MARK,
+    validate_names, DnsQueue, GuardedNames, Matcher, Names, NoQueue, LOCKED_MARK, TCP_GATEWAY_MARK,
+    TCP_UPSTREAM_MARK, TCP_WORK_MARK, UDP_REPLY_MARK,
 };
+use super::work_policy::{self, Journal, Phase, Transition, MARKER};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -12,9 +16,11 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+#[cfg(target_os = "linux")]
 use std::thread;
 use std::time::Duration;
 use warp::http::StatusCode;
@@ -35,7 +41,7 @@ const TUNNEL_IFTYPE: u16 = 65534;
 #[cfg(target_os = "linux")]
 const NFT_PATHS: [&str; 3] = ["/usr/sbin/nft", "/usr/bin/nft", "/sbin/nft"];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SiteLockRequest {
     pub(super) tun: String,
@@ -148,7 +154,7 @@ fn parse_entry(entry: &str) -> Option<Network> {
     }
 }
 
-fn normalize(request: &SiteLockRequest) -> Result<Addresses, String> {
+pub(super) fn normalize(request: &SiteLockRequest) -> Result<Addresses, String> {
     validate_tun(&request.tun)?;
     validate_names(
         std::iter::once(&request.names).chain(
@@ -223,6 +229,7 @@ impl Scope {
 struct DnsFilter<'a> {
     cgroup: Option<&'a str>,
     redirect: Option<Ipv4Addr>,
+    tcp: Option<(u16, u16)>,
 }
 
 // The address an off-TUN query is redirected to. Without the Core's cgroup its own
@@ -280,6 +287,14 @@ fn queue_block(queue: u16, tun: &str, dns: Option<&DnsFilter>) -> String {
         return String::new();
     };
     let mut text = String::from("    oifname \"lo\" accept\n");
+    if dns.tcp.is_some() {
+        text.push_str(&format!(
+            "    meta mark {UDP_REPLY_MARK:#x} meta l4proto udp udp sport 53 accept\n    meta mark {UDP_REPLY_MARK:#x} drop\n"
+        ));
+        text.push_str(&format!(
+            "    meta mark {{ {TCP_UPSTREAM_MARK:#x}, {TCP_WORK_MARK:#x} }} meta l4proto tcp th dport 53 accept\n"
+        ));
+    }
     if !tun.is_empty() {
         text.push_str(&format!("    oifname \"{tun}\" accept\n"));
     }
@@ -296,17 +311,27 @@ fn queue_block(queue: u16, tun: &str, dns: Option<&DnsFilter>) -> String {
     )
 }
 
-// The queue only marks a locked query. A resolver outside the TUN (a LAN router in
-// route-exclude-address) is redirected to the Core, which answers with a fake address;
-// only a flow's first packet is NATed, so a marked packet of an unredirected flow drops.
-// Without the Core's cgroup its own upstreams would loop, so nothing is redirected.
-// Only postrouting sees the interface a rerouted packet really leaves by: a redirect
-// outliving its TUN would otherwise send the locked name out of the physical one.
+// NAT cannot move an established TCP stream; Helper owns it from SYN instead.
+// Postrouting confines each mark to its intended destination after rerouting.
 fn redirect_block(tun: &str, dns: Option<&DnsFilter>) -> String {
     let Some(dns) = dns else {
         return String::new();
     };
     let mut text = String::new();
+    if let Some((ipv4, ipv6)) = dns.tcp {
+        text.push_str(&format!(
+            "  chain dns_tcp_redirect {{\n    type nat hook output priority 10; policy accept;\n    \
+             meta nfproto ipv4 meta mark {TCP_GATEWAY_MARK:#x} meta l4proto tcp dnat ip to ip saddr : {ipv4}\n    \
+             meta nfproto ipv6 meta mark {TCP_GATEWAY_MARK:#x} meta l4proto tcp dnat ip6 to ip6 saddr : {ipv6}\n  }}\n"
+        ));
+        text.push_str(&format!(
+            "  chain dns_tcp_input {{\n    type filter hook input priority -10; policy accept;\n    \
+             meta nfproto ipv4 tcp dport {ipv4} iifname \"lo\" ct status dnat accept\n    \
+             meta nfproto ipv4 tcp dport {ipv4} reject with tcp reset\n    \
+             meta nfproto ipv6 tcp dport {ipv6} iifname \"lo\" ct status dnat accept\n    \
+             meta nfproto ipv6 tcp dport {ipv6} reject with tcp reset\n  }}\n"
+        ));
+    }
     if let (false, Some(_), Some(target)) = (tun.is_empty(), dns.cgroup, dns.redirect) {
         text.push_str(&format!(
             "  chain dns_redirect {{\n    type nat hook output priority 10; policy accept;\n    \
@@ -318,9 +343,29 @@ fn redirect_block(tun: &str, dns: Option<&DnsFilter>) -> String {
     } else {
         format!("    meta mark {LOCKED_MARK:#x} ct status dnat oifname \"{tun}\" meta mark set 0 accept\n")
     };
+    let work_tcp = if dns.tcp.is_some() {
+        match redirect_target(tun, Some(dns)) {
+            Some(target) => format!("    meta mark {TCP_WORK_MARK:#x} oifname \"{tun}\" ip daddr {target} tcp dport 53 meta mark set 0 accept\n    meta mark {TCP_WORK_MARK:#x} drop\n"),
+            None => format!("    meta mark {TCP_WORK_MARK:#x} drop\n"),
+        }
+    } else {
+        String::new()
+    };
+    let tcp = dns.tcp.map(|(ipv4, ipv6)| format!(
+        "    meta mark {TCP_GATEWAY_MARK:#x} ct status dnat oifname \"lo\" meta nfproto ipv4 tcp dport {ipv4} meta mark set 0 accept\n    \
+         meta mark {TCP_GATEWAY_MARK:#x} ct status dnat oifname \"lo\" meta nfproto ipv6 tcp dport {ipv6} meta mark set 0 accept\n    \
+         meta mark {TCP_GATEWAY_MARK:#x} drop\n"
+    )).unwrap_or_default();
+    let udp = if dns.tcp.is_some() {
+        format!(
+        "    meta mark {UDP_REPLY_MARK:#x} oifname \"lo\" meta l4proto udp udp sport 53 accept\n    meta mark {UDP_REPLY_MARK:#x} drop\n"
+    )
+    } else {
+        String::new()
+    };
     text.push_str(&format!(
         "  chain dns_guard {{\n    type filter hook postrouting priority 20; policy accept;\n\
-         {into_tun}    meta mark {LOCKED_MARK:#x} drop\n  }}\n"
+         {udp}{tcp}{work_tcp}{into_tun}    meta mark {LOCKED_MARK:#x} drop\n  }}\n"
     ));
     text
 }
@@ -454,8 +499,12 @@ fn same_ruleset(stored: &str, wanted: &str) -> bool {
 pub(super) struct SystemNft;
 
 #[cfg(target_os = "linux")]
+pub(super) static NFT_COMMAND: Mutex<()> = Mutex::new(());
+
+#[cfg(target_os = "linux")]
 impl SystemNft {
     fn run(args: &[&str], input: Option<&str>) -> Result<Vec<u8>, NftError> {
+        let _command = NFT_COMMAND.lock().unwrap_or_else(|e| e.into_inner());
         let path = NFT_PATHS
             .iter()
             .map(Path::new)
@@ -600,7 +649,32 @@ pub(super) fn write_atomic(directory: &Path, name: &str, bytes: &[u8]) -> std::i
     let mut file = options.open(&temporary)?;
     file.write_all(bytes)?;
     file.sync_all()?;
+    drop(file);
+    #[cfg(not(windows))]
     fs::rename(&temporary, directory.join(name))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+        let wide = |p: &Path| {
+            p.as_os_str()
+                .encode_wide()
+                .chain(Some(0))
+                .collect::<Vec<_>>()
+        };
+        if unsafe {
+            MoveFileExW(
+                wide(&temporary).as_ptr(),
+                wide(&directory.join(name)).as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        } == 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
     #[cfg(unix)]
     fs::File::open(directory)?.sync_all()?;
     Ok(())
@@ -659,6 +733,30 @@ pub(super) trait HostLayer: Send + Sync {
     ) -> Result<(), HostError>;
     /// Whether the system still holds what applying the request made.
     fn holds(&self, request: &SiteLockRequest, addresses: &Addresses) -> Result<bool, String>;
+    fn prepare_work(&self, _transition: &Transition) -> Result<(), String> {
+        Err("strict work readback is unavailable on this host".into())
+    }
+    fn apply_work(
+        &self,
+        _work: &Journal,
+        _request: &SiteLockRequest,
+        _addresses: &Addresses,
+    ) -> Result<(), String> {
+        Err("strict work enforcement unavailable".into())
+    }
+    fn work_layers(
+        &self,
+        _work: &Journal,
+        _request: &SiteLockRequest,
+    ) -> Result<(bool, bool), String> {
+        Ok((false, false))
+    }
+    fn work_absent(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn fence_work_dns(&self) -> Result<(), String> {
+        Ok(())
+    }
     fn lift(&self) -> Result<(), HostError>;
     /// What GET reports about the layer; `request` is the persisted one.
     fn state(&self, _request: Option<&SiteLockRequest>) -> HostState {
@@ -688,6 +786,8 @@ struct NftLayer {
     queue: Arc<dyn DnsQueue>,
     cgroup: Option<String>,
     failed: AtomicBool,
+    #[cfg(target_os = "linux")]
+    work_table: Mutex<Option<(String, [u8; 32])>>,
 }
 
 impl NftLayer {
@@ -696,19 +796,25 @@ impl NftLayer {
     fn prepare_dns(
         &self,
         request: &SiteLockRequest,
-        matcher: Matcher,
+        mut matcher: Matcher,
+        target: Option<Ipv4Addr>,
     ) -> Result<Option<Arc<Matcher>>, String> {
-        if request.name_count() == 0 {
-            return Ok(None);
+        if request.name_count() > 0 {
+            self.queue.start()?;
         }
-        self.queue.start()?;
+        matcher.set_tcp_target(target.map(|ip| std::net::SocketAddr::from((ip, 53))));
         Ok(Some(self.queue.set_matcher(Arc::new(matcher))))
+    }
+
+    fn dns_target(&self, request: &SiteLockRequest) -> Option<Ipv4Addr> {
+        self.cgroup.as_ref().and_then(|_| tun_peer(&request.tun))
     }
 
     fn render(&self, request: &SiteLockRequest, addresses: &Addresses) -> String {
         let dns = (request.name_count() > 0).then(|| DnsFilter {
             cgroup: self.cgroup.as_deref(),
             redirect: tun_peer(&request.tun),
+            tcp: self.queue.tcp_ports(),
         });
         ruleset(
             &self.scope,
@@ -726,7 +832,53 @@ impl NftLayer {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn work_tun_matches(transition: &Transition) -> bool {
+    let Ok(name) = std::ffi::CString::new(transition.tun.as_str()) else {
+        return false;
+    };
+    let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+    let flags = fs::read_to_string(
+        Path::new("/sys/class/net")
+            .join(&transition.tun)
+            .join("tun_flags"),
+    );
+    index != 0
+        && u64::from(index) == transition.interface_id
+        && flags
+            .ok()
+            .and_then(|s| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok())
+            .is_some_and(|n| n & libc::IFF_TUN as u32 != 0)
+        && tun_peer(&transition.tun) == Some(transition.resolver)
+}
+
+#[cfg(target_os = "linux")]
+impl NftLayer {
+    fn work_rules(
+        &self,
+        work: &Journal,
+        request: &SiteLockRequest,
+        addresses: &Addresses,
+    ) -> String {
+        if work.final_off() {
+            return self.render(request, addresses);
+        }
+        let transition = &work.transition;
+        let mut request = request.clone();
+        if !work_tun_matches(transition) {
+            request.tun.clear();
+        }
+        self.render(&request, addresses).replace(
+            &format!("oifname \"{}\"", transition.tun),
+            &format!("meta oif {}", transition.interface_id),
+        )
+    }
+}
+
 impl HostLayer for NftLayer {
+    fn fence_work_dns(&self) -> Result<(), String> {
+        self.queue.fence()
+    }
     fn apply(
         &self,
         request: &SiteLockRequest,
@@ -736,10 +888,13 @@ impl HostLayer for NftLayer {
         let strict = matcher.is_some();
         let matcher = matcher.unwrap_or_else(|| Matcher::lenient(&request.names, &request.guarded));
         let previous = self
-            .prepare_dns(request, matcher)
+            .prepare_dns(request, matcher, self.dns_target(request))
             .map_err(|message| HostError::Failed("dnsFilterFailed", message))?;
         let applied = self.runner.apply(&self.render(request, addresses));
         self.failed.store(applied.is_err(), Ordering::SeqCst);
+        if applied.is_ok() {
+            self.queue.confirm_tcp_rules();
+        }
         applied.map_err(|error| {
             if let (true, Some(previous)) = (strict, previous) {
                 self.queue.set_matcher(previous);
@@ -756,6 +911,88 @@ impl HostLayer for NftLayer {
             .map_err(|error| format!("{error:?}"))?
             .is_some_and(|listing| same_ruleset(&listing, &wanted));
         Ok(stored && self.queue_ok(request))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn prepare_work(&self, transition: &Transition) -> Result<(), String> {
+        if (!transition.b.empty() && !work_tun_matches(transition)) || self.cgroup.is_none() {
+            return Err("work requires the running managed TUN and its DNS resolver".into());
+        }
+        SystemNft::run(&["-j", "list", "tables"], None).map_err(|e| format!("{e:?}"))?;
+        self.queue.start()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn apply_work(
+        &self,
+        work: &Journal,
+        request: &SiteLockRequest,
+        addresses: &Addresses,
+    ) -> Result<(), String> {
+        let matcher = request.matcher()?;
+        let target = if work.final_off() {
+            self.dns_target(request)
+        } else if work_tun_matches(&work.transition) {
+            Some(work.transition.resolver)
+        } else {
+            None
+        };
+        if let Err(error) = self.prepare_dns(request, matcher, target) {
+            self.queue.set_matcher(Arc::new(Matcher::unavailable()));
+            let rendered = self.work_rules(work, request, addresses);
+            let closed = rendered.replace(&format!("queue num {}", self.scope.queue), "drop");
+            self.runner.apply(&closed).map_err(|e| format!("{e:?}"))?;
+            return Err(error);
+        }
+        let rendered = self.work_rules(work, request, addresses);
+        let bytes = SystemNft::run(&["-j", "-e", "-f", "-"], Some(&rendered))
+            .map_err(|e| format!("{e:?}"))?;
+        let digest = super::work_nft::fingerprint(&bytes, true, &self.scope.table)?;
+        *self.work_table.lock().unwrap_or_else(|e| e.into_inner()) = Some((rendered, digest));
+        self.queue.confirm_tcp_rules();
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn work_layers(
+        &self,
+        work: &Journal,
+        request: &SiteLockRequest,
+    ) -> Result<(bool, bool), String> {
+        let bytes = SystemNft::run(&["-j", "list", "table", "inet", &self.scope.table], None)
+            .map_err(|e| format!("{e:?}"))?;
+        let digest = super::work_nft::fingerprint(&bytes, false, &self.scope.table)?;
+        let rendered = self.work_rules(work, request, &normalize(request)?);
+        let table = (work.transition.b.empty() || work_tun_matches(&work.transition))
+            && self
+                .work_table
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                == Some(&(rendered, digest));
+        let target = if work.final_off() {
+            self.dns_target(request)
+        } else if work_tun_matches(&work.transition) {
+            Some(work.transition.resolver)
+        } else {
+            None
+        };
+        let dns = table
+            && (request.name_count() == 0
+                || self
+                    .queue
+                    .holds(&Matcher::digest(&request.names, &request.guarded))
+                    && self
+                        .queue
+                        .holds_tcp_target(target.map(|ip| std::net::SocketAddr::from((ip, 53)))));
+        Ok((table, dns))
+    }
+
+    fn work_absent(&self) -> Result<bool, String> {
+        self.runner
+            .listing(&self.scope.table)
+            .map(|t| t.is_none())
+            .map_err(|e| format!("{e:?}"))
     }
 
     fn lift(&self) -> Result<(), HostError> {
@@ -796,6 +1033,8 @@ pub(super) struct SiteLockService {
     state_dir: PathBuf,
     layer: Box<dyn HostLayer>,
     guard: Mutex<()>,
+    #[cfg(target_os = "linux")]
+    protected: bool,
 }
 
 impl SiteLockService {
@@ -816,6 +1055,8 @@ impl SiteLockService {
             queue,
             cgroup,
             failed: AtomicBool::new(false),
+            #[cfg(target_os = "linux")]
+            work_table: Mutex::default(),
         };
         Self::with_layer(state_dir, Box::new(layer))
     }
@@ -825,6 +1066,8 @@ impl SiteLockService {
             state_dir,
             layer,
             guard: Mutex::new(()),
+            #[cfg(target_os = "linux")]
+            protected: false,
         }
     }
 
@@ -839,7 +1082,9 @@ impl SiteLockService {
         let cgroup = own_cgroup();
         let scope = Scope::of(owner.uid);
         let queue = SystemQueue::shared(scope.queue);
-        Self::with_dns(state_dir, scope, Box::new(SystemNft), queue, cgroup)
+        let mut service = Self::with_dns(state_dir, scope, Box::new(SystemNft), queue, cgroup);
+        service.protected = true;
+        service
     }
 
     // The install root only administrators and the service can write.
@@ -879,9 +1124,222 @@ impl SiteLockService {
         remove_optional(&self.state_file())
     }
 
+    fn work_state(&self) -> Result<Option<Journal>, String> {
+        #[cfg(target_os = "linux")]
+        if self.protected {
+            return super::work_store::load(unsafe { libc::getuid() });
+        }
+        Journal::load(&self.state_dir)
+    }
+
+    fn persist_work(&self, journal: &Journal) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if self.protected {
+            return super::work_store::persist(journal);
+        }
+        journal.persist(&self.state_dir)
+    }
+
+    fn mark_work(&self) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if self.protected {
+            return Ok(());
+        }
+        write_atomic(&self.state_dir, MARKER, b"1\n").map_err(|e| e.to_string())
+    }
+
+    fn unmark_work(&self) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        if self.protected {
+            return Ok(());
+        }
+        remove_optional(&self.state_dir.join(MARKER)).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        fs::File::open(&self.state_dir)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn validate_work_edit(&self, work: &Journal, personal: &SiteLockRequest) -> Result<(), String> {
+        for phase in [Phase::Covering, Phase::Final] {
+            let mut policy = work.clone();
+            policy.phase = phase;
+            if let Some(effective) = policy.compose(Some(personal.clone()))? {
+                normalize(&effective)?;
+                effective.matcher()?;
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_guard(&self, work: &Journal, personal: Option<SiteLockRequest>) -> Result<(), String> {
+        if !work.off() {
+            self.mark_work()?;
+        }
+        match work.compose(personal)? {
+            Some(request) => self.layer.apply_work(work, &request, &normalize(&request)?),
+            None => self.layer.lift().map_err(|e| e.to_string()),
+        }
+    }
+
+    fn observed(
+        &self,
+        work: &Journal,
+        personal: Option<SiteLockRequest>,
+    ) -> Result<(bool, bool), String> {
+        match work.compose(personal)? {
+            Some(request) => self.layer.work_layers(work, &request),
+            None => self.layer.work_absent().map(|absent| (absent, absent)),
+        }
+    }
+
+    fn work_status(&self, work: Option<&Journal>) -> Result<serde_json::Value, String> {
+        let Some(work) = work else {
+            return Ok(
+                serde_json::json!({"journal": null, "address": false, "dns": false, "persisted": false}),
+            );
+        };
+        let (address, dns) = if work.phase == Phase::Prepared {
+            (false, false)
+        } else {
+            self.observed(work, self.load()?).unwrap_or((false, false))
+        };
+        Ok(serde_json::json!({"journal":work, "address":address, "dns":dns, "persisted":true}))
+    }
+
+    fn check_work(&self, transition: Transition) -> Result<serde_json::Value, String> {
+        #[cfg(target_os = "linux")]
+        if self.protected && !super::work_store::writable() {
+            return Err("protected work writer is unavailable".into());
+        }
+        let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+        let current = self.work_state()?;
+        let candidate = Journal::new(transition)?;
+        if let Some(previous) = &current {
+            let expected = if previous.phase == Phase::Open {
+                previous.transition.b.clone()
+            } else {
+                previous.transition.a.union(&previous.transition.b)
+            };
+            if candidate.digest != previous.digest
+                && (candidate.transition.generation <= previous.transition.generation
+                    || candidate.transition.a != expected)
+            {
+                return Err("stale or unfinished work transition".into());
+            }
+        } else if !candidate.transition.a.empty() {
+            return Err("first work activation requires empty A".into());
+        }
+        let personal = self.load()?;
+        for phase in [Phase::Covering, Phase::Final] {
+            let mut state = candidate.clone();
+            state.phase = phase;
+            if let Some(request) = state.compose(personal.clone())? {
+                normalize(&request)?;
+                request.matcher()?;
+            }
+        }
+        self.layer.prepare_work(&candidate.transition)?;
+        self.work_status(current.as_ref())
+    }
+
+    fn put_work(&self, command: work_policy::Command) -> Result<serde_json::Value, String> {
+        use work_policy::Command::*;
+        let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+        let current = self.work_state()?;
+        let personal = self.load()?;
+        let (phase, generation, digest) = match command {
+            Prepared { transition } => {
+                let candidate = Journal::new(transition)?;
+                if let Some(previous) = &current {
+                    if candidate.digest == previous.digest && previous.phase == Phase::Prepared {
+                        self.mark_work()?;
+                        return self.work_status(Some(previous));
+                    }
+                    let expected = if previous.phase == Phase::Open {
+                        previous.transition.b.clone()
+                    } else {
+                        previous.transition.a.union(&previous.transition.b)
+                    };
+                    if candidate.transition.generation <= previous.transition.generation
+                        || candidate.transition.a != expected
+                    {
+                        return Err("stale or unfinished work transition".into());
+                    }
+                } else if !candidate.transition.a.empty() {
+                    return Err("first work activation requires empty A".into());
+                }
+                let mut target = candidate.clone();
+                target.phase = Phase::Covering;
+                let union = target
+                    .compose(personal.clone())?
+                    .ok_or("missing work coverage")?;
+                normalize(&union)?;
+                union.matcher()?;
+                let mut final_state = candidate.clone();
+                final_state.phase = Phase::Final;
+                if let Some(request) = final_state.compose(personal)? {
+                    normalize(&request)?;
+                    request.matcher()?;
+                }
+                self.layer.prepare_work(&candidate.transition)?;
+                self.mark_work()?;
+                self.persist_work(&candidate)?;
+                return self.work_status(Some(&candidate));
+            }
+            Covered { generation, digest } => (Phase::Covered, generation, digest),
+            Armed { generation, digest } => (Phase::Armed, generation, digest),
+            Final { generation, digest } => (Phase::Final, generation, digest),
+            Open { generation, digest } => (Phase::Open, generation, digest),
+        };
+        let mut work = current.ok_or("no prepared work transition")?;
+        if work.transition.generation != generation || work.digest != digest {
+            return Err("stale work generation or digest".into());
+        }
+        if work.phase != phase {
+            let valid = matches!(
+                (work.phase, phase),
+                (Phase::Prepared | Phase::Covering, Phase::Covered)
+                    | (Phase::Covered, Phase::Armed)
+                    | (Phase::Armed | Phase::Committing, Phase::Final)
+                    | (Phase::Final, Phase::Open)
+            );
+            if !valid {
+                return Err("invalid work phase transition".into());
+            }
+            if matches!(phase, Phase::Covered | Phase::Final) {
+                work.phase = if phase == Phase::Final {
+                    Phase::Committing
+                } else {
+                    Phase::Covering
+                };
+                self.persist_work(&work)?;
+            }
+            if matches!(phase, Phase::Covered | Phase::Final) {
+                self.apply_guard(&work, personal.clone())?;
+            }
+            if self.observed(&work, personal)? != (true, true) {
+                return Err("work address and DNS readback required".into());
+            }
+            if phase == Phase::Armed {
+                self.layer.fence_work_dns()?;
+            }
+            work.phase = phase;
+            self.persist_work(&work)?;
+        }
+        if work.off() {
+            self.unmark_work()?;
+        }
+        self.work_status(Some(&work))
+    }
+
     /// Re-applies the persisted lock; a missing file is not an error.
     pub(super) fn restore(&self) -> Result<(), String> {
         let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(work) = self.work_state()? {
+            return self.apply_guard(&work, self.load()?);
+        }
         match self.load()? {
             Some(request) => self.enforce(&request),
             None => Ok(()),
@@ -893,6 +1351,13 @@ impl SiteLockService {
     /// still coming up; true when it did.
     pub(super) fn heal(&self) -> Result<bool, String> {
         let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(work) = self.work_state()? {
+            let personal = self.load()?;
+            if self.observed(&work, personal.clone()).ok() == Some((true, true)) {
+                return Ok(false);
+            }
+            return self.apply_guard(&work, personal).map(|()| true);
+        }
         let Some(request) = self.load()? else {
             return Ok(false);
         };
@@ -913,6 +1378,9 @@ impl SiteLockService {
     /// Lifts the lock and drops the persisted state; used by uninstall.
     pub(super) fn clear(&self) -> Result<(), String> {
         let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+        if self.work_state()?.is_some_and(|journal| !journal.off()) {
+            return Err("disable strict work protection before cleanup".into());
+        }
         match self.layer.lift() {
             Ok(()) | Err(HostError::Missing) => {}
             Err(HostError::Failed(_, message)) => return Err(message),
@@ -937,8 +1405,21 @@ impl SiteLockService {
             }
         };
         let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
-        if let Err(error) = self.layer.apply(&request, &addresses, Some(matcher)) {
-            return host_response(error);
+        match self.work_state() {
+            Err(e) => return work_failure(e),
+            Ok(Some(work)) if !work.off() => {
+                if let Err(e) = self
+                    .validate_work_edit(&work, &request)
+                    .and_then(|()| self.apply_guard(&work, Some(request.clone())))
+                {
+                    return work_failure(e);
+                }
+            }
+            _ => {
+                if let Err(error) = self.layer.apply(&request, &addresses, Some(matcher)) {
+                    return host_response(error);
+                }
+            }
         }
         if let Err(error) = self.persist(&request) {
             return error_response(
@@ -962,11 +1443,19 @@ impl SiteLockService {
             return unsupported();
         }
         let _guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
-        match self.layer.lift() {
-            Ok(()) => {}
-            // Without nft there is no table to delete unless a lock was persisted.
-            Err(error) if self.state_file().exists() => return host_response(error),
-            Err(_) => {}
+        match self.work_state() {
+            Err(e) => return work_failure(e),
+            Ok(Some(work)) if !work.off() => {
+                if let Err(e) = self.apply_guard(&work, None) {
+                    return work_failure(e);
+                }
+            }
+            _ => match self.layer.lift() {
+                Ok(()) => {}
+                // Without nft there is no table to delete unless a lock was persisted.
+                Err(error) if self.state_file().exists() => return host_response(error),
+                Err(_) => {}
+            },
         }
         if let Err(error) = self.remove_state() {
             return error_response(
@@ -1109,6 +1598,10 @@ async fn blocking(
         }))
 }
 
+fn work_failure(message: String) -> warp::reply::Response {
+    error_response("workPolicyUnavailable", message, StatusCode::CONFLICT)
+}
+
 pub(super) fn routes(
     service: Arc<SiteLockService>,
 ) -> impl Filter<Extract = (warp::reply::Response,), Error = Rejection> + Clone {
@@ -1128,9 +1621,58 @@ pub(super) fn routes(
         .and_then(|service| blocking(service, SiteLockService::delete));
     let get = base
         .and(warp::get())
-        .and(with_service)
+        .and(with_service.clone())
         .and_then(|service| blocking(service, SiteLockService::get));
     put.or(delete).unify().or(get).unify()
+}
+
+pub(super) fn work_routes(
+    service: Arc<SiteLockService>,
+    pid: Option<u32>,
+) -> impl Filter<Extract = (warp::reply::Response,), Error = Rejection> + Clone {
+    let with_service = warp::any().map(move || service.clone());
+    let work = warp::path("work-policy").and(warp::path::end());
+    let get_work = work
+        .and(warp::get())
+        .and(with_service.clone())
+        .and_then(|service| {
+            blocking(service, |s| {
+                let _guard = s.guard.lock().unwrap_or_else(|e| e.into_inner());
+                match s.work_state().and_then(|w| s.work_status(w.as_ref())) {
+                    Ok(status) => json_response(&status, StatusCode::OK),
+                    Err(e) => work_failure(e),
+                }
+            })
+        });
+    let put_work = work
+        .and(warp::put())
+        .and(with_service.clone())
+        .and(warp::body::content_length_limit(work_policy::MAX_BODY))
+        .and(warp::body::json())
+        .and_then(move |service, command| {
+            blocking(service, move |s| {
+                super::hub::managed_work_request(pid, || match s.put_work(command) {
+                    Ok(status) => json_response(&status, StatusCode::OK),
+                    Err(e) => work_failure(e),
+                })
+            })
+        });
+    let check_work = warp::path("work-policy")
+        .and(warp::path("check"))
+        .and(warp::path::end())
+        .and(warp::post())
+        .and(with_service)
+        .and(warp::body::content_length_limit(work_policy::MAX_BODY))
+        .and(warp::body::json())
+        .and_then(move |service, transition| {
+            blocking(service, move |s| {
+                super::hub::managed_work_request(pid, || match s.check_work(transition) {
+                    Ok(status) => json_response(&status, StatusCode::OK),
+                    Err(e) => work_failure(e),
+                })
+            })
+        });
+    get_work.or(put_work).unify().or(check_work).unify()
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -1325,6 +1867,7 @@ mod tests {
         let filter = DnsFilter {
             cgroup,
             redirect: Some(Ipv4Addr::new(198, 18, 0, 2)),
+            tcp: None,
         };
         ruleset(
             &Scope::of(UID),
@@ -2101,5 +2644,565 @@ mod tests {
         let wide = readable_listing(&"é".repeat(40_000));
         assert!(wide.len() <= 64 * 1024);
         assert!(wide.chars().all(|c| c == 'é'));
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod work_tests {
+    use super::*;
+    use work_policy::{Command as Step, Coverage};
+
+    struct PairedHost {
+        service: Arc<SiteLockService>,
+        witnesses: PathBuf,
+        lost: Mutex<BTreeSet<(u64, String)>>,
+        reads: std::sync::atomic::AtomicUsize,
+        failures: Mutex<Vec<String>>,
+    }
+
+    impl PairedHost {
+        async fn serve(
+            self: Arc<Self>,
+            request: warp::hyper::Request<warp::hyper::Body>,
+        ) -> Result<warp::hyper::Response<warp::hyper::Body>, std::io::Error> {
+            use warp::hyper::{Body, Method, Response};
+            if request.uri().path() != "/work-policy" {
+                return Ok(Response::builder().status(404).body(Body::empty()).unwrap());
+            }
+            let put = request.method() == Method::PUT;
+            let body = warp::hyper::body::to_bytes(request.into_body())
+                .await
+                .map_err(std::io::Error::other)?;
+            let host = self.clone();
+            match tokio::task::spawn_blocking(move || host.advance(put, &body)).await {
+                Ok(result) => result,
+                Err(error) => {
+                    self.failures.lock().unwrap().push(error.to_string());
+                    Err(std::io::Error::other(error))
+                }
+            }
+        }
+
+        fn advance(
+            &self,
+            put: bool,
+            body: &[u8],
+        ) -> Result<warp::hyper::Response<warp::hyper::Body>, std::io::Error> {
+            let status = if put {
+                let command: Step = serde_json::from_slice(body).map_err(std::io::Error::other)?;
+                self.service
+                    .put_work(command)
+                    .map_err(std::io::Error::other)?
+            } else {
+                self.reads.fetch_add(1, Ordering::AcqRel);
+                let _guard = self.service.guard.lock().unwrap();
+                self.service
+                    .work_state()
+                    .and_then(|state| self.service.work_status(state.as_ref()))
+                    .map_err(std::io::Error::other)?
+            };
+            let phase = status["journal"]["phase"].as_str().unwrap_or("");
+            let generation = status["journal"]["generation"].as_u64().unwrap_or(0);
+            if put && (phase == "armed" || phase == "final" && generation < 3) {
+                if phase == "armed" && generation == 1 {
+                    super::super::site_lock_dns_udp::probe_reply_confinement(&self.witnesses);
+                }
+                probe_closed_system_dns(&self.witnesses);
+                probe_system_dns(&self.witnesses, "personal.test", true);
+            }
+            if put
+                && matches!(phase, "covered" | "final" | "open")
+                && self
+                    .lost
+                    .lock()
+                    .unwrap()
+                    .insert((generation, phase.to_owned()))
+            {
+                return Err(std::io::Error::other(
+                    "lab dropped an applied phase acknowledgement",
+                ));
+            }
+            Ok(warp::hyper::Response::new(warp::hyper::Body::from(
+                serde_json::to_vec(&status).unwrap(),
+            )))
+        }
+    }
+
+    #[test]
+    #[ignore = "requires the isolated strict work lab and Core test executable"]
+    fn work_runtime_kernel_pair() {
+        use std::net::TcpListener;
+        use warp::hyper::{
+            service::{make_service_fn, service_fn},
+            Server,
+        };
+        let mapping = fs::read_to_string("/proc/self/uid_map").unwrap();
+        let fields: Vec<_> = mapping.split_whitespace().collect();
+        assert!(fields.len() == 3 && fields[0] == "0" && fields[2] == "1");
+        super::super::linux::validate_capabilities(
+            &fs::read_to_string("/proc/self/status").unwrap(),
+        )
+        .unwrap();
+        let directory = PathBuf::from(std::env::var("STRICT_WORK_LAB").unwrap());
+        let core = PathBuf::from(std::env::var("STRICT_WORK_CORE_TEST").unwrap());
+        assert!(core.is_absolute());
+        let scope = Scope::of(17493);
+        let cgroup = if own_cgroup().unwrap().starts_with("system.slice/") {
+            "user.slice"
+        } else {
+            "system.slice"
+        };
+        let service = Arc::new(SiteLockService::with_dns(
+            directory.join("paired-state"),
+            scope.clone(),
+            Box::new(SystemNft),
+            SystemQueue::shared(scope.queue),
+            Some(cgroup.into()),
+        ));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let host = Arc::new(PairedHost {
+            service,
+            witnesses: directory,
+            lost: Mutex::default(),
+            reads: std::sync::atomic::AtomicUsize::new(0),
+            failures: Mutex::default(),
+        });
+        let server_host = host.clone();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = thread::spawn(move || {
+            tokio::runtime::Runtime::new()
+                .unwrap()
+                .block_on(async move {
+                    let make = make_service_fn(move |_| {
+                        let host = server_host.clone();
+                        async move {
+                            Ok::<_, Infallible>(service_fn(move |request| {
+                                host.clone().serve(request)
+                            }))
+                        }
+                    });
+                    Server::from_tcp(listener)
+                        .unwrap()
+                        .serve(make)
+                        .with_graceful_shutdown(async {
+                            let _ = stopped.await;
+                        })
+                        .await
+                        .unwrap();
+                });
+        });
+        let output = Command::new(core)
+            .args([
+                "-test.run",
+                "^TestWorkRuntimeNativeLab$",
+                "-test.v",
+                "-test.timeout",
+                "60s",
+            ])
+            .env("STRICT_WORK_HELPER_ADDRESS", address.to_string())
+            .output()
+            .unwrap();
+        let _ = stop.send(());
+        server.join().unwrap();
+        assert!(
+            output.status.success(),
+            "paired Core failed:\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let failures = host.failures.lock().unwrap();
+        assert!(failures.is_empty(), "phase probe failures: {failures:?}");
+        assert_eq!(host.lost.lock().unwrap().len(), 9);
+        assert!(host.reads.load(Ordering::Acquire) >= 12);
+        eprintln!("{}", String::from_utf8_lossy(&output.stdout));
+    }
+
+    fn system_dns_query(suffix: &str) -> (String, Vec<u8>) {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let id = format!(
+            "{:032x}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let mut query = vec![0, 7, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+        for label in std::iter::once(id.as_str()).chain(suffix.split('.')) {
+            query.push(label.len() as u8);
+            query.extend(label.bytes());
+        }
+        query.extend([0, 0, 1, 0, 1]);
+        (id, query)
+    }
+
+    fn probe_closed_system_dns(directory: &Path) {
+        use std::net::{SocketAddr, SocketAddrV6, UdpSocket};
+        let interface = unsafe { libc::if_nametoindex(c"link3".as_ptr()) };
+        assert_ne!(interface, 0);
+        let scoped = SocketAddr::V6(SocketAddrV6::new(
+            "fe80::53".parse().unwrap(),
+            53,
+            0,
+            interface,
+        ));
+        for destination in [
+            "192.0.2.14:53".parse().unwrap(),
+            "[2001:db8:3::2]:53".parse().unwrap(),
+            scoped,
+        ] {
+            let (id, query) = system_dns_query("work.test");
+            let socket = UdpSocket::bind(if destination.is_ipv4() {
+                "0.0.0.0:0"
+            } else {
+                "[::]:0"
+            })
+            .unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap();
+            socket.connect(destination).unwrap();
+            socket.send(&query).unwrap();
+            let mut reply = [0; 4096];
+            if let Ok(size) = socket.recv(&mut reply) {
+                assert!(
+                    size >= 12 && reply[2] & 0x80 != 0 && reply[3] & 0xf != 0,
+                    "closed work DNS returned a successful answer"
+                );
+            }
+            for name in ["A", "B", "personal"] {
+                assert!(
+                    !fs::read_to_string(directory.join(format!("{name}.jsonl")))
+                        .unwrap()
+                        .contains(&id),
+                    "closed work query reached {name}"
+                );
+            }
+        }
+    }
+
+    fn probe_system_dns(dir: &Path, suffix: &str, allowed: bool) {
+        use std::net::UdpSocket;
+        let (id, query) = system_dns_query(suffix);
+        let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(if allowed { 3 } else { 1 })))
+            .unwrap();
+        socket.send_to(&query, "192.0.2.14:53").unwrap();
+        let mut answer = [0; 512];
+        let response = socket.recv_from(&mut answer);
+        let witness = fs::read_to_string(dir.join("personal.jsonl")).unwrap();
+        assert_eq!(
+            response.is_ok(),
+            allowed,
+            "public resolver reply for {suffix} ({id}, witnessed={})",
+            witness.contains(&id),
+        );
+        assert_eq!(
+            witness.contains(&id),
+            allowed,
+            "public resolver saw {suffix}"
+        );
+    }
+
+    fn probe_system_tcp_dns(dir: &Path) {
+        use std::io::{Read, Write};
+        use std::net::TcpStream;
+        use std::os::fd::AsRawFd;
+        use std::time::Instant;
+        let mut stream = TcpStream::connect("192.0.2.14:53").unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let (personal_id, personal) = system_dns_query("personal.test");
+        let mut frame = (personal.len() as u16).to_be_bytes().to_vec();
+        frame.extend(personal);
+        stream.write_all(&frame[..1]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let mut info: libc::tcp_info = unsafe { std::mem::zeroed() };
+            let mut size = std::mem::size_of_val(&info) as libc::socklen_t;
+            let result = unsafe {
+                libc::getsockopt(
+                    stream.as_raw_fd(),
+                    libc::IPPROTO_TCP,
+                    libc::TCP_INFO,
+                    &mut info as *mut _ as *mut libc::c_void,
+                    &mut size,
+                )
+            };
+            assert_eq!(result, 0);
+            if info.tcpi_unacked == 0 {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "TCP DNS prefix was not acknowledged before the remaining query"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        stream.write_all(&frame[1..]).unwrap();
+        let mut prefix = [0; 2];
+        stream.read_exact(&mut prefix).unwrap();
+        let mut reply = vec![0; usize::from(u16::from_be_bytes(prefix))];
+        stream.read_exact(&mut reply).unwrap();
+        assert!(fs::read_to_string(dir.join("personal.jsonl"))
+            .unwrap()
+            .contains(&personal_id));
+        let (work_id, work) = system_dns_query("a.work.test");
+        stream
+            .write_all(&(work.len() as u16).to_be_bytes())
+            .unwrap();
+        stream.write_all(&work).unwrap();
+        assert!(
+            stream.read_exact(&mut prefix).is_err(),
+            "dead Core unexpectedly answered a work query"
+        );
+        assert!(
+            !fs::read_to_string(dir.join("personal.jsonl"))
+                .unwrap()
+                .contains(&work_id),
+            "a later work query in a personal TCP stream escaped"
+        );
+    }
+
+    #[test]
+    #[ignore = "requires the isolated strict work lab"]
+    fn work_guard_kernel_readback_and_recovery() {
+        let mapping = fs::read_to_string("/proc/self/uid_map").unwrap();
+        let fields: Vec<_> = mapping.split_whitespace().collect();
+        assert!(
+            fields.len() == 3 && fields[0] == "0" && fields[2] == "1",
+            "native work tests require the isolated user/network namespace"
+        );
+        let dir = PathBuf::from(std::env::var("STRICT_WORK_LAB").unwrap()).join("state");
+        let tun = "rc-work-test";
+        let interface_id = fs::read_to_string(format!("/sys/class/net/{tun}/ifindex"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let scope = Scope::of(17493);
+        let queue = SystemQueue::shared(scope.queue);
+        let witnesses = dir.parent().unwrap();
+        let has_witness = witnesses.join("personal.ready").exists();
+        let cgroup = if has_witness {
+            Some(
+                if own_cgroup().unwrap().starts_with("system.slice/") {
+                    "user.slice"
+                } else {
+                    "system.slice"
+                }
+                .to_owned(),
+            )
+        } else {
+            own_cgroup()
+        };
+        let service = || {
+            SiteLockService::with_dns(
+                dir.clone(),
+                scope.clone(),
+                Box::new(SystemNft),
+                queue.clone(),
+                cgroup.clone(),
+            )
+        };
+        let mut service_instance = service();
+        let a = Coverage {
+            addresses: vec!["192.0.2.75/32".into()],
+            suffixes: vec!["a.work.test".into()],
+        };
+        let b = Coverage {
+            addresses: vec!["2001:db8::/64".into()],
+            suffixes: vec!["b.work.test".into()],
+        };
+        let mut previous = Coverage::default();
+        for (i, next) in [a.clone(), b, Coverage::default()].into_iter().enumerate() {
+            let generation = i as u64 + 1;
+            let transition = Transition {
+                generation,
+                tun: tun.into(),
+                interface_id,
+                resolver: "198.19.0.2".parse().unwrap(),
+                a: previous.clone(),
+                b: next.clone(),
+                peer_digest: if next.empty() {
+                    String::new()
+                } else {
+                    "a".repeat(64)
+                },
+            };
+            let status = service_instance
+                .put_work(Step::Prepared { transition })
+                .unwrap();
+            let digest = status["journal"]["digest"].as_str().unwrap().to_owned();
+            assert!(dir.join(MARKER).is_file());
+            assert!(service_instance
+                .put_work(Step::Open {
+                    generation,
+                    digest: digest.clone()
+                })
+                .is_err());
+            service_instance
+                .put_work(Step::Covered {
+                    generation,
+                    digest: digest.clone(),
+                })
+                .unwrap();
+            let replay = service_instance
+                .put_work(Step::Covered {
+                    generation,
+                    digest: digest.clone(),
+                })
+                .unwrap();
+            assert_eq!(replay["address"], true);
+            assert_eq!(replay["dns"], true);
+            if has_witness && i == 0 {
+                probe_system_dns(witnesses, "personal.test", true);
+                probe_system_dns(witnesses, "a.work.test", false);
+                probe_system_tcp_dns(witnesses);
+            }
+            let work = service_instance.work_state().unwrap().unwrap();
+            queue.set_matcher(Arc::default());
+            assert_eq!(
+                service_instance
+                    .observed(&work, service_instance.load().unwrap())
+                    .unwrap(),
+                (true, false)
+            );
+            assert!(service_instance
+                .put_work(Step::Armed {
+                    generation,
+                    digest: digest.clone()
+                })
+                .is_err());
+            service_instance = service();
+            service_instance.restore().unwrap();
+            let personal = SiteLockRequest {
+                tun: tun.into(),
+                addresses: vec!["203.0.113.0/24".into()],
+                ..Default::default()
+            };
+            assert_eq!(
+                service_instance.put(personal.clone()).status(),
+                StatusCode::OK
+            );
+            assert_eq!(service_instance.delete().status(), StatusCode::OK);
+            assert_eq!(
+                service_instance.observed(&work, None).unwrap(),
+                (true, true)
+            );
+            SystemNft::run(&["flush", "chain", "inet", &scope.table, "forward"], None).unwrap();
+            assert_eq!(
+                service_instance.observed(&work, None).unwrap(),
+                (false, false)
+            );
+            assert!(service_instance.heal().unwrap());
+            service_instance
+                .put_work(Step::Armed {
+                    generation,
+                    digest: digest.clone(),
+                })
+                .unwrap();
+            assert_eq!(
+                service_instance.put(personal.clone()).status(),
+                StatusCode::OK
+            );
+            service_instance
+                .put_work(Step::Final {
+                    generation,
+                    digest: digest.clone(),
+                })
+                .unwrap();
+            service_instance
+                .put_work(Step::Open { generation, digest })
+                .unwrap();
+            assert_eq!(dir.join(MARKER).exists(), !next.empty());
+            assert_eq!(service_instance.load().unwrap(), Some(personal));
+            previous = next;
+        }
+        let transition = Transition {
+            generation: 4,
+            tun: tun.into(),
+            interface_id,
+            resolver: "198.19.0.2".parse().unwrap(),
+            a: Coverage::default(),
+            b: a.clone(),
+            peer_digest: "a".repeat(64),
+        };
+        let prepared = service_instance
+            .put_work(Step::Prepared { transition })
+            .unwrap();
+        let digest = prepared["journal"]["digest"].as_str().unwrap().to_owned();
+        service_instance
+            .put_work(Step::Covered {
+                generation: 4,
+                digest,
+            })
+            .unwrap();
+        assert!(Command::new("ip")
+            .args(["link", "delete", tun])
+            .status()
+            .unwrap()
+            .success());
+        let off = Transition {
+            generation: 5,
+            tun: tun.into(),
+            interface_id,
+            resolver: "198.19.0.2".parse().unwrap(),
+            a,
+            b: Coverage::default(),
+            peer_digest: String::new(),
+        };
+        let prepared = service_instance
+            .put_work(Step::Prepared { transition: off })
+            .unwrap();
+        let digest = prepared["journal"]["digest"].as_str().unwrap().to_owned();
+        let covered = service_instance
+            .put_work(Step::Covered {
+                generation: 5,
+                digest: digest.clone(),
+            })
+            .unwrap();
+        assert_eq!(covered["address"], true);
+        assert_eq!(covered["dns"], true);
+        if has_witness {
+            probe_system_dns(witnesses, "personal.test", true);
+            probe_system_dns(witnesses, "a.work.test", false);
+        }
+        service_instance
+            .put_work(Step::Armed {
+                generation: 5,
+                digest: digest.clone(),
+            })
+            .unwrap();
+        service_instance
+            .put_work(Step::Final {
+                generation: 5,
+                digest: digest.clone(),
+            })
+            .unwrap();
+        service_instance
+            .put_work(Step::Open {
+                generation: 5,
+                digest,
+            })
+            .unwrap();
+        assert!(!dir.join(MARKER).exists());
+        assert!(service_instance.load().unwrap().is_some());
+        service_instance = service();
+        service_instance.restore().unwrap();
+        assert!(!dir.join(MARKER).exists());
+        let disabled = service_instance.work_state().unwrap().unwrap();
+        assert_eq!(
+            service_instance
+                .observed(&disabled, service_instance.load().unwrap())
+                .unwrap(),
+            (true, true)
+        );
     }
 }

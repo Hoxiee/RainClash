@@ -11,6 +11,7 @@ import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/action.dart';
 import 'package:rainclash/providers/app.dart';
 import 'package:rainclash/providers/config.dart';
+import 'package:rainclash/work/repository.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:riverpod/riverpod.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/preferences.dart';
+import '../work/fixture.dart';
 
 final _wallpaperPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -84,6 +86,65 @@ void main() {
   Map<String, Object?> configMapOf(ProviderContainer container) =>
       jsonDecode(jsonEncode(container.read(configProvider).toJson()))
           as Map<String, Object?>;
+
+  for (final strategy in RestoreStrategy.values) {
+    for (final option in RestoreOption.values) {
+      test(
+        'work restore with $strategy / $option preserves local admission',
+        () async {
+          final container = buildContainer();
+          container
+              .read(appSettingProvider.notifier)
+              .update((state) => state.copyWith(restoreStrategy: strategy));
+          final local = await WorkNetworkRepository(
+            testDatabase,
+            MemoryWorkKeyStore(),
+          ).importWireGuard(name: 'Local', source: workConfigSource());
+          final registration =
+              (await testDatabase.workNetworksDao.registrations(
+                local.id,
+              )).single;
+          final intent = WorkIntent(
+            transition: WorkTransition(
+              generation: 7,
+              tun: 'RainClash',
+              interfaceId: 9,
+              resolver: '198.19.0.2',
+              a: const WorkCoverage(),
+              b: local.config.coverage,
+              peerDigest: workPeerDigest,
+            ),
+            requestedAtMillis: 3,
+            networkId: local.id,
+            deviceId: registration.id,
+            networkRevision: local.revision,
+          );
+          await testDatabase.workNetworksDao.prepareIntent(intent);
+          final carried = local.copyWith(name: 'Restored');
+          final data = MigrationData(workNetworks: [carried]);
+          await actionOf(container).applyRestore(data, option);
+          await actionOf(container).applyRestore(data, option);
+          expect(await testDatabase.workNetworksDao.get(local.id), local);
+          expect(await testDatabase.workNetworksDao.intent(), intent);
+          expect(await testDatabase.workNetworksDao.registrations(local.id), [
+            registration,
+          ]);
+          final stored = await testDatabase.workNetworksDao.query().get();
+          if (option == RestoreOption.onlyProfiles) {
+            expect(stored, [local]);
+          } else {
+            expect(stored, hasLength(2));
+            final restored = stored.singleWhere((item) => item.id != local.id);
+            expect(restored.name, carried.name);
+            expect(
+              await testDatabase.workNetworksDao.registrations(restored.id),
+              isEmpty,
+            );
+          }
+        },
+      );
+    }
+  }
 
   group('backup and restore round trip', () {
     late Directory kept;
@@ -602,13 +663,18 @@ void main() {
 
     test('keeps the bound WebDAV account when the backup has none', () async {
       final configMap = configMapOf(buildContainer());
+      final workNetwork = await WorkNetworkRepository(
+        testDatabase,
+        MemoryWorkKeyStore(),
+      ).importWireGuard(name: 'Local', source: workConfigSource());
       const dav = DAVProps(uri: 'https://dav.example', user: 'me');
       final target = buildContainer();
       target.read(davSettingProvider.notifier).value = dav;
 
-      await actionOf(
-        target,
-      ).applyRestore(MigrationData(configMap: configMap), RestoreOption.all);
+      await actionOf(target).applyRestore(
+        MigrationData(configMap: configMap, workNetworks: [workNetwork]),
+        RestoreOption.all,
+      );
 
       expect(target.read(davSettingProvider), dav);
     });

@@ -31,9 +31,11 @@ Android lib mode:
   before the process is connected and reports a lost core so `ServiceController` can tear the VPN down. The binding
   lasts for the UI process, not a VPN run: provider, delay and subscription calls made while stopped still reach the
   same initialized core, and only process death ends it. A foreground VPN/proxy/Telegram run also starts
-  `CoreService` through `CoreBridge.hold`; the started service keeps the core process independent of the UI task, and
-  `releaseHold` returns it to its ordinary lifetime when the last consumer stops. `CoreService` stops itself when its
-  last client unbinds, so a started core cannot outlive the UI process as an orphan.
+  `CoreService` through `CoreBridge.hold`; while held it is a special-use foreground service, because some OEM task
+  cleaners kill a merely started private-process service when the task is removed. The last `releaseHold` clears that
+  notification and returns the service to its ordinary bound lifetime; the binding stays for the UI process, and
+  `CoreService` stops itself when its last client unbinds, so a started core cannot outlive the UI process as an
+  orphan.
 - `Core.kt` is the only caller of the generated `Mobile` class, and only `CoreService` calls `Core.kt`; no UI-process
   code loads `libclash.so`. Flutter still crosses MethodChannels through `lib/plugins/service.dart` and Android's
   `ServicePlugin`: `${packageName}/service` for lifecycle commands and Core events, `${packageName}/core` for Core
@@ -559,8 +561,8 @@ force or is being asked again. The mechanism has three parts.
   update, and a mode switch. `handleChangeProxy` re-reads the picks under `selectMu` and answers
   `ChangeProxyResult{changed}`, so the connection reset only runs when the pick moved. A health check moving a
   URLTest pick has no mihomo hook, so the picks are polled every second while the host watches (`watchRoute(true)`)
-  and the listeners are up; the same poll notices a provider or rule set that updated in the background, which in
-  this fork includes every provider an apply loads, since `loadProvider` returns before they finish. Every probe answer
+  and the listeners are up; the same poll notices background provider and rule-set updates. During apply, proxy
+  providers can still load in the background, but initial rule-provider loads finish before `OnRunning`. Every probe answer
   carries the counters it started under and its hits: each host it dialed, the proxy it was pinned to, and the exit
   it left through, read off the tracked chain or, for a connection that never reached the tracker, matched again.
   An exit is the last hop with its server address, or a load balancer, which spreads connections without the route

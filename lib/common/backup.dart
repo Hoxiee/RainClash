@@ -8,8 +8,10 @@ import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/migration.dart';
 import 'package:rainclash/database/database.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/work/validation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 enum BackupFailure { invalid, newerVersion }
 
@@ -134,25 +136,49 @@ Future<void> writeBackupArchive({
   required String homeDirPath,
   required Iterable<String> entries,
 }) async {
-  final encoder = ZipFileEncoder()..create(archivePath);
+  final staging = await Directory.systemTemp.createTemp(
+    'rainclash-public-backup-',
+  );
   try {
-    encoder.addArchiveFile(
-      ArchiveFile.string(configJsonName, json.encode(configMap)),
-    );
-    await encoder.addFile(File(databaseSnapshotPath), backupDatabaseName);
-    for (final entry in entries) {
-      final file = File(BackupEntries.resolve(homeDirPath, entry));
-      if (entry.startsWith('wallpapers/') &&
-          await FileSystemEntity.type(file.path, followLinks: false) !=
-              FileSystemEntityType.file) {
-        throw const BackupException(BackupFailure.invalid);
+    final snapshot = await File(
+      databaseSnapshotPath,
+    ).copy(join(staging.path, backupDatabaseName));
+    final raw = sqlite.sqlite3.open(snapshot.path);
+    try {
+      final tables = raw
+          .select("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .map((row) => row['name'])
+          .toSet();
+      raw.execute('PRAGMA secure_delete = ON');
+      for (final table in ['work_intents', 'work_device_registrations']) {
+        if (tables.contains(table)) raw.execute('DELETE FROM $table');
       }
-      if (await file.exists()) {
-        await encoder.addFile(file, entry);
+      raw.execute('VACUUM');
+    } finally {
+      raw.close();
+    }
+    final encoder = ZipFileEncoder()..create(archivePath);
+    try {
+      encoder.addArchiveFile(
+        ArchiveFile.string(configJsonName, json.encode(configMap)),
+      );
+      await encoder.addFile(snapshot, backupDatabaseName);
+      for (final entry in entries) {
+        final file = File(BackupEntries.resolve(homeDirPath, entry));
+        if (entry.startsWith('wallpapers/') &&
+            await FileSystemEntity.type(file.path, followLinks: false) !=
+                FileSystemEntityType.file) {
+          throw const BackupException(BackupFailure.invalid);
+        }
+        if (await file.exists()) {
+          await encoder.addFile(file, entry);
+        }
       }
+    } finally {
+      await encoder.close();
     }
   } finally {
-    await encoder.close();
+    await staging.delete(recursive: true);
   }
 }
 
@@ -224,6 +250,7 @@ Future<MigrationData> readBackupArchive({
       database.customProxiesDao.query().get(),
       database.proxyDialers.readable((row) => row.toProxyDialer()).get(),
       database.proxyChainsDao.all().get(),
+      _readWorkBackup(database),
     ]);
     return MigrationData(
       configMap: configMap,
@@ -236,9 +263,29 @@ Future<MigrationData> readBackupArchive({
       customProxies: results[6].cast<CustomProxy>(),
       proxyDialers: results[7].cast<ProxyDialer>(),
       proxyChains: results[8].cast<ProxyChain>(),
+      workNetworks: results[9].cast<WorkNetwork>(),
     );
   } finally {
     await database.close();
+  }
+}
+
+Future<List<WorkNetwork>> _readWorkBackup(Database database) async {
+  try {
+    final networks = await database.workNetworksDao.query().get();
+    for (final network in networks) {
+      validateWorkConfig(network.config);
+      if (network.name.trim().isEmpty || network.name.length > 256) {
+        throw const BackupException(BackupFailure.invalid);
+      }
+    }
+    return networks;
+  } on WorkInputException {
+    throw const BackupException(BackupFailure.invalid);
+  } on FormatException {
+    throw const BackupException(BackupFailure.invalid);
+  } on TypeError {
+    throw const BackupException(BackupFailure.invalid);
   }
 }
 

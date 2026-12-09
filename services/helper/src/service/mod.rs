@@ -17,6 +17,10 @@ pub mod peer;
 pub mod site_lock;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod site_lock_dns;
+#[cfg(target_os = "linux")]
+mod site_lock_dns_tcp;
+#[cfg(target_os = "linux")]
+mod site_lock_dns_udp;
 #[cfg(any(windows, test))]
 #[cfg_attr(not(all(windows, feature = "windows-service")), allow(dead_code))]
 mod site_lock_windows;
@@ -26,3 +30,8 @@ pub mod windows;
 mod windows_install;
 #[cfg(any(all(feature = "windows-service", target_os = "windows"), test))]
 pub mod windows_layout;
+#[cfg(target_os = "linux")]
+mod work_nft;
+mod work_policy;
+#[cfg(target_os = "linux")]
+mod work_store;

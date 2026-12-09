@@ -9,6 +9,7 @@ import 'package:rainclash/views/config/network.dart';
 import 'package:rainclash/views/config/routing.dart';
 import 'package:rainclash/views/config/scripts.dart';
 import 'package:rainclash/views/telegram_proxy.dart';
+import 'package:rainclash/views/work_networks.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'rules.dart';
@@ -63,6 +64,15 @@ class AdvancedConfigView extends StatelessWidget {
               generateSection(
                 title: appLocalizations.rcxTitle,
                 items: [
+                  if (system.isWindows || system.isLinux)
+                    SettingTarget(
+                      spec: advancedToolSettings[3],
+                      child: ListItem.open(
+                        title: Text(appLocalizations.workTitle),
+                        leading: const GlyphIcon(AppGlyphs.lock),
+                        widget: const WorkNetworksView(),
+                      ),
+                    ),
                   ListItem.open(
                     title: Text(appLocalizations.rcxScenarios),
                     leading: const GlyphIcon(AppGlyphs.shuffle),
@@ -115,5 +125,12 @@ final advancedToolSettings = <SettingSpec>[
     title: (l) => l.script,
     keywords: ['script'],
     condition: SettingCondition.always,
+  ),
+  SettingSpec(
+    id: 'advanced.workNetworks',
+    page: ToolPage.advanced,
+    title: (l) => l.workTitle,
+    keywords: ['WireGuard', 'work', 'corporate'],
+    condition: SettingCondition.linuxOrWindows,
   ),
 ];

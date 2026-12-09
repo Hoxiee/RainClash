@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,6 +67,7 @@ type Config struct {
 	DisableSecure bool
 	// CFFetch downloads the hosted domain list; nil means CFDomainsURL over plain HTTPS.
 	CFFetch CFFetchFunc
+	Resolve ResolveFunc
 	Logf    func(format string, args ...any)
 
 	holdUnavailable time.Duration
@@ -226,6 +228,9 @@ func Start(config Config) (*Relay, error) {
 	r.pool = newWSPool(r)
 	r.SetOutbound(config.Outbound)
 	r.cf.setUser(config.CFDomains)
+	if r.config.Resolve == nil {
+		r.config.Resolve = NewResolver(http.DefaultClient, net.DefaultResolver.LookupHost)
+	}
 	if r.config.CFFetch == nil {
 		r.config.CFFetch = fetchCFDomains
 	}

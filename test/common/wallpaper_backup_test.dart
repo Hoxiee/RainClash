@@ -3,8 +3,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:drift/native.dart';
 import 'package:rainclash/common/backup.dart';
 import 'package:rainclash/common/wallpaper_store.dart';
+import 'package:rainclash/database/database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 
@@ -25,13 +27,20 @@ void main() {
     if (await root.exists()) await root.delete(recursive: true);
   });
 
+  Future<File> snapshot() async {
+    final file = File(join(root.path, 'database.sqlite'));
+    final database = Database(NativeDatabase(file));
+    await database.customSelect('SELECT 1').get();
+    await database.close();
+    return file;
+  }
+
   test('backs up only named files from the wallpaper library', () async {
     const name = '0123456789abcdef0123456789abcdef.png';
     final wallpapers = Directory(join(home.path, 'wallpapers'))..createSync();
     File(join(wallpapers.path, name)).writeAsBytesSync(_png);
     File(join(wallpapers.path, 'unlisted.png')).writeAsBytesSync(_png);
-    final database = File(join(root.path, 'database.sqlite'))
-      ..writeAsBytesSync([1]);
+    final database = await snapshot();
     final archive = join(root.path, 'backup.zip');
     await writeBackupArchive(
       archivePath: archive,
@@ -60,8 +69,7 @@ void main() {
     );
     final wallpapers = Directory(join(home.path, 'wallpapers'))..createSync();
     File(join(wallpapers.path, name)).writeAsBytesSync(svg);
-    final database = File(join(root.path, 'database.sqlite'))
-      ..writeAsBytesSync([1]);
+    final database = await snapshot();
     final archive = join(root.path, 'backup.zip');
     await writeBackupArchive(
       archivePath: archive,

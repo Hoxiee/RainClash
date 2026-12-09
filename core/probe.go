@@ -5,19 +5,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/metacubex/http"
-	"github.com/metacubex/tls"
 	"io"
 	"net"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/metacubex/http"
 	N "github.com/metacubex/mihomo/common/net"
 	"github.com/metacubex/mihomo/component/ca"
+	"github.com/metacubex/mihomo/component/egress"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
+	"github.com/metacubex/tls"
 )
 
 const (
@@ -74,6 +75,7 @@ func (d *probeDialer) dial(ctx context.Context, _ string, address string) (net.C
 	if err != nil {
 		return nil, err
 	}
+	metadata.EgressDomain = egress.FromContext(ctx)
 	attempt := d.track(address)
 	if d.proxy != nil {
 		conn, err := d.proxy.DialContext(ctx, metadata)

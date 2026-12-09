@@ -14,7 +14,7 @@ import (
 
 	"core/telegram"
 
-	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/egress"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
@@ -61,6 +61,8 @@ var telegramProxy struct {
 	targets       []string
 	lastError     string
 	appliedSeq    uint64
+	desired       TelegramProxyParams
+	retired       bool
 }
 
 func handleSetTelegramProxy(call *MethodCall) (any, error) {
@@ -75,10 +77,20 @@ func applyTelegramProxy(params TelegramProxyParams, seq uint64) TelegramProxySta
 	p := &telegramProxy
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return applyTelegramProxyLocked(params, seq)
+}
+
+func applyTelegramProxyLocked(params TelegramProxyParams, seq uint64) TelegramProxyState {
+	p := &telegramProxy
 	if seq < p.appliedSeq {
 		return telegramProxyStateLocked()
 	}
 	p.appliedSeq = seq
+	params.Endpoints = slices.Clone(params.Endpoints)
+	params.CFDomains = slices.Clone(params.CFDomains)
+	params.CFWorkerDomains = slices.Clone(params.CFWorkerDomains)
+	params.Targets = slices.Clone(params.Targets)
+	p.desired, p.retired = params, false
 	p.lastError = ""
 	if !params.Enabled {
 		stopTelegramProxyLocked()
@@ -117,6 +129,7 @@ func applyTelegramProxy(params TelegramProxyParams, seq uint64) TelegramProxySta
 		return telegramProxyStateLocked()
 	}
 	stopTelegramProxyLocked()
+	network := newTelegramNetwork()
 	relay, err := telegram.Start(telegram.Config{
 		Listen:          net.JoinHostPort("127.0.0.1", strconv.Itoa(params.Port)),
 		Secret:          secret,
@@ -128,10 +141,10 @@ func applyTelegramProxy(params TelegramProxyParams, seq uint64) TelegramProxySta
 		Targets:         targets,
 		DisableSecure:   params.DisableSecure,
 		TestDC:          params.TestDC,
-		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-			return dialer.DialContext(ctx, network, address)
-		},
-		Outbound: dialTelegramOutbound(params.Outbound),
+		Dial:            network.dial,
+		Resolve:         network.resolve,
+		CFFetch:         network.fetch,
+		Outbound:        dialTelegramOutbound(params.Outbound),
 		Logf: func(format string, args ...any) {
 			log.Debugln("[Telegram] "+format, args...)
 		},
@@ -278,16 +291,23 @@ func dialTelegramOutbound(name string) telegram.OutboundFunc {
 	if name == "" {
 		return nil
 	}
-	return func(ctx context.Context, address string) (net.Conn, error) {
-		metadata, err := probeMetadata(address)
-		if err != nil {
-			return nil, err
-		}
-		proxy, err := telegramOutbound(name, metadata)
-		if err != nil {
-			return nil, err
-		}
-		return proxy.DialContext(ctx, metadata)
+	domain := egress.Snapshot()
+	return func(ctx context.Context, address string) (connection net.Conn, err error) {
+		err = egress.Run(domain, func(context.Context) error {
+			var err error
+			metadata, err := probeMetadata(address)
+			if err != nil {
+				return err
+			}
+			metadata.EgressDomain = domain
+			proxy, err := telegramOutbound(name, metadata)
+			if err != nil {
+				return err
+			}
+			connection, err = proxy.DialContext(egress.WithDomain(ctx, domain), metadata)
+			return err
+		})
+		return
 	}
 }
 
@@ -318,4 +338,28 @@ func handleTelegramProxySelfTest(dc int16) string {
 		return testErr.Error()
 	}
 	return ""
+}
+
+func retireTelegramTransport() {
+	p := &telegramProxy
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.relay != nil {
+		p.retired = true
+		stopTelegramProxyLocked()
+	}
+}
+
+func stageTelegramTransport() error {
+	p := &telegramProxy
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.retired {
+		return nil
+	}
+	state := applyTelegramProxyLocked(p.desired, p.appliedSeq)
+	if state.Error != "" {
+		return errors.New(state.Error)
+	}
+	return nil
 }

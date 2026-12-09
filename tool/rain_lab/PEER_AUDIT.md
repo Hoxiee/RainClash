@@ -1,5 +1,8 @@
 # Xray-specific surfaces of rain-core, tested against real Xray peers
 
+Historical observations, not current automated regression evidence. Temporary
+fixtures below are not retained; see [RESULTS.md](RESULTS.md) for current scope.
+
 Date: 2026-12-01. Repo untouched (read-only). All work under `/tmp/xraylab`.
 Core under test: `core/mihomo` @ `0455d0d2`, loaded through the repo harness
 (`tool/rain_lab/harness/lab_harness_test.go`, prebuilt `/tmp/rainlab/lab.test`)

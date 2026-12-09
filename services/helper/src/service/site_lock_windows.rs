@@ -198,6 +198,7 @@ pub(super) use system::WindowsLayer;
 
 #[cfg(windows)]
 pub(super) mod system {
+    mod work;
     use super::*;
     use crate::service::site_lock::{
         fake_prefixes, readable_listing, HostError, HostLayer, HostState,
@@ -465,55 +466,66 @@ pub(super) mod system {
             self.transaction(|| {
                 self.ensure_objects()?;
                 self.delete_filters()?;
-                if let Some(mut luid) = luid {
-                    for layer in LAYERS {
-                        // SAFETY: an all-zero condition is valid before its fields are set.
-                        let mut condition: FWPM_FILTER_CONDITION0 = unsafe { zeroed() };
-                        condition.fieldKey = FWPM_CONDITION_IP_LOCAL_INTERFACE;
-                        condition.matchType = FWP_MATCH_EQUAL;
-                        condition.conditionValue.r#type = FWP_UINT64;
-                        condition.conditionValue.Anonymous.uint64 = &mut luid;
-                        self.add_filter(layer, true, std::slice::from_mut(&mut condition))?;
-                    }
-                }
-                for block in plan.blocks() {
-                    let (mut v4, mut v6): (Vec<_>, Vec<_>) = match block.ranges {
-                        Ranges::V4(chunk) => (
-                            chunk
-                                .iter()
-                                .map(|&(addr, mask)| FWP_V4_ADDR_AND_MASK { addr, mask })
-                                .collect(),
-                            Vec::new(),
-                        ),
-                        Ranges::V6(chunk) => (
-                            Vec::new(),
-                            chunk
-                                .iter()
-                                .map(|&(addr, prefix)| FWP_V6_ADDR_AND_MASK {
-                                    addr,
-                                    prefixLength: prefix,
-                                })
-                                .collect(),
-                        ),
-                    };
-                    let layer = LAYERS[usize::from(v4.is_empty())];
-                    let mut conditions: Vec<_> =
-                        v4.iter_mut()
-                            .map(|mask| remote(FWP_V4_ADDR_MASK, |value| value.v4AddrMask = mask))
-                            .chain(v6.iter_mut().map(|mask| {
-                                remote(FWP_V6_ADDR_MASK, |value| value.v6AddrMask = mask)
-                            }))
-                            .chain(
-                                block
-                                    .interface_types
-                                    .iter()
-                                    .map(|&kind| interface_type(kind)),
-                            )
-                            .collect();
-                    self.add_filter(layer, false, &mut conditions)?;
-                }
-                Ok(())
+                Self::visit_filters(plan, luid, |layer, permit, conditions| {
+                    self.add_filter(layer, permit, conditions)
+                })
             })
+        }
+
+        fn visit_filters(
+            plan: &FilterPlan,
+            luid: Option<u64>,
+            mut visit: impl FnMut(GUID, bool, &mut [FWPM_FILTER_CONDITION0]) -> Result<(), String>,
+        ) -> Result<(), String> {
+            if let Some(mut luid) = luid {
+                for layer in LAYERS {
+                    // SAFETY: an all-zero condition is valid before its fields are set.
+                    let mut condition: FWPM_FILTER_CONDITION0 = unsafe { zeroed() };
+                    condition.fieldKey = FWPM_CONDITION_IP_LOCAL_INTERFACE;
+                    condition.matchType = FWP_MATCH_EQUAL;
+                    condition.conditionValue.r#type = FWP_UINT64;
+                    condition.conditionValue.Anonymous.uint64 = &mut luid;
+                    visit(layer, true, std::slice::from_mut(&mut condition))?;
+                }
+            }
+            for block in plan.blocks() {
+                let (mut v4, mut v6): (Vec<_>, Vec<_>) = match block.ranges {
+                    Ranges::V4(chunk) => (
+                        chunk
+                            .iter()
+                            .map(|&(addr, mask)| FWP_V4_ADDR_AND_MASK { addr, mask })
+                            .collect(),
+                        Vec::new(),
+                    ),
+                    Ranges::V6(chunk) => (
+                        Vec::new(),
+                        chunk
+                            .iter()
+                            .map(|&(addr, prefix)| FWP_V6_ADDR_AND_MASK {
+                                addr,
+                                prefixLength: prefix,
+                            })
+                            .collect(),
+                    ),
+                };
+                let layer = LAYERS[usize::from(v4.is_empty())];
+                let mut conditions: Vec<_> = v4
+                    .iter_mut()
+                    .map(|mask| remote(FWP_V4_ADDR_MASK, |value| value.v4AddrMask = mask))
+                    .chain(
+                        v6.iter_mut()
+                            .map(|mask| remote(FWP_V6_ADDR_MASK, |value| value.v6AddrMask = mask)),
+                    )
+                    .chain(
+                        block
+                            .interface_types
+                            .iter()
+                            .map(|&kind| interface_type(kind)),
+                    )
+                    .collect();
+                visit(layer, false, &mut conditions)?;
+            }
+            Ok(())
         }
 
         pub(in crate::service) fn lift(&self) -> Result<(), String> {
@@ -832,6 +844,36 @@ pub(super) mod system {
                 summary,
             });
             Ok(())
+        }
+
+        fn prepare_work(
+            &self,
+            transition: &crate::service::work_policy::Transition,
+        ) -> Result<(), String> {
+            work::prepare(transition)
+        }
+
+        fn apply_work(
+            &self,
+            work_state: &crate::service::work_policy::Journal,
+            request: &SiteLockRequest,
+            addresses: &Addresses,
+        ) -> Result<(), String> {
+            work::apply(work_state, request, addresses)
+        }
+
+        fn work_layers(
+            &self,
+            work_state: &crate::service::work_policy::Journal,
+            request: &SiteLockRequest,
+        ) -> Result<(bool, bool), String> {
+            work::layers(work_state, request)
+        }
+
+        fn work_absent(&self) -> Result<bool, String> {
+            Ok(Engine::open(&SITE_LOCK)?.count()? == 0
+                && ours(LOCAL_RULES)? == 0
+                && ours(POLICY_RULES)? == 0)
         }
 
         fn holds(&self, request: &SiteLockRequest, _addresses: &Addresses) -> Result<bool, String> {

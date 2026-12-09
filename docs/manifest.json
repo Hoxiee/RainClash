@@ -161,7 +161,8 @@
           },
           "pages": [
             "README.md",
-            "kill-switch.md"
+            "kill-switch.md",
+            "work.md"
           ]
         }
       ]

@@ -9,6 +9,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "hotkey_channel.h"
+#include "work_key_store.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -88,10 +89,10 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
-  self->hotkeys = new HotkeyChannel(
-      GTK_APPLICATION(application),
-      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
-      gtk_widget_get_display(GTK_WIDGET(view)));
+  auto* messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  register_work_key_store(messenger);
+  self->hotkeys = new HotkeyChannel(GTK_APPLICATION(application), messenger,
+                                    gtk_widget_get_display(GTK_WIDGET(view)));
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

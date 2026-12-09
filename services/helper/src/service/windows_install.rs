@@ -97,10 +97,13 @@ pub(super) fn upgrade() -> Result<()> {
 
 pub(super) fn uninstall() -> Result<()> {
     let _lock = InstallLock::acquire(INSTALL_MUTEX)?;
+    let root = install_root_path().context(InstallFailure::BundleInvalid)?;
+    super::work_policy::require_disabled(&root).map_err(anyhow::Error::msg)?;
     {
         let manager = open_manager(ServiceManagerAccess::CONNECT)?;
         remove_service(&manager).context(InstallFailure::ServiceFailed)?;
     }
+    super::work_policy::require_disabled(&root).map_err(anyhow::Error::msg)?;
     // Persistent filters and NRPT rules outlive the service and would keep blocking.
     if let Err(error) = SiteLockService::system().clear() {
         eprintln!("RainClash Service stopped; site lock cleanup failed: {error}");
@@ -108,7 +111,6 @@ pub(super) fn uninstall() -> Result<()> {
     if let Err(error) = KillSwitchService::system().clear() {
         eprintln!("RainClash Service stopped; kill switch cleanup failed: {error}");
     }
-    let root = install_root_path().context(InstallFailure::BundleInvalid)?;
     match fs::symlink_metadata(&root) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error).context("inspect the install root"),

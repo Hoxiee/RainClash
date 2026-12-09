@@ -651,7 +651,8 @@ A version changes only through `tool/release.sh prepare`, and a tag only through
 skill (`.agents/skills/release/SKILL.md`) owns the workflow and the writing rules. Every tag ships
 `release_notes/<tag>.md` (the GitHub page and `CHANGELOG.md`) and `release_summaries/<tag>.json` (the update sheet),
 committed together with the bump as `chore(release): prepare <tag>`. `CHANGELOG.md` is generated; never edit it by
-hand. A feature task never bumps the version or writes release files.
+hand. A feature task never bumps the version or writes release files. Fixes for a shipped minor line are backported
+from `dev` to its `release/X.Y` branch and released from there; see `.agents/maintenance-branches.md`.
 
 ## Migrations
 

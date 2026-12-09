@@ -58,10 +58,33 @@ runner removes old probe results before launching each test. A failed startup
 cleans up any peers already started. PID records include Linux process start
 identity; legacy integer PID records require manual inspection before removal.
 
+## Engine race/resource gate
+
+Use a prepared engine checkout and a **new** output directory. Keep that checkout unchanged while the gate runs; for parallel
+work, prepare a disposable clone rather than sharing `core/mihomo`. This gate does
+not start peers or read the live lab's keys/configs/state:
+
+```bash
+python3 -I tool/rain_lab/engine_checks.py \
+  --target core/mihomo --output /tmp/rain-engine-evidence-unique
+# Add --soak-seconds 1800 --workers 128 for the optional long fault soak.
+```
+
+It runs transport races, nested smux ownership regressions and the complete
+XHTTP inbound race matrix. Logs and `engine_checks.json` record the scoped source
+fingerprint before and after, exact commands and individual outcomes; the first
+failure or a source change fails the run. The fingerprint covers the four transport
+trees, nested smux, inbound tests, common/net and module files, not every engine
+source or dependency. Exact-name gates first verify that the test exists.
+Existing output is refused. Go uses its normal toolchain caches with workspaces
+disabled; inherited soak settings cannot enable the optional load.
+This complements, but does not replace, live peers, all-profile builds or
+native platform checks. Current evidence and gaps are in [RESULTS.md](RESULTS.md).
+
 Run runner regression checks with:
 
 ```bash
-python3 -m unittest discover -s tool/rain_lab -p '*_test.py'
+python3 -I -m unittest discover -s tool/rain_lab -p '*_test.py'
 ```
 
 ## Limits

@@ -1,7 +1,7 @@
 use super::linux_install;
 use crate::service::hub::{
-    begin_shutdown, ensure_core_sha256_configured, log_message,
-    release_managed_core_on_shutdown_confirmed, routes_with,
+    begin_shutdown, ensure_core_sha256_configured, host_routes, log_message,
+    release_managed_core_on_shutdown_confirmed, Caller,
 };
 use crate::service::kill_switch::KillSwitchService;
 use crate::service::site_lock::{self, SiteLockService};
@@ -196,7 +196,7 @@ pub(super) fn ensure_owner_socket(address: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn validate_capabilities(status: &str) -> Result<()> {
+pub(super) fn validate_capabilities(status: &str) -> Result<()> {
     for field in ["CapInh:", "CapPrm:", "CapEff:", "CapBnd:", "CapAmb:"] {
         let value = status
             .lines()
@@ -221,6 +221,7 @@ fn run_service() -> Result<()> {
     ensure_core_owner()?;
     validate_capabilities(&fs::read_to_string("/proc/self/status")?)?;
     linux_install::verify_runtime_bundle(owner)?;
+    super::work_store::initialize(owner.uid)?;
     let runtime = Runtime::new().context("create Helper runtime")?;
     runtime.block_on(async move {
         let mut terminate = signal(SignalKind::terminate()).context("listen for SIGTERM")?;
@@ -247,9 +248,26 @@ fn run_service() -> Result<()> {
             begin_shutdown();
             let _ = notify_systemd(b"STOPPING=1");
         };
-        warp::serve(routes_with(site_lock, kill_switch))
-            .serve_incoming_with_graceful_shutdown(incoming, shutdown)
-            .await;
+        let make_service = warp::hyper::service::make_service_fn(|stream: &UnixStream| {
+            let pid = stream
+                .peer_cred()
+                .ok()
+                .and_then(|c| c.pid())
+                .and_then(|pid| u32::try_from(pid).ok());
+            let routes = host_routes(
+                Caller {
+                    pid,
+                    ..Caller::default()
+                },
+                site_lock.clone(),
+                kill_switch.clone(),
+            );
+            async move { Ok::<_, std::convert::Infallible>(warp::service(routes)) }
+        });
+        warp::hyper::Server::builder(warp::hyper::server::accept::from_stream(incoming))
+            .serve(make_service)
+            .with_graceful_shutdown(shutdown)
+            .await?;
         release_managed_core_on_shutdown_confirmed()?;
         Ok(())
     })
@@ -501,5 +519,77 @@ mod tests {
         let size = socket.recv(&mut bytes).unwrap();
         assert_eq!(&bytes[..size], b"READY=1");
         fs::remove_file(path).unwrap();
+    }
+}
+
+pub(super) fn verify_work_cgroup(core: u32) -> Result<()> {
+    let _command = site_lock::NFT_COMMAND
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let group =
+        site_lock::own_cgroup().ok_or_else(|| anyhow::anyhow!("Helper cgroup is unavailable"))?;
+    let expected = format!("0::/{group}");
+    let managed = fs::read_to_string(format!("/proc/{core}/cgroup"))?;
+    if !managed.lines().any(|line| line == expected) {
+        bail!("managed Core left the Helper cgroup");
+    }
+    let path = Path::new("/sys/fs/cgroup").join(group);
+    verify_work_cgroup_tree(&path, &[std::process::id(), core])
+}
+
+fn verify_work_cgroup_tree(root: &Path, allowed: &[u32]) -> Result<()> {
+    let mut pending = vec![root.to_path_buf()];
+    let mut visited = 0;
+    while let Some(path) = pending.pop() {
+        visited += 1;
+        if visited > 256 {
+            bail!("Helper cgroup has too many subgroups");
+        }
+        let members = fs::read_to_string(path.join("cgroup.procs"))?;
+        if members.len() > 64 * 1024 {
+            bail!("Helper cgroup process listing is too large");
+        }
+        for member in members.split_whitespace() {
+            let pid: u32 = member.parse()?;
+            if !allowed.contains(&pid) {
+                bail!("unexpected process {pid} in Helper cgroup; restart Helper before strict work protection");
+            }
+        }
+        for entry in fs::read_dir(&path)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                pending.push(entry.path());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod work_cgroup_tests {
+    use super::*;
+
+    #[test]
+    fn work_cgroup_rejects_surviving_children_in_every_subgroup() {
+        let dir = std::env::temp_dir().join(format!(
+            "rain-work-cgroup-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("cgroup.procs"), "41\n42\n").unwrap();
+        assert!(verify_work_cgroup_tree(&dir, &[41, 42]).is_ok());
+        let nested = dir.join("child");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("cgroup.procs"), "43\n").unwrap();
+        assert!(verify_work_cgroup_tree(&dir, &[41, 42])
+            .unwrap_err()
+            .to_string()
+            .contains("unexpected process 43"));
+        fs::write(nested.join("cgroup.procs"), "").unwrap();
+        assert!(verify_work_cgroup_tree(&dir, &[41, 42]).is_ok());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

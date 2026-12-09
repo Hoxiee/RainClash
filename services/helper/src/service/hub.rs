@@ -80,6 +80,8 @@ pub struct StartParams {
 /// What the accepting transport knows about the client of one connection.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Caller {
+    pub(super) pid: Option<u32>,
+    pub(super) work_only: bool,
     #[cfg(windows)]
     pub(super) host: Option<super::owner::ManagedHost>,
 }
@@ -972,12 +974,31 @@ pub(super) fn caller_routes(
     caller_routes_with(caller, Arc::new(SiteLockService::system()))
 }
 
-#[cfg(target_os = "linux")]
-pub(super) fn routes_with(
-    site_lock: Arc<SiteLockService>,
-    kill_switch: Arc<KillSwitchService>,
-) -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
-    host_routes(Caller::default(), site_lock, kill_switch)
+pub(super) fn managed_work_request(
+    pid: Option<u32>,
+    request: impl FnOnce() -> warp::reply::Response,
+) -> warp::reply::Response {
+    let mut managed = lock_surviving_poison(&MANAGED_CORE);
+    if managed.as_mut().is_some_and(|core| {
+        Some(core.child.id()) == pid && matches!(core.child.try_wait(), Ok(None))
+    }) {
+        #[cfg(target_os = "linux")]
+        if let Err(error) = super::linux::verify_work_cgroup(pid.expect("managed PID")) {
+            log_message(format!("work policy cgroup check refused: {error}"));
+            return error_response(
+                "workPolicyUnavailable",
+                error.to_string(),
+                StatusCode::CONFLICT,
+            );
+        }
+        request()
+    } else {
+        error_response(
+            "forbidden",
+            "only the current managed Core can advance work policy",
+            StatusCode::FORBIDDEN,
+        )
+    }
 }
 
 #[cfg(any(
@@ -999,6 +1020,17 @@ pub(super) fn host_routes(
     site_lock: Arc<SiteLockService>,
     kill_switch: Arc<KillSwitchService>,
 ) -> impl Filter<Extract = (impl Reply,), Error = Infallible> + Clone {
+    let work = site_lock::work_routes(site_lock.clone(), caller.pid);
+    let work_only = caller.work_only;
+    let owner = warp::any()
+        .and_then(move || async move {
+            if work_only {
+                Err(warp::reject::custom(ForbiddenClient))
+            } else {
+                Ok(())
+            }
+        })
+        .untuple_one();
     let start_kill_switch = kill_switch.clone();
     let native_client = warp::header::optional::<String>("origin")
         .and(warp::header::optional::<String>("host"))
@@ -1048,12 +1080,14 @@ pub(super) fn host_routes(
 
     native_client
         .and(
-            api_ping
-                .or(api_start)
-                .or(api_stop)
-                .or(api_logs)
-                .or(site_lock::routes(site_lock))
-                .or(kill_switch::routes(kill_switch)),
+            work.or(owner.and(
+                api_ping
+                    .or(api_start)
+                    .or(api_stop)
+                    .or(api_logs)
+                    .or(site_lock::routes(site_lock))
+                    .or(kill_switch::routes(kill_switch)),
+            )),
         )
         .recover(handle_rejection)
 }
@@ -1767,6 +1801,8 @@ mod tests {
     #[cfg(windows)]
     fn known_caller() -> Caller {
         Caller {
+            pid: None,
+            work_only: false,
             host: Some(super::super::owner::ManagedHost {
                 pid: std::process::id(),
                 created: 1,

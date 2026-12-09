@@ -16,7 +16,9 @@ Commits are raw material only. Nothing reaches users without someone rewriting i
 
 ## Workflow
 
-Run this on `dev` with a clean tree, as a task of its own, never inside a feature branch or worktree.
+Run this on `dev` with a clean tree, as a task of its own, never inside a feature branch or worktree. A patch release
+of a shipped line (`v0.1.2`) runs the same steps on its `release/X.Y` branch instead; read
+`.agents/maintenance-branches.md` first.
 
 1. `tool/release.sh prepare pre` (or `stable`, `--version X.Y.Z` for a minor or major bump). It bumps `pubspec.yaml`
    to the next tag, creates both skeletons when missing and prints the digest. It commits nothing, and an authored file

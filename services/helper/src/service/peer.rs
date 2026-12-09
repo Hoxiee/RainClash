@@ -200,7 +200,7 @@ fn socket_address(address: u32, port: u32) -> SocketAddrV4 {
     )
 }
 
-fn owner_client(stream: &TcpStream, owner_sid: &str) -> Option<ManagedHost> {
+fn peer_caller(stream: &TcpStream, owner_sid: &str) -> Option<Caller> {
     let (Ok(SocketAddr::V4(client)), Ok(SocketAddr::V4(server))) =
         (stream.peer_addr(), stream.local_addr())
     else {
@@ -208,10 +208,21 @@ fn owner_client(stream: &TcpStream, owner_sid: &str) -> Option<ManagedHost> {
     };
     let pid = client_pid(&tcp_connections().ok()?, client, server)?;
     let (sid, created) = process_identity(pid).ok()?;
-    same_sid(&sid, owner_sid).then(|| ManagedHost {
-        pid,
-        created,
-        owner_sid: owner_sid.to_string(),
+    if same_sid(&sid, owner_sid) {
+        return Some(Caller {
+            pid: Some(pid),
+            work_only: false,
+            host: Some(ManagedHost {
+                pid,
+                created,
+                owner_sid: owner_sid.to_string(),
+            }),
+        });
+    }
+    (sid == "S-1-5-18").then_some(Caller {
+        pid: Some(pid),
+        work_only: true,
+        host: None,
     })
 }
 
@@ -272,11 +283,8 @@ impl Stream for AuthorizedIncoming {
             }
             match self.listener.poll_accept(context) {
                 Poll::Ready(Ok((stream, _))) => {
-                    if let Some(host) = owner_client(&stream, &self.owner_sid) {
-                        return Poll::Ready(Some(Ok(CallerStream {
-                            stream,
-                            caller: Caller { host: Some(host) },
-                        })));
+                    if let Some(caller) = peer_caller(&stream, &self.owner_sid) {
+                        return Poll::Ready(Some(Ok(CallerStream { stream, caller })));
                     }
                     if !REJECTION_LOGGED.swap(true, Ordering::Relaxed) {
                         log_message(
@@ -485,13 +493,17 @@ mod tests {
         let (accepted, _) = listener.accept().await.unwrap();
         let owner = process_sid(std::process::id()).unwrap();
 
-        let host = owner_client(&accepted, &owner).expect("the owner is admitted");
+        let host = peer_caller(&accepted, &owner)
+            .and_then(|c| c.host)
+            .expect("the owner is admitted");
         assert_eq!(host.pid, std::process::id());
         assert_eq!(host.owner_sid, owner);
         assert_eq!(
             host.created,
             process_identity(std::process::id()).unwrap().1
         );
-        assert!(owner_client(&accepted, "S-1-5-21-1-2-3-1001").is_none());
+        assert!(peer_caller(&accepted, "S-1-5-21-1-2-3-1001")
+            .and_then(|c| c.host)
+            .is_none());
     }
 }

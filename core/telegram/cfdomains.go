@@ -61,6 +61,10 @@ func cacheBuster() string {
 }
 
 func fetchCFDomains(ctx context.Context) (string, error) {
+	return FetchCFDomains(ctx, http.DefaultClient)
+}
+
+func FetchCFDomains(ctx context.Context, client *http.Client) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cfFetchTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, CFDomainsURL+"?"+cacheBuster(), nil)
@@ -68,7 +72,7 @@ func fetchCFDomains(ctx context.Context) (string, error) {
 		return "", err
 	}
 	request.Header.Set("User-Agent", "tg-ws-proxy")
-	response, err := http.DefaultClient.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return "", err
 	}

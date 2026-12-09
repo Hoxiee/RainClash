@@ -1,5 +1,30 @@
 part of 'database.dart';
 
+class WorkNetworkConfigConverter
+    extends TypeConverter<WorkNetworkConfig, String> {
+  const WorkNetworkConfigConverter();
+
+  @override
+  WorkNetworkConfig fromSql(String fromDb) => WorkNetworkConfig.fromJson(
+    Map<String, Object?>.from(json.decode(fromDb) as Map),
+  );
+
+  @override
+  String toSql(WorkNetworkConfig value) => json.encode(value.toJson());
+}
+
+class WorkIntentConverter extends TypeConverter<WorkIntent, String> {
+  const WorkIntentConverter();
+
+  @override
+  WorkIntent fromSql(String fromDb) => WorkIntent.fromJson(
+    Map<String, Object?>.from(json.decode(fromDb) as Map),
+  );
+
+  @override
+  String toSql(WorkIntent value) => json.encode(value.toJson());
+}
+
 class StringMapConverter extends TypeConverter<Map<String, String>, String> {
   const StringMapConverter();
 

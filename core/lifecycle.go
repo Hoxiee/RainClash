@@ -122,6 +122,7 @@ func updateListeners(cfg *config.Config) {
 }
 
 func handleShutdown() bool {
+	stopDesktopWork()
 	handleStopLog()
 	stopRouteWatch()
 

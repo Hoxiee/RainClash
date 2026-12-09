@@ -23,6 +23,8 @@ interface ICoreService {
 
     void clearEventListener();
 
+    void stopForegroundNotification();
+
     boolean startTun(
         in ParcelFileDescriptor fd,
         ITunCallbacks callbacks,

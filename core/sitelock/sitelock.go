@@ -53,6 +53,7 @@ type Exit struct {
 
 type Problem struct {
 	ID      string `json:"id"`
+	Name    string `json:"name,omitempty"`
 	Field   string `json:"field"`
 	Message string `json:"message"`
 }
@@ -96,6 +97,21 @@ type compiled struct {
 type Set struct {
 	enabled []*compiled
 	all     []Lock
+}
+
+func (s *Set) WorkCompatibility() []Problem {
+	var problems []Problem
+	for _, lock := range s.enabledLocks() {
+		for index, entry := range lock.Except {
+			for _, kind := range ruleTypes(entry) {
+				if strings.Contains(kind, "IP") {
+					problems = append(problems, Problem{ID: lock.ID, Name: lock.Name, Field: "except." + strconv.Itoa(index), Message: "strict work cannot reproduce this IP exception on the host"})
+					break
+				}
+			}
+		}
+	}
+	return problems
 }
 
 // Compile builds the locks without problems; a caller that must not drop one checks them.

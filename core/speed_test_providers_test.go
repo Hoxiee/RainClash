@@ -158,6 +158,8 @@ func TestSpeedTestServerDiscoveryIsExplicitSearchableAndBounded(t *testing.T) {
 	}
 }
 
+var discoveryCancellationTestSequence atomic.Uint64
+
 func TestSpeedTestServerDiscoveryHonorsCancellationAndTombstones(t *testing.T) {
 	entered := make(chan struct{})
 	var once sync.Once
@@ -169,12 +171,14 @@ func TestSpeedTestServerDiscoveryHonorsCancellationAndTombstones(t *testing.T) {
 	previous := speedTestServersURL
 	speedTestServersURL = server.URL
 	defer func() { speedTestServersURL = previous }()
-	cancelledID := t.Name() + "-cancelled"
+	// Repeated runs retain cancellation tombstones in the shared manager.
+	requestPrefix := fmt.Sprintf("%s-%d", t.Name(), discoveryCancellationTestSequence.Add(1))
+	cancelledID := requestPrefix + "-cancelled"
 	handleCancelSpeedTest(SpeedTestRequest{RequestID: cancelledID})
 	if _, err := handleSpeedTestServers(SpeedTestServersParams{RequestID: cancelledID, Direct: true}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancel-before-discovery = %v", err)
 	}
-	id := t.Name() + "-active"
+	id := requestPrefix + "-active"
 	result := make(chan error, 1)
 	safeGo("testSpeedTestDiscovery", func() {
 		_, err := handleSpeedTestServers(SpeedTestServersParams{RequestID: id, Direct: true})

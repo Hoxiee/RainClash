@@ -15,6 +15,7 @@ import (
 	"github.com/metacubex/http"
 	"github.com/metacubex/mihomo/component/ca"
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/egress"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/quic-go"
@@ -42,6 +43,7 @@ func (c *speedTestClient) close() {
 
 type speedTestTransport struct {
 	params SpeedTestParams
+	domain egress.Domain
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -63,7 +65,7 @@ func newSpeedTestTransport(parent context.Context, params SpeedTestParams) (*spe
 	}
 	ctx, cancel := context.WithCancel(parent)
 	return &speedTestTransport{
-		params: params, ctx: ctx, cancel: cancel,
+		params: params, domain: egress.FromContext(parent), ctx: ctx, cancel: cancel,
 		clients: make(map[*speedTestClient]struct{}), conns: make(map[*speedTestConn]struct{}),
 		packets: make(map[*speedTestPacket]struct{}), chains: []string{}, hits: []RouteHit{},
 	}, nil
@@ -170,6 +172,7 @@ func (c *speedTestConn) Close() error {
 }
 
 func (t *speedTestTransport) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	ctx = egress.WithDomain(ctx, t.domain)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -187,7 +190,7 @@ func (t *speedTestTransport) dial(ctx context.Context, network, address string) 
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
-		tracked.Conn, err = dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		tracked.Conn, err = dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port), dialer.WithDomain(t.domain))
 		tracked.proxy = "DIRECT"
 	} else {
 		tracked.probe = &probeDialer{}
@@ -216,6 +219,27 @@ func (t *speedTestTransport) dial(ctx context.Context, network, address string) 
 }
 
 func speedTestResolveIP(ctx context.Context, host string, system, direct bool) (netip.Addr, error) {
+	domain := egress.FromContext(ctx)
+	var ip netip.Addr
+	err := egress.Run(domain, func(live context.Context) error {
+		ctx, cancel := context.WithCancel(egress.WithDomain(ctx, domain))
+		defer cancel()
+		stop := context.AfterFunc(live, cancel)
+		defer stop()
+		var err error
+		ip, err = speedTestLookupIP(ctx, host, system, direct)
+		return err
+	})
+	return ip, err
+}
+
+func speedTestLookupIP(ctx context.Context, host string, system, direct bool) (netip.Addr, error) {
+	check, _ := egress.FromContext(ctx).(interface{ Check(string, string) error })
+	if check != nil {
+		if err := check.Check("", net.JoinHostPort(host, "0")); err != nil {
+			return netip.Addr{}, err
+		}
+	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		return ip.Unmap(), nil
 	}
@@ -238,6 +262,13 @@ func speedTestResolveIP(ctx context.Context, host string, system, direct bool) (
 	}
 	if err != nil {
 		return netip.Addr{}, err
+	}
+	if check != nil {
+		for _, ip := range ips {
+			if err := check.Check("", net.JoinHostPort(ip.Unmap().String(), "0")); err != nil {
+				return netip.Addr{}, err
+			}
+		}
 	}
 	for _, ip := range ips {
 		if ip.Unmap().Is4() {
@@ -285,6 +316,7 @@ func (p *speedTestPacket) close() {
 }
 
 func (t *speedTestTransport) listenUDP(ctx context.Context, address string) (*speedTestPacket, net.Addr, error) {
+	ctx = egress.WithDomain(ctx, t.domain)
 	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, nil, err
@@ -311,11 +343,11 @@ func (t *speedTestTransport) listenUDP(ctx context.Context, address string) (*sp
 	var conn net.PacketConn
 	chains, pinned := []string{"DIRECT"}, "DIRECT"
 	if proxy == nil {
-		conn, err = dialer.ListenPacket(ctx, "udp", "", remote)
+		conn, err = dialer.ListenPacket(ctx, "udp", "", remote, dialer.WithDomain(t.domain))
 	} else {
 		metadata := &constant.Metadata{
 			NetWork: constant.UDP, Type: constant.INNER, DNSMode: constant.DNSNormal,
-			Process: constant.MihomoName, Host: host, DstIP: ip, DstPort: uint16(port),
+			Process: constant.MihomoName, Host: host, DstIP: ip, DstPort: uint16(port), EgressDomain: t.domain,
 		}
 		var packet constant.PacketConn
 		packet, err = proxy.ListenPacketContext(ctx, metadata)

@@ -131,6 +131,9 @@ func applySiteLockEdit(locks []sitelock.Lock) SiteLockReport {
 	if len(problems) > 0 {
 		return siteLockReport(false, problems)
 	}
+	if problems := workLockProblems(set); len(problems) > 0 {
+		return siteLockReport(false, problems)
+	}
 	storeSiteLocks(&siteLockState{set: set})
 	syncSiteLockSniffer()
 	return siteLockReport(true, nil)

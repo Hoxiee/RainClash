@@ -36,6 +36,7 @@ import 'package:rainclash/features/doctor/snapshot.dart' show ProfileUpdateFact;
 import 'package:rainclash/features/proxy_chains/provider_chains.dart';
 import 'package:rainclash/features/proxy_chains/reports.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/work/repository.dart';
 import 'package:rainclash/plugins/app.dart';
 import 'package:rainclash/plugins/service.dart';
 import 'package:rainclash/providers/actions/system_exit.dart';

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outbound"
@@ -124,7 +125,11 @@ type Manager struct {
 	stopped chan struct{}
 	starts  sync.WaitGroup
 
-	operationMu sync.Mutex
+	operationMu       sync.Mutex
+	networkMu         sync.RWMutex
+	networkPauseMu    sync.Mutex
+	networkPaused     atomic.Bool
+	subprocessHistory atomic.Bool
 }
 
 func New(cfg Config) *Manager {

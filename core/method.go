@@ -41,7 +41,7 @@ func dispatchMethodCall(call *MethodCall, reply func(data []byte)) {
 	call.seq = methodCallSeq.Add(1)
 	// A developer-only fatal-path test. It runs outside every recovery so the
 	// core process terminates; on Android that is the whole application.
-	if call.Method == crashMethod {
+	if call.Method == crashMethod && workRecoveryAllows(call.Method) {
 		go handleCrash()
 		return
 	}
@@ -65,6 +65,9 @@ func handleMethodCall(call *MethodCall) (data []byte) {
 		}
 	}()
 
+	if !workRecoveryAllows(call.Method) {
+		return encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{Code: "work_recovery_required", Message: "work traffic admission is closed during recovery"}})
+	}
 	handler, exists := methodHandlers[call.Method]
 	if !exists {
 		return encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{

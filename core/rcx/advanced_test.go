@@ -91,13 +91,13 @@ func TestCheckFailureNeedsConfirmation(t *testing.T) {
 	}
 }
 
-func TestBypassMovesToAVerifiedForeignExitThatOpensBlocked(t *testing.T) {
+func TestBypassMovesToAReachableForeignExit(t *testing.T) {
 	s := newSim(t, "builtin/bypass-ru", 12)
 	s.exits = map[string]string{"n0": "RU", "n1": "RU", "n2": "RU", "n3": "RU"}
 	s.blocked = map[string]bool{"n4": true, "n5": true}
 	s.run(4*time.Hour, 30*time.Second, s.traffic)
 	g := s.group()
-	if g.decision.Tier != "Opens blocked" {
+	if g.decision.Tier != "Reachable" {
 		t.Fatalf("on %s in tier %q (%s)", g.now, g.decision.Tier, g.decision.Reason.Code)
 	}
 	if s.exits[g.now] == "RU" || s.blocked[g.now] {
@@ -121,12 +121,12 @@ func (s *sim) joinNetwork(transport string, portal bool) {
 	s.m.onHints(Hints{Network: &NetworkHint{Transport: transport, ID: "carrier", Portal: portal}}, s.now)
 }
 
-func TestWhitelistNetworkPrefersBypassNodes(t *testing.T) {
+func TestWhitelistNetworkPrefersTaggedNodes(t *testing.T) {
 	s := newWhitelistSim(t)
 	s.joinNetwork("cellular", false)
 	s.run(time.Hour, 30*time.Second, s.traffic)
 	g := s.group()
-	if g.kind != "whitelist" || g.now != "RU LTE 7" || g.decision.Tier != "Bypass node" {
+	if g.kind != "whitelist" || g.now != "RU LTE 7" || g.decision.Tier != "Tagged node" {
 		t.Fatalf("kind %q, on %s in %q", g.kind, g.now, g.decision.Tier)
 	}
 	if got := s.m.env(s.now).Kinds["builtin/whitelist-ru"]; got != "whitelist" {

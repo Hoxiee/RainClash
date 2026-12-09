@@ -343,7 +343,7 @@ void main() {
 
     await openAndMigrate();
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
   });
 
   test('the v3 upgrade adds match_target to profiles', () async {
@@ -353,7 +353,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'profiles'), contains('match_target'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
   });
 
   test('the v4 upgrade adds url to scripts', () async {
@@ -367,7 +367,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'scripts'), contains('url'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     final scripts = await database.scriptsDao.query().get();
     expect(scripts.single.label, 'Local');
     expect(scripts.single.url, isNull);
@@ -384,7 +384,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'scripts'), contains('order'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     final scripts = await database.scriptsDao.query().get();
     expect(scripts.map((item) => item.label), ['First', 'Second']);
     expect(scripts.map((item) => item.order), [null, null]);
@@ -399,7 +399,7 @@ void main() {
       await openAndMigrate();
 
       expect(_columnsOf(raw, 'profiles'), contains('match_target'));
-      expect(_userVersion(raw), 27);
+      expect(_userVersion(raw), 28);
     },
   );
 
@@ -410,7 +410,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_hasTable(raw, 'clash_providers'), isTrue);
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(await database.clashProvidersDao.query().get(), isEmpty);
   });
 
@@ -423,7 +423,7 @@ void main() {
       await openAndMigrate();
 
       expect(_hasTable(raw, 'clash_providers'), isTrue);
-      expect(_userVersion(raw), 27);
+      expect(_userVersion(raw), 28);
     },
   );
 
@@ -434,7 +434,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'proxy_groups'), contains('definition'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
   });
 
   test('a v6 user_version on the current proxy_groups still opens', () async {
@@ -444,7 +444,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'proxy_groups'), contains('definition'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
   });
 
   test(
@@ -468,7 +468,7 @@ void main() {
         _columnsOf(raw, 'clash_providers'),
         isNot(anyOf(contains('interval'), contains('filter'))),
       );
-      expect(_userVersion(raw), 27);
+      expect(_userVersion(raw), 28);
       expect(
         (await database.clashProvidersDao.query().get()).single.label,
         'Kept',
@@ -575,7 +575,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_hasTable(raw, 'custom_proxies'), isTrue);
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(await database.customProxiesDao.query().get(), isEmpty);
   });
 
@@ -586,7 +586,7 @@ void main() {
 
     expect(_columnsOf(raw, 'proxy_groups'), contains('definition'));
     expect(_columnsOf(raw, 'proxy_groups'), isNot(contains('url')));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
   });
 
   test('the v17 upgrade renames overwrite_type and adds overrides', () async {
@@ -656,7 +656,7 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(_hasTable(raw, 'profile_rule_mapping'), isFalse);
     expect(
       {
@@ -817,7 +817,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_hasTable(raw, 'proxy_dialers'), isTrue);
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(await database.proxyDialersDao.query(1).get(), isEmpty);
   });
 
@@ -829,7 +829,7 @@ void main() {
 
     expect(_hasTable(raw, 'icon_sets'), isTrue);
     expect(_columnsOf(raw, 'icon_sets'), contains('last_update_time'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(await database.iconSetsDao.query().get(), isEmpty);
   });
 
@@ -842,7 +842,7 @@ void main() {
       final database = await openAndMigrate();
 
       expect(_columnsOf(raw, 'icon_sets'), contains('last_update_time'));
-      expect(_userVersion(raw), 27);
+      expect(_userVersion(raw), 28);
       expect(await database.iconSetsDao.query().get(), isEmpty);
     },
   );
@@ -923,7 +923,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'profiles'), contains('age_secret_key'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(
       (await database.profilesDao.query().get()).single.ageSecretKey,
       isEmpty,
@@ -941,7 +941,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'custom_proxies'), contains('empty_options'));
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(
       (await database.customProxiesDao.query().get()).single.emptyOptions,
       isEmpty,
@@ -970,7 +970,7 @@ void main() {
         }
         raw.execute('PRAGMA user_version = 21');
         final database = await openAndMigrate();
-        expect(_userVersion(raw), 27);
+        expect(_userVersion(raw), 28);
         expect((await database.profilesDao.query().get()).single.label, 'Kept');
         expect(
           _columnsOf(raw, 'profiles'),
@@ -995,7 +995,7 @@ void main() {
     final database = await openAndMigrate();
     await database.trafficUsageDao.sample(9, 5, DateTime(2026, 11, 1));
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(_hasTable(raw, 'traffic_usage'), isTrue);
     expect((await database.profilesDao.query().get()).single.label, 'Kept');
     expect(await database.trafficUsage.count.getSingle(), 1);
@@ -1015,7 +1015,7 @@ void main() {
       const ProxyChain(id: 1, profileId: 9, name: 'A → B', hops: ['A', 'B']),
     );
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect((await database.profilesDao.query().get()).single.label, 'Kept');
     expect((await database.proxyChainsDao.query(9).get()).single.hops, [
       'A',
@@ -1034,7 +1034,7 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(
       (await database.profilesDao.query().get()).single.addedRulesOnly,
       isFalse,
@@ -1052,14 +1052,14 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(
       (await database.profilesDao.query().get()).single.favoriteSet,
       isEmpty,
     );
   });
 
-  test('the v27 upgrade adds an empty validation_error to profiles', () async {
+  test('the v28 upgrade adds an empty validation_error to profiles', () async {
     raw.execute('ALTER TABLE profiles DROP COLUMN validation_error');
     raw.execute(
       'INSERT INTO profiles (id, type, label, url, extend_type, '
@@ -1070,11 +1070,47 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(
       (await database.profilesDao.query().get()).single.validationError,
       isEmpty,
     );
+  });
+
+  for (final version in [26, 27]) {
+    test(
+      'v$version migrates public work storage without changing profiles',
+      () async {
+        raw.execute('DROP TABLE work_intents');
+        raw.execute('DROP TABLE work_device_registrations');
+        raw.execute('DROP TABLE work_networks');
+        if (version == 26) {
+          raw.execute('ALTER TABLE profiles DROP COLUMN validation_error');
+        }
+        raw.execute(
+          'INSERT INTO profiles (id, type, label, url, extend_type, '
+          'auto_update_duration_millis, auto_update, selected_map, unfold_set) '
+          "VALUES (9, 'url', 'Kept', 'https://example.test/sub', 'standard', 60000, 1, '{}', '[]')",
+        );
+        raw.execute('PRAGMA user_version = $version');
+
+        final database = await openAndMigrate();
+
+        expect(_userVersion(raw), 28);
+        expect((await database.profilesDao.query().get()).single.label, 'Kept');
+        expect(await database.workNetworksDao.query().get(), isEmpty);
+        expect(await database.workNetworksDao.intent(), isNull);
+        expect(_hasTable(raw, 'work_device_registrations'), isTrue);
+      },
+    );
+  }
+
+  test('partial v28 migration creates only missing work tables', () async {
+    raw.execute('DROP TABLE work_intents');
+    raw.execute('PRAGMA user_version = 27');
+    await openAndMigrate();
+    expect(_hasTable(raw, 'work_intents'), isTrue);
+    expect(_userVersion(raw), 28);
   });
 
   test('the v22 upgrade adds subscription state with safe defaults', () async {
@@ -1088,7 +1124,7 @@ void main() {
     final database = await openAndMigrate();
     final profile = (await database.profilesDao.query().get()).single;
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(_columnsOf(raw, 'profiles'), contains('subscription_preferences'));
     expect(_columnsOf(raw, 'profiles'), contains('subscription_snapshot'));
     expect(_columnsOf(raw, 'clash_providers'), contains('request_headers'));
@@ -1115,7 +1151,7 @@ void main() {
 
       final database = await openAndMigrate();
 
-      expect(_userVersion(raw), 27);
+      expect(_userVersion(raw), 28);
       expect(
         (await database.proxyGroupsDao.query(3).get()).single.hidden,
         isTrue,
@@ -1128,7 +1164,7 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(await database.customSelect('SELECT * FROM rules').get(), isEmpty);
   });
 
@@ -1138,7 +1174,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'rules'), before);
-    expect(_userVersion(raw), 27);
+    expect(_userVersion(raw), 28);
     expect(_hasTable(raw, 'proxy_groups'), isTrue);
   });
 }

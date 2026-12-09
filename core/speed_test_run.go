@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/metacubex/mihomo/component/egress"
 	"github.com/metacubex/mihomo/constant"
 )
 
@@ -432,7 +433,7 @@ type speedTestRun struct {
 }
 
 func newSpeedTestRun(params SpeedTestParams) *speedTestRun {
-	ctx, cancel := context.WithTimeout(context.Background(), speedTestDeadline)
+	ctx, cancel := context.WithTimeout(egress.WithDomain(context.Background(), egress.Snapshot()), speedTestDeadline)
 	epoch, version := routeStamp()
 	return &speedTestRun{
 		params: params, ctx: ctx, cancel: cancel, done: make(chan struct{}), started: time.Now(),

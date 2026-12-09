@@ -1285,3 +1285,36 @@ func TestSignedCatalogInstallsATarball(t *testing.T) {
 		t.Fatalf("installed: %+v", installed)
 	}
 }
+
+func TestWorkPauseRetiresProcessesAndCommandsUntilConfirmedDisable(t *testing.T) {
+	home := t.TempDir()
+	install(t, home, installOptions{})
+	m, _ := newManager(t, home, func(c *Config) { c.ReadyTimeout = time.Minute })
+	proxy := parseNode(t, map[string]any{"link": "fake://slow-ready/work-pause"})
+	done := make(chan error, 1)
+	go func() { _, err := proxy.DialContext(context.Background(), tcpMetadata(t, "127.0.0.1:1")); done <- err }()
+	pid := readPid(t, home, "fake://slow-ready/work-pause")
+	m.PauseNetwork(true)
+	if !processGone(pid) {
+		t.Fatal("subprocess outlived the work barrier")
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("waiting extension dial was not released")
+	}
+	if _, err := proxy.DialContext(context.Background(), tcpMetadata(t, "127.0.0.1:1")); err == nil || !strings.Contains(err.Error(), errWorkProtection.Error()) {
+		t.Fatalf("paused dial: %v", err)
+	}
+	inst, err := findInstallation(home, "fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.command(inst, CommandVersion, nil); !errors.Is(err, errWorkProtection) {
+		t.Fatalf("paused command: %v", err)
+	}
+	m.PauseNetwork(false)
+	if err := m.checkVersion(inst); err != nil {
+		t.Fatalf("command after work disable: %v", err)
+	}
+}
