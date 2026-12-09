@@ -705,6 +705,21 @@ void main() {
       'path': '/profiles/1.yaml',
       'overlay': 'mode: rule',
     });
+
+    await handler.setupConfig(
+      params.copyWith(
+        base: const SetupBase(
+          path: '/profiles/1.yaml',
+          overlay: 'mode: rule',
+          matchTarget: 'REJECT',
+        ),
+      ),
+    );
+    expect((sent()! as Map)['base'], {
+      'path': '/profiles/1.yaml',
+      'overlay': 'mode: rule',
+      'match-target': 'REJECT',
+    });
   });
 
   test('getConfig preserves structured core errors', () async {

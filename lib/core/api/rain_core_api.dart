@@ -1151,7 +1151,11 @@ final class RainCoreApi implements RainClashCoreApi {
       base.path,
       (path) => _core.setupConfig(
         params.copyWith(
-          base: SetupBase(path: path, overlay: base.overlay),
+          base: SetupBase(
+            path: path,
+            overlay: base.overlay,
+            matchTarget: base.matchTarget,
+          ),
         ),
       ),
     );
@@ -1203,8 +1207,13 @@ final class RainCoreApi implements RainClashCoreApi {
   Future<String> buildProfileText(SetupBase base) async {
     final path = await _withInput(
       base.path,
-      (path) =>
-          _core.buildProfile(SetupBase(path: path, overlay: base.overlay)),
+      (path) => _core.buildProfile(
+        SetupBase(
+          path: path,
+          overlay: base.overlay,
+          matchTarget: base.matchTarget,
+        ),
+      ),
     );
     return readSpilledText(path);
   }
