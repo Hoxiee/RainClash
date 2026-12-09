@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/service_probe.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/features/ip_quality/ip_quality.dart';
 import 'package:rainclash/features/proxy_chains/proxy_chains.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/outbound_ip.dart';
@@ -57,6 +58,9 @@ class _LocationCardState extends ConsumerState<LocationCard> {
     );
     final isStart = ref.watch(isStartProvider);
     final live = isStart && !ref.watch(suspendProvider);
+    final hideIp = ref.watch(
+      appSettingProvider.select((state) => state.hideIp),
+    );
     final selected = group == null
         ? null
         : ref.watch(selectedProxyNameProvider(group.name));
@@ -101,6 +105,7 @@ class _LocationCardState extends ConsumerState<LocationCard> {
     final mode = automatic
         ? appLocalizations.simpleLocationAuto
         : appLocalizations.simpleLocationManual;
+    final exitIp = exit?.ip;
     return DashboardCard(
       onTap: () => showProxiesSheet(context, groupName: group.name),
       padding: const EdgeInsets.all(16),
@@ -108,7 +113,9 @@ class _LocationCardState extends ConsumerState<LocationCard> {
         flag: ShapeFlag(code: code, size: _flagSize, dimmed: !live),
         count: group.all.length - 1,
         title: serverTitle(selected),
-        subtitle: exit?.ip ?? '${group.name} · $mode',
+        subtitle: exitIp == null
+            ? '${group.name} · $mode'
+            : (hideIp ? ipMask : exitIp),
         automatic: automatic ? mode : null,
         trailing: _SignalBars(delay: delay, live: live),
       ),
@@ -140,6 +147,9 @@ class _ChainCard extends ConsumerWidget {
     final colorScheme = context.colorScheme;
     final chain = entry.chain;
     final report = entry.report;
+    final hideIp = ref.watch(
+      appSettingProvider.select((state) => state.hideIp),
+    );
     final measured = exit?.countryCode.toLowerCase() ?? '';
     final exitCode = measured.isNotEmpty
         ? measured
@@ -160,13 +170,15 @@ class _ChainCard extends ConsumerWidget {
           : l.chainsSitesSee(
               nameWithoutFlag(rcxCountryName(context, exitCode.toUpperCase())),
             );
+      final exitIp = exit?.ip;
+      final shownIp = exitIp == null ? null : (hideIp ? ipMask : exitIp);
       return DashboardCard(
         onTap: onTap,
         padding: const EdgeInsets.all(16),
         child: _Headline(
           flag: mark,
           title: chainTitle(chain),
-          subtitle: [?sites, ?exit?.ip].join(' · '),
+          subtitle: [?sites, ?shownIp].join(' · '),
           trailing: _SignalBars(delay: delay, live: live),
         ),
       );

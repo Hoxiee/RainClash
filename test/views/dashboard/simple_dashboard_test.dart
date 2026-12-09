@@ -11,6 +11,7 @@ import 'package:rainclash/features/doctor/environment/scanner.dart';
 import 'package:rainclash/common/app_update_state.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/network_cost.dart';
+import 'package:rainclash/common/service_probe.dart' show routedOutbound;
 import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
@@ -19,7 +20,9 @@ import 'package:rainclash/features/doctor/supervisor/network.dart';
 import 'package:rainclash/features/traffic_forecast/forecast.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/pages/home.dart';
+import 'package:rainclash/providers/outbound_ip.dart';
 import 'package:rainclash/providers/providers.dart';
+import 'package:rainclash/providers/routed_probe.dart';
 import 'package:rainclash/state.dart';
 import 'package:rainclash/subscriptions/metadata/hints.dart';
 import 'package:rainclash/subscriptions/metadata/metadata.dart';
@@ -51,6 +54,24 @@ import '../../helpers/test_update_runtime.dart';
 import '../doctor/doctor_fakes.dart';
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
+
+class _FixedIps extends OutboundIpProbe {
+  @override
+  RoutedProbeState<String, IpInfo> build() => const RoutedProbeState({
+    routedOutbound: ProbeEntry(
+      phase: ProbePhase.fresh,
+      value: IpInfo(ip: _exitIp, countryCode: 'DE'),
+    ),
+  });
+
+  @override
+  void watch(String target) {}
+
+  @override
+  void unwatch(String target) {}
+}
+
+const _exitIp = '198.51.100.7';
 
 class _ModeStatus extends RcxStatusState {
   _ModeStatus(this.initial);
@@ -1117,6 +1138,42 @@ void main() {
     );
     expect(find.descendant(of: card, matching: find.text('Germany')), findsOne);
     expect(find.descendant(of: card, matching: find.text('+1')), findsOne);
+  });
+
+  testWidgets('the location card masks the exit IP when IP hiding is on', (
+    tester,
+  ) async {
+    const group = Group(
+      type: GroupType.Selector,
+      name: 'Proxy',
+      now: '🇩🇪 Germany ⚡',
+      all: [
+        Proxy(name: '🇩🇪 Germany ⚡', type: 'vless'),
+        Proxy(name: '🇳🇱 Netherlands', type: 'vless'),
+      ],
+    );
+    useContainer(
+      overrides: [
+        groupsProvider.overrideWithBuild((_, _) => [group]),
+        visibleGroupsStateProvider.overrideWithValue(
+          const GroupsState(value: [group]),
+        ),
+        outboundIpProbeProvider.overrideWith(_FixedIps.new),
+      ],
+    );
+    container.read(runTimeProvider.notifier).value = 1;
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(hideIp: true));
+    chooseSimple();
+    await pumpPage(tester);
+
+    final card = find.byType(LocationCard);
+    expect(find.descendant(of: card, matching: find.text('*****')), findsOne);
+    expect(
+      find.descendant(of: card, matching: find.text(_exitIp)),
+      findsNothing,
+    );
   });
 
   group('provider widget hint', () {
