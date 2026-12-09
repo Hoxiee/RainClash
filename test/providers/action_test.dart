@@ -42,6 +42,11 @@ class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await AppLocalizations.load(const Locale('en'));
+  });
+
   group('ProfilesAction', () {
     test('keeps edited profile data when remote update fails', () async {
       final original = Profile.normal(label: 'old label', url: 'bad-url');
@@ -326,6 +331,72 @@ void main() {
   });
 
   group('CoreAction', () {
+    test(
+      'privileged launch fallback is recorded for silent and visible starts',
+      () async {
+        for (final silence in [true, false]) {
+          final container = ProviderContainer(
+            overrides: [
+              profilesProvider.overrideWith(TestProfiles.new),
+              coreHandlerProvider.overrideWithValue(
+                CoreController.scoped(_MockCoreHandlerInterface()),
+              ),
+              coreActionProvider.overrideWith(_FallbackCoreAction.new),
+            ],
+          );
+          addTearDown(container.dispose);
+          container
+              .read(patchClashConfigProvider.notifier)
+              .update((state) => state.copyWith.tun(enable: true));
+          final action = container.read(coreActionProvider.notifier);
+          final failure = action is _FallbackCoreAction
+              ? action.failure
+              : StateError('unexpected action');
+
+          expect(await action.startCore(silence: silence), isTrue);
+          expect(container.read(tunFallbackProvider), same(failure));
+          if (silence) {
+            expect(action.takePrivilegeFailure(), same(failure));
+          }
+        }
+      },
+    );
+
+    test(
+      'successful launch and disconnected status clear TUN fallback',
+      () async {
+        final container = ProviderContainer(
+          overrides: [
+            profilesProvider.overrideWith(TestProfiles.new),
+            coreHandlerProvider.overrideWithValue(
+              CoreController.scoped(_MockCoreHandlerInterface()),
+            ),
+            coreActionProvider.overrideWith(_FallbackCoreAction.new),
+          ],
+        );
+        addTearDown(container.dispose);
+        final action =
+            container.read(coreActionProvider.notifier) as _FallbackCoreAction;
+        container
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith.tun(enable: true));
+
+        await action.startCore(silence: true);
+        expect(container.read(tunFallbackProvider), isNotNull);
+
+        action.failNextStart = false;
+        await action.startCore(silence: true);
+        expect(container.read(tunFallbackProvider), isNull);
+
+        action.failNextStart = true;
+        await action.startCore(silence: true);
+        expect(container.read(tunFallbackProvider), isNotNull);
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.disconnected;
+        expect(container.read(tunFallbackProvider), isNull);
+      },
+    );
+
     test(
       'readiness shares startup and initializes without a connection',
       () async {
@@ -1221,6 +1292,28 @@ void main() {
       },
     );
   });
+}
+
+class _FallbackCoreAction extends CoreAction {
+  final DesktopCoreFailure failure = const DesktopCoreFailure(
+    code: 'privilege_failed',
+    phase: DesktopCorePhase.starting,
+    revision: 1,
+    cause: DesktopPrivilegeException('helper_failed'),
+  );
+  bool failNextStart = true;
+
+  @override
+  Future<CoreLifecycleResult> startLifecycle() async {
+    if (failNextStart) {
+      failNextStart = false;
+      throw failure;
+    }
+    return _restartResult;
+  }
+
+  @override
+  Future<void> initCore() async {}
 }
 
 class _TestCoreAction extends CoreAction {

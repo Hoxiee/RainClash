@@ -36,5 +36,7 @@
   "tunSetupLater": "今はしない",
   "tunSetupWithoutTun": "TUNなしで",
   "tunSetupWaiting": "システムのウィンドウで確認されるのを待っています…",
-  "tunSetupDone": "TUNはオンです"
+  "tunSetupDone": "TUNはオンです",
+  "tunFallbackSubtitle": "システムプロキシを使用中",
+  "tunFallbackNotice": "TUNを起動できなかったため、RainClashは代わりにシステムプロキシを使用しています。{reason}"
 }

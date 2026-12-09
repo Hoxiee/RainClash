@@ -70,6 +70,9 @@ class _TakeoverRow extends ConsumerWidget {
         : ref.watch(
             patchClashConfigProvider.select((state) => state.tun.enable),
           );
+    final fellBack =
+        kind == TakeoverSwitch.tun &&
+        ref.watch(tunFallbackProvider.select((error) => error != null));
     final on = systemProxy
         ? appLocalizations.portValue(
             ref.watch(
@@ -89,7 +92,9 @@ class _TakeoverRow extends ConsumerWidget {
       title: title,
       subtitle: metrics.subtitle
           ? value
-                ? on
+                ? fellBack
+                      ? appLocalizations.tunFallbackSubtitle
+                      : on
                 : appLocalizations.disabled
           : null,
       value: value,

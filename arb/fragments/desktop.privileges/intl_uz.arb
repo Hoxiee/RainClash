@@ -36,5 +36,7 @@
   "tunSetupLater": "Hozir emas",
   "tunSetupWithoutTun": "TUNsiz",
   "tunSetupWaiting": "Tizim oynasida tasdiqlashni kutilmoqda…",
-  "tunSetupDone": "TUN yoqilgan"
+  "tunSetupDone": "TUN yoqilgan",
+  "tunFallbackSubtitle": "Tizim proksisi ishlatilmoqda",
+  "tunFallbackNotice": "TUN ishga tushmadi, shuning uchun RainClash uning o‘rniga tizim proksisidan foydalanmoqda. {reason}"
 }
