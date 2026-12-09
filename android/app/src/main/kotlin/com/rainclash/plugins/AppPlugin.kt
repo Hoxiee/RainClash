@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import androidx.core.app.NotificationManagerCompat
+import com.rainclash.HighRefreshRate
 import com.rainclash.ensureSubscriptionChannel
 import com.rainclash.isChannelEnabled
 import com.rainclash.showNotice
@@ -230,6 +231,12 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             "updateExcludeFromRecents" -> {
                 val value = call.argument<Boolean>("value")
                 updateExcludeFromRecents(value)
+                result.success(true)
+            }
+
+            "setHighRefreshRate" -> {
+                val value = call.argument<Boolean>("value") ?: true
+                onMainThread { HighRefreshRate.setEnabled(activity, value) }
                 result.success(true)
             }
 

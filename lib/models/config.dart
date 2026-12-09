@@ -340,6 +340,7 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(true) bool autoCheckActiveServices,
     @Default(true) bool autoHeal,
     @Default(true) bool smartPowerButton,
+    @Default(true) bool highRefreshRate,
     @Default(false) bool autoCheckAllServices,
     @Default(true) bool serviceCheckOnlyWhenConnected,
     @Default([]) List<String> serviceOrder,

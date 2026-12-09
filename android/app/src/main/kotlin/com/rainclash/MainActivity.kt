@@ -19,6 +19,16 @@ class MainActivity : FlutterActivity() {
         ServiceState.attachFlutterEngine(flutterEngine)
     }
 
+    override fun onResume() {
+        super.onResume()
+        HighRefreshRate.onResume(this)
+    }
+
+    override fun onPause() {
+        HighRefreshRate.onPause(this)
+        super.onPause()
+    }
+
     override fun onDestroy() {
         flutterEngine?.let(ServiceState::detachFlutterEngine)
         super.onDestroy()

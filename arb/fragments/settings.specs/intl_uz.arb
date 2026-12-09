@@ -79,5 +79,6 @@
   "findProcessStrict": "Qoidalar talab qilganda",
   "findProcessOff": "Oʻchirilgan",
   "findProcessModeDesc": "Jarayonni aniqlash: «Har doim» — har bir ulanish uchun; «Qoidalar talab qilganda» (strict) — faqat qoidalarga kerak boʻlganda; «Oʻchirilgan» — aniqlash oʻchiriladi.",
-  "autoLaunchFailed": "Avtomatik ishga tushirishni o‘zgartirib bo‘lmadi. Tizim ishga tushish ilovalariga ruxsat berishini tekshiring."
+  "autoLaunchFailed": "Avtomatik ishga tushirishni o‘zgartirib bo‘lmadi. Tizim ishga tushish ilovalariga ruxsat berishini tekshiring.",
+  "highRefreshRate": "Eng yuqori yangilanish chastotasidan foydalanish"
 }

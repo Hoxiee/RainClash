@@ -63,6 +63,12 @@ class ApplicationSettings {
       condition: SettingCondition.android,
     ),
     SettingSpec(
+      id: 'application.highRefreshRate',
+      page: ToolPage.application,
+      title: (l) => l.highRefreshRate,
+      condition: SettingCondition.android,
+    ),
+    SettingSpec(
       id: 'application.notification',
       page: ToolPage.application,
       title: (l) => l.notification,
@@ -183,6 +189,11 @@ class ApplicationSettingView extends ConsumerWidget {
           id: 'application.hidden',
           select: (s) => s.hidden,
           update: (s, v) => s.copyWith(hidden: v),
+        ),
+        _toggle(
+          id: 'application.highRefreshRate',
+          select: (s) => s.highRefreshRate,
+          update: (s, v) => s.copyWith(highRefreshRate: v),
         ),
         SettingTarget(
           spec: ApplicationSettings.spec('application.notification'),

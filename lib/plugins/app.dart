@@ -185,6 +185,12 @@ class App {
     });
   }
 
+  Future<bool?> setHighRefreshRate(bool value) async {
+    return methodChannel.invokeMethod<bool>('setHighRefreshRate', {
+      'value': value,
+    });
+  }
+
   Future<bool?> openAppSettings() async {
     if (!Platform.isAndroid) return false;
     return methodChannel.invokeMethod<bool>('openAppSettings');

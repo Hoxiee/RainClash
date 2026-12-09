@@ -55,6 +55,11 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
       app?.updateExcludeFromRecents(next);
     }, fireImmediately: true);
     ref.listenManual(
+      appSettingProvider.select((state) => state.highRefreshRate),
+      (_, enabled) => unawaited(_applyHighRefreshRate(enabled)),
+      fireImmediately: true,
+    );
+    ref.listenManual(
       appSettingProvider.select((state) => state.appIcon),
       (_, icon) => unawaited(_applyAppIcon(icon)),
       fireImmediately: true,
@@ -87,6 +92,14 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
           }),
     );
     app?.onPackagesChanged = _reloadPackages;
+  }
+
+  Future<void> _applyHighRefreshRate(bool enabled) async {
+    try {
+      await app?.setHighRefreshRate(enabled);
+    } catch (error) {
+      commonPrint.log('Unable to set the refresh rate preference: $error');
+    }
   }
 
   // Disabling the launcher alias drops the dynamic shortcuts bound to it.
