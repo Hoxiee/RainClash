@@ -54,4 +54,11 @@ class UpdateInstallPolicyTest {
         assertFalse(installedUpdateMatches("v1.2.3", 10, null, 10))
         assertFalse(installedUpdateMatches("v1.2.3", 0, "1.2.3", 0))
     }
+
+    @Test
+    fun `confirmation survives when only the in-memory copy exists`() {
+        assertTrue(updateConfirmationAvailable(persisted = false, held = true))
+        assertTrue(updateConfirmationAvailable(persisted = true, held = false))
+        assertFalse(updateConfirmationAvailable(persisted = false, held = false))
+    }
 }

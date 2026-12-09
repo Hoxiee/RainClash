@@ -49,8 +49,15 @@ private data class UpdateInstallRecord(
     val confirmation: String? = null,
 )
 
+private class HeldConfirmation(val session: Int, val intent: Intent)
+
 object UpdateInstaller {
     private val lock = Mutex()
+
+    // The system confirmation intent of the pending session. Vendor ROMs (ColorOS) attach Binder
+    // extras that Parcel.marshall() rejects, so persistence is best-effort and this copy is primary.
+    // Guarded by `lock`.
+    private var heldConfirmation: HeldConfirmation? = null
     @Volatile
     private var observer: ((UpdateInstallStatus) -> Unit)? = null
 
@@ -163,12 +170,14 @@ object UpdateInstaller {
             if (blockedByVpn()) return@withLock false
             val record = reconcile(context) ?: return@withLock false
             if (record.status != UpdateInstallStatus.AWAITING_CONFIRMATION) return@withLock false
-            val encoded = record.confirmation ?: return@withLock false
-            val confirmation = decodeConfirmation(encoded) ?: run {
-                abandon(context, record.session)
-                save(context, record.copy(status = UpdateInstallStatus.CANCELLED, confirmation = null))
-                return@withLock false
-            }
+            val confirmation = heldConfirmation?.takeIf { it.session == record.session }?.let { Intent(it.intent) }
+                ?: record.confirmation?.let(::decodeConfirmation)
+                ?: run {
+                    GlobalState.log("Update confirmation is no longer available; abandoning session ${record.session}")
+                    abandon(context, record.session)
+                    save(context, record.copy(status = UpdateInstallStatus.CANCELLED, confirmation = null))
+                    return@withLock false
+                }
             if (confirmation.action != CONFIRM_INSTALL_ACTION ||
                 confirmation.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != record.session ||
                 confirmation.selector != null
@@ -214,13 +223,21 @@ object UpdateInstaller {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
         val next = when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val encoded = runCatching {
-                    confirmationFrom(intent)?.let(::encodeConfirmation)
-                }.getOrNull()
-                if (encoded == null) {
+                val confirmation = runCatching { confirmationFrom(intent) }
+                    .onFailure { GlobalState.log("Could not read the update confirmation: $it") }
+                    .getOrNull()
+                if (confirmation == null) {
+                    GlobalState.log("The system sent no update confirmation; abandoning session ${record.session}")
                     abandon(context, record.session)
                     record.copy(status = UpdateInstallStatus.FAILED, confirmation = null)
                 } else {
+                    val encoded = runCatching { encodeConfirmation(confirmation) }
+                        .onFailure { GlobalState.log("Could not persist the update confirmation: $it") }
+                        .getOrNull()
+                    if (encoded == null) {
+                        GlobalState.log("Keeping the update confirmation in memory only")
+                    }
+                    heldConfirmation = HeldConfirmation(record.session, Intent(confirmation))
                     record.copy(status = UpdateInstallStatus.AWAITING_CONFIRMATION, confirmation = encoded)
                 }
             }
@@ -298,12 +315,17 @@ object UpdateInstaller {
             preparing = record.status == UpdateInstallStatus.PREPARING,
             sealed = sealed,
         )
+        val confirmable = updateConfirmationAvailable(
+            persisted = record.confirmation != null,
+            held = heldConfirmation?.session == record.session,
+        )
         val next = when {
-            record.status == UpdateInstallStatus.SUCCESS || !recoverable -> {
+            record.status == UpdateInstallStatus.SUCCESS || !recoverable ||
+                (record.status == UpdateInstallStatus.AWAITING_CONFIRMATION && !confirmable) -> {
                 abandon(context, record.session)
                 record.copy(status = UpdateInstallStatus.CANCELLED, confirmation = null)
             }
-            record.confirmation != null -> record.copy(status = UpdateInstallStatus.AWAITING_CONFIRMATION)
+            confirmable -> record.copy(status = UpdateInstallStatus.AWAITING_CONFIRMATION)
             else -> record.copy(status = UpdateInstallStatus.INSTALLING)
         }
         if (next != record) save(context, next)
@@ -341,6 +363,7 @@ object UpdateInstaller {
     }
 
     private fun save(context: Context, record: UpdateInstallRecord) {
+        if (record.status != UpdateInstallStatus.AWAITING_CONFIRMATION) heldConfirmation = null
         val editor = context.getSharedPreferences(UPDATE_PREFERENCES, Context.MODE_PRIVATE).edit()
             .putString("status", record.status.wireValue).putInt("session", record.session)
             .putString("token", record.token).putString("version", record.version)

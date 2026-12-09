@@ -38,3 +38,5 @@ internal fun installedUpdateMatches(
 ): Boolean = expectedVersionCode > 0 && actualVersionCode >= expectedVersionCode &&
     (actualVersionCode > expectedVersionCode ||
         actualVersion?.removePrefix("v") == expectedVersion.removePrefix("v"))
+
+internal fun updateConfirmationAvailable(persisted: Boolean, held: Boolean): Boolean = persisted || held
