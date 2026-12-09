@@ -84,15 +84,20 @@ func (e serviceEnv) scan(url string, until func(tail string) bool) *ProbeResult 
 }
 
 func (e serviceEnv) send(req probeRequest) *ProbeResult {
+	return runProbe(e.ctx, e.prepare(req))
+}
+
+func (e serviceEnv) prepare(req probeRequest) probeRequest {
 	req.proxyName = e.proxyName
 	req.timeout = e.timeout
 	req.recorder = e.hits
+	req.serviceRoots = true
 	headers := map[string]string{"User-Agent": browserUserAgent}
 	for name, value := range req.headers {
 		headers[name] = value
 	}
 	req.headers = headers
-	return runProbe(e.ctx, req)
+	return req
 }
 
 type serviceChecker struct {
@@ -280,8 +285,8 @@ func publicWebsiteStatus(target string, result *ProbeResult) string {
 	if err != nil || final.Hostname() == "" {
 		return serviceFailed
 	}
-	// An SSO or cookie-install bridge can return 200 without serving the site.
-	if !strings.EqualFold(requested.Hostname(), final.Hostname()) {
+	// Any other host can be a block page or a bridge that never serves the site.
+	if !strings.EqualFold(requested.Hostname(), final.Hostname()) && !isYandexPassportHost(final.Hostname()) {
 		return serviceRestricted
 	}
 	path := strings.ToLower(final.Path)
@@ -299,6 +304,19 @@ func publicWebsiteStatus(target string, result *ProbeResult) string {
 		return serviceRestricted
 	}
 	return serviceAvailable
+}
+
+// A Yandex SSO cookie bridge ends on the site; captcha and challenge signals
+// below still decide whether that landing is served.
+func isYandexPassportHost(host string) bool {
+	labels := strings.Split(strings.ToLower(strings.TrimSuffix(host, ".")), ".")
+	for i := 0; i+2 < len(labels); i++ {
+		if labels[i] == "passport" && labels[i+1] == "yandex" {
+			// passport.yandex.<tld> or <sub>.passport.yandex.<tld>, tld such as ru or com.tr.
+			return len(labels)-(i+2) <= 2
+		}
+	}
+	return false
 }
 
 func itemFrom(result *ProbeResult) ServiceCheckItem {
