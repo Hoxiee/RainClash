@@ -356,6 +356,66 @@ void main() {
         'CN',
       );
     });
+
+    test('resolves detection before the profile fetch', () async {
+      final detection = Completer<RegionDetectionResult?>();
+      final harness = makeHarness(detect: () => detection.future);
+      final session = harness.container.read(setupSessionProvider.notifier);
+
+      final resolved = session.ensureIdentityRegion();
+      expect(
+        harness.container.read(setupSessionProvider).draft.regionCode,
+        isNull,
+      );
+
+      detection.complete(
+        const RegionDetectionResult('RU', RegionDetectionSource.timeZone),
+      );
+      await resolved;
+
+      final draft = harness.container.read(setupSessionProvider).draft;
+      expect(draft.regionCode, 'RU');
+      expect(draft.regionChosen, isTrue);
+    });
+
+    test('keeps a chosen region when identity waits for detection', () async {
+      final detection = Completer<RegionDetectionResult?>();
+      final harness = makeHarness(detect: () => detection.future);
+      final session = harness.container.read(setupSessionProvider.notifier);
+      session.selectRegion('CN');
+
+      await session.ensureIdentityRegion();
+
+      expect(
+        harness.container.read(setupSessionProvider).draft.regionCode,
+        'CN',
+      );
+    });
+  });
+
+  test('subscription identity follows the draft until setup commits', () {
+    const settings = AppSettingProps(regionCode: 'CN');
+    const draft = SetupDraft(
+      coverage: SetupCoverage.tun,
+      regionCode: 'RU',
+      regionChosen: true,
+    );
+    expect(
+      const SetupSessionState(
+        active: true,
+        step: SetupStep.profile,
+        draft: draft,
+      ).identityRegion(settings),
+      'RU',
+    );
+    expect(
+      const SetupSessionState(
+        active: false,
+        step: SetupStep.summary,
+        draft: draft,
+      ).identityRegion(settings),
+      'CN',
+    );
   });
 
   group('navigation', () {
@@ -423,7 +483,7 @@ void main() {
       expect(state.saveError, isTrue);
     });
 
-    test('accepting the agreement stores consent and opens the profile '
+    test('accepting the agreement stores consent and opens the region '
         'step', () async {
       final harness = makeHarness(
         settings: const AppSettingProps(setupCompleted: false, setupStep: 1),
@@ -442,7 +502,7 @@ void main() {
       );
       expect(
         harness.container.read(setupSessionProvider).step,
-        SetupStep.profile,
+        SetupStep.region,
       );
     });
 
@@ -476,7 +536,7 @@ void main() {
       },
     );
 
-    test('reopen restores the saved draft at the profile step', () async {
+    test('reopen restores the saved draft at the region step', () async {
       final harness = makeHarness(
         settings: AppSettingProps(
           setupCompleted: true,
@@ -497,7 +557,7 @@ void main() {
       expect(settings.setupCompleted, isFalse);
       expect(settings.regionCode, 'CN');
       expect(state.active, isTrue);
-      expect(state.step, SetupStep.profile);
+      expect(state.step, SetupStep.region);
       expect(state.draft.profileId, 81);
       expect(state.draft.coverage, SetupCoverage.system);
       expect(state.draft.regionChosen, isTrue);

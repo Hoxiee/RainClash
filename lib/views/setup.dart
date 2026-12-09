@@ -32,9 +32,9 @@ const _regionOptions = ['RU', 'IR', 'CN', 'EG', otherRegionCode];
 
 /// The numbered part of the wizard; language and consent come before it.
 const _journey = [
+  SetupStep.region,
   SetupStep.profile,
   SetupStep.coverage,
-  SetupStep.region,
   SetupStep.summary,
 ];
 
@@ -53,9 +53,9 @@ Color _controlFill(BuildContext context) {
 
 int? _journeyIndex(SetupStep step) => switch (step) {
   SetupStep.language || SetupStep.agreement => null,
-  SetupStep.profile => 0,
-  SetupStep.coverage => 1,
-  SetupStep.region => 2,
+  SetupStep.region => 0,
+  SetupStep.profile => 1,
+  SetupStep.coverage => 2,
   SetupStep.summary => 3,
 };
 
@@ -195,6 +195,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
       _encryptedImport = null;
     });
     try {
+      await _session.ensureIdentityRegion();
       if (!await _session.prepareCore() || !mounted || cancellation.cancelled) {
         return;
       }
@@ -422,10 +423,10 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
       ? SetupStep.summary
       : switch (step) {
           SetupStep.language => null,
-          SetupStep.agreement || SetupStep.profile => SetupStep.language,
+          SetupStep.agreement || SetupStep.region => SetupStep.language,
+          SetupStep.profile => SetupStep.region,
           SetupStep.coverage => SetupStep.profile,
-          SetupStep.region => SetupStep.coverage,
-          SetupStep.summary => SetupStep.region,
+          SetupStep.summary => SetupStep.coverage,
         };
 
   SetupStep _following(SetupStep step) =>
@@ -496,7 +497,7 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
         disclaimerVersion;
     unawaited(
       _transition(
-        () => _session.next(accepted ? SetupStep.profile : SetupStep.agreement),
+        () => _session.next(accepted ? SetupStep.region : SetupStep.agreement),
       ),
     );
   }
@@ -551,9 +552,8 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final scale =
-                    MediaQuery.textScalerOf(
-                      context,
-                    ).scale(AppTextStyle.subheadline.size) /
+                    MediaQuery.textScalerOf(context)
+                        .scale(AppTextStyle.subheadline.size) /
                     AppTextStyle.subheadline.size;
                 final journey = _journeyIndex(state.step) != null;
                 final current = _journeyIndex(state.step) ?? 0;
@@ -1250,16 +1250,15 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
             excluding: locked || !_requestOptions,
             child: IgnorePointer(
               ignoring: locked,
-              child: Column(
-                children: [
-                  SubscriptionClientSettingsSection(
-                    initial: _clientSettings,
-                    onChanged: (value) =>
-                        setState(() => _clientSettings = value),
-                    onFormChanged: () {},
-                  ),
+              child: SubscriptionClientSettingsSection(
+                initial: _clientSettings,
+                onChanged: (value) => setState(() => _clientSettings = value),
+                onFormChanged: () {},
+                extraItems: [
                   SubscriptionSendHwidRow(
                     value: _clientSettings.sendDeviceIdentity,
+                    regionCode: () =>
+                        ref.read(setupSessionProvider).draft.regionCode,
                     onChanged: (value) => setState(() {
                       _clientSettings = _clientSettings.copyWith(
                         sendDeviceIdentity: value,
@@ -1701,21 +1700,6 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
           grouped: true,
           children: [
             row(
-              AppGlyphs.profiles,
-              l.setupReceiptProfile,
-              profile?.realLabel ?? l.setupNoProfile,
-              SetupStep.profile,
-              warning: profile == null,
-              key: const ValueKey('profile'),
-            ),
-            row(
-              _coverageGlyph(draft.coverage),
-              l.setupReceiptCoverage,
-              _coverageLabel(l, draft.coverage),
-              SetupStep.coverage,
-              key: const ValueKey('coverage'),
-            ),
-            row(
               AppGlyphs.locate,
               l.setupReceiptRegion,
               _regionChoiceLabel(l, draft),
@@ -1734,6 +1718,21 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
                 SetupStep.region,
                 key: const ValueKey('direct'),
               ),
+            row(
+              AppGlyphs.profiles,
+              l.setupReceiptProfile,
+              profile?.realLabel ?? l.setupNoProfile,
+              SetupStep.profile,
+              warning: profile == null,
+              key: const ValueKey('profile'),
+            ),
+            row(
+              _coverageGlyph(draft.coverage),
+              l.setupReceiptCoverage,
+              _coverageLabel(l, draft.coverage),
+              SetupStep.coverage,
+              key: const ValueKey('coverage'),
+            ),
           ],
         ),
         AnimatedReveal(
