@@ -437,8 +437,8 @@ class AppSidebarContainer extends ConsumerWidget {
     // Native blur keeps the sidebar translucent over whatever is behind the
     // window, so the page fill belongs to the body alone.
     final bodyFill = blur != null && !wallpaperActive ? page : null;
-    return PageBackground(
-      baseColor: blur != null && !wallpaperActive ? Colors.transparent : page,
+    final content = PageBackground(
+      baseColor: bodyFill == null ? page : Colors.transparent,
       child: Row(
         children: [
           AnimatedVisibility.sidebar(
@@ -465,20 +465,54 @@ class AppSidebarContainer extends ConsumerWidget {
               child: LayoutBuilder(
                 builder: (_, constraints) {
                   _updateSideBarWidth(ref, constraints.maxWidth);
-                  final content = MediaQuery.removePadding(
+                  return MediaQuery.removePadding(
                     context: context,
                     removeLeft: hasSidebar && isLtr,
                     removeRight: hasSidebar && !isLtr,
                     child: child,
                   );
-                  return bodyFill == null
-                      ? content
-                      : ColoredBox(color: bodyFill, child: content);
                 },
               ),
             ),
           ),
         ],
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (bodyFill != null) _BodyFill(color: bodyFill),
+        content,
+      ],
+    );
+  }
+}
+
+/// Kept below [PageBackground] so the seasonal layer paints over the fill.
+class _BodyFill extends ConsumerWidget {
+  const _BodyFill({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sideWidth = ref.watch(sideWidthProvider);
+    return IgnorePointer(
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final width = (constraints.maxWidth - sideWidth).clamp(
+            0.0,
+            constraints.maxWidth,
+          );
+          return Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: SizedBox(
+              width: width,
+              height: constraints.maxHeight,
+              child: ColoredBox(color: color),
+            ),
+          );
+        },
       ),
     );
   }

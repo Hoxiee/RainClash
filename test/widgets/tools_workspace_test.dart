@@ -17,6 +17,7 @@ import 'package:rainclash/pages/editor.dart';
 import 'package:rainclash/views/tools/core.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/features/form/form.dart';
+import 'package:rainclash/features/seasonal/calendar.dart';
 import 'package:rainclash/features/seasonal/providers.dart';
 import 'package:rainclash/features/url_scheme/inspect.dart';
 import 'package:rainclash/views/url_scheme.dart';
@@ -121,6 +122,40 @@ Future<Color> _pixelAt(
   }))!;
 }
 
+Future<bool> _hasPaintOtherThan(
+  WidgetTester tester,
+  Finder boundary,
+  Rect area,
+  Color color,
+) async {
+  return (await tester.runAsync(() async {
+    final render = tester.renderObject<RenderRepaintBoundary>(boundary);
+    final image = await render.toImage();
+    final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    final left = area.left.clamp(0, image.width - 1).toInt();
+    final right = area.right.clamp(0, image.width).toInt();
+    final top = area.top.clamp(0, image.height - 1).toInt();
+    final bottom = area.bottom.clamp(0, image.height).toInt();
+    final red = (color.r * 255).round();
+    final green = (color.g * 255).round();
+    final blue = (color.b * 255).round();
+    var found = false;
+    for (var y = top; y < bottom && !found; y += 2) {
+      for (var x = left; x < right; x += 2) {
+        final offset = (y * image.width + x) * 4;
+        if ((bytes.getUint8(offset) - red).abs() > 2 ||
+            (bytes.getUint8(offset + 1) - green).abs() > 2 ||
+            (bytes.getUint8(offset + 2) - blue).abs() > 2) {
+          found = true;
+          break;
+        }
+      }
+    }
+    image.dispose();
+    return found;
+  }))!;
+}
+
 void main() {
   late Directory root;
 
@@ -152,6 +187,7 @@ void main() {
     ScrollBehavior? scrollBehavior,
     List<Script> scripts = const [],
     List<Rule> rules = const [],
+    List<SeasonalEffect>? seasonalEffects,
     TabAnimation? tabAnimation,
   }) async {
     tester.view.physicalSize = size;
@@ -171,6 +207,8 @@ void main() {
         ),
         if (tabAnimation != null)
           tabAnimationProvider.overrideWithValue(tabAnimation),
+        if (seasonalEffects != null)
+          seasonalEffectsProvider.overrideWithValue(seasonalEffects),
         if (wallpaper)
           effectiveWallpaperImageProvider.overrideWithValue(
             RasterWallpaperSource(
@@ -322,6 +360,64 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('native window blur keeps seasonal effects over the page fill', (
+    tester,
+  ) async {
+    final theme = ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+    );
+    final container = await pumpTools(
+      tester,
+      home: true,
+      theme: theme,
+      seasonalEffects: const [
+        SeasonalEffect(SeasonalEffectKind.snow, SeasonalDensity.high),
+      ],
+    );
+    container.read(windowBlurProvider.notifier).value = 0.75;
+    const boundaryKey = ValueKey('native-snow-render');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: RepaintBoundary(
+          key: boundaryKey,
+          child: TestApp(
+            theme: theme,
+            homeBuilder: (child) => AppWallpaperScope(child: child),
+            child: const AppSidebarContainer(
+              child: SizedBox.expand(key: ValueKey('native-snow-content')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    final body = tester.getRect(
+      find.byKey(const ValueKey('native-snow-content')),
+    );
+    final colorScheme = tester
+        .element(find.byType(NavigationSidebar))
+        .colorScheme;
+    // The debug banner sits over the body's top-right corner.
+    final scan = Rect.fromLTRB(
+      body.left + 8,
+      body.top + 140,
+      body.right - 8,
+      body.bottom - 8,
+    );
+    expect(
+      await _hasPaintOtherThan(
+        tester,
+        find.byKey(boundaryKey),
+        scan,
+        SurfaceLevel.page.colorOf(colorScheme),
+      ),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   for (final size in [const Size(390, 844), const Size(1800, 1000)]) {
     testWidgets('Tools paints wallpaper on its routes at $size', (
