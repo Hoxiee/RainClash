@@ -107,7 +107,7 @@ The platform ID is `ANDROID_ID` on Android, `MachineGuid` on Windows, the system
 ### Consent
 
 - "Send HWID" has a global value and a per-profile override; "Use global" follows the global value.
-- In first-run setup, the region is chosen before the profile step, so the first subscription fetch already follows the region's device-ID default; the profile step still offers the override.
+- In first-run setup, the region is chosen before the profile step, so the first subscription fetch already follows the region's device-ID default; the profile step still offers the override. If you go back and change the region, the wizard refreshes the selected subscription before finishing when the HWID default changes and no explicit choice overrides it.
 - Turning it on shows a disclosure.
 - The ID goes only to the subscription URL's origin and its fallback hosts. A cross-origin redirect drops it, and a manifest on another origin never receives it.
 - [Preview API](preview-api.md) and logo requests never carry it.

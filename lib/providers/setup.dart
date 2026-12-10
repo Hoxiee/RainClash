@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/regional/country_profile.dart';
@@ -8,6 +8,9 @@ import 'package:rainclash/common/setup_check.dart';
 import 'package:rainclash/database/database.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/subscriptions/compatibility/policy.dart';
+import 'package:rainclash/subscriptions/identity/device_identity.dart';
+import 'package:rainclash/subscriptions/transport/transport.dart';
 
 import 'providers.dart';
 
@@ -86,6 +89,7 @@ SetupDraft _draftOf(
   required SetupCoverage coverage,
 }) => SetupDraft(
   profileId: settings.setupProfileId ?? profileId,
+  importedIdentityDefaults: settings.setupImportedIdentityDefaults,
   coverage:
       SetupCoverage.values
           .where((value) => value.name == settings.setupCoverage)
@@ -202,6 +206,7 @@ class SetupSession extends Notifier<SetupSessionState> {
           (settings) => settings.copyWith(
             setupStep: state.step.index,
             setupProfileId: draft.profileId,
+            setupImportedIdentityDefaults: draft.importedIdentityDefaults,
             setupCoverage: draft.coverage.name,
             setupRegionCode: draft.regionCode,
             setupRegionChosen: draft.regionChosen,
@@ -246,6 +251,17 @@ class SetupSession extends Notifier<SetupSessionState> {
   }
 
   void selectProfile(int? id) => _edit(state.draft.withProfile(id));
+
+  void selectImportedProfile(
+    Profile profile, {
+    required bool sendIdentityByDefault,
+  }) {
+    if (profile.type == ProfileType.url) {
+      _edit(state.draft.withImportedProfile(profile.id, sendIdentityByDefault));
+    } else {
+      selectProfile(profile.id);
+    }
+  }
 
   void selectCoverage(SetupCoverage value) =>
       _edit(state.draft.withCoverage(value));
@@ -366,11 +382,67 @@ class SetupSession extends Notifier<SetupSessionState> {
     return true;
   }
 
-  Future<bool> _commitDraft() async {
-    final draft = state.draft;
-    if (draft.profileId != null &&
-        ref.read(profilesProvider).getProfile(draft.profileId!) == null) {
-      throw MessageException(currentAppLocalizations.nullProfileDesc);
+  @protected
+  Future<bool> refreshImportedProfile(
+    Profile profile, {
+    BuildContext? reviewContext,
+  }) async {
+    final store = await DeviceIdentityStore.create();
+    final usesDefault = await store.usesRegionalDefault(profile.id);
+    if (!ref.mounted || reviewContext?.mounted == false) return false;
+    if (!usesDefault) return true;
+    if (!await prepareCore() ||
+        !ref.mounted ||
+        reviewContext?.mounted == false) {
+      return false;
+    }
+    try {
+      final updated = await ref
+          .read(profilesActionProvider.notifier)
+          .updateProfile(
+            profile,
+            allowLossReview: true,
+            reviewContext: reviewContext,
+          );
+      return updated != null;
+    } on SubscriptionException catch (error) {
+      if (error.failure == SubscriptionFailure.cancelled ||
+          error.failure == SubscriptionFailure.superseded) {
+        return false;
+      }
+      throw MessageException(
+        userFacingErrorMessage(error, currentAppLocalizations),
+      );
+    } on SubscriptionUpdateRejected catch (error) {
+      if (error.reason == SubscriptionRetryReason.cancelled) return false;
+      throw MessageException(
+        userFacingErrorMessage(error, currentAppLocalizations),
+      );
+    }
+  }
+
+  Future<bool> _commitDraft({BuildContext? reviewContext}) async {
+    var draft = state.draft;
+    if (draft.profileId case final id?) {
+      final profile = ref.read(profilesProvider).getProfile(id);
+      if (profile == null) {
+        throw MessageException(currentAppLocalizations.nullProfileDesc);
+      }
+      final importedDefault = draft.importedIdentityDefaults[id];
+      final finalDefault = sendsDeviceIdentityByDefault(draft.regionCode);
+      if (profile.type == ProfileType.url &&
+          importedDefault != null &&
+          importedDefault != finalDefault) {
+        final refreshed = await refreshImportedProfile(
+          profile,
+          reviewContext: reviewContext,
+        );
+        if (!ref.mounted || !refreshed || reviewContext?.mounted == false) {
+          return false;
+        }
+        draft = draft.withImportedProfile(id, finalDefault);
+        state = state.copyWith(draft: draft);
+      }
     }
     final directRules = draft.regionChosen && draft.directRoutes
         ? directRulesForCode(draft.regionCode)
@@ -443,6 +515,7 @@ class SetupSession extends Notifier<SetupSessionState> {
         .update(
           (settings) => settings.copyWith(
             setupCompleted: true,
+            setupImportedIdentityDefaults: const {},
             setupStep: state.step.index,
             autoRun: autoRun ?? settings.autoRun,
           ),
@@ -455,6 +528,8 @@ class SetupSession extends Notifier<SetupSessionState> {
           .update(
             (settings) => settings.copyWith(
               setupCompleted: previous.setupCompleted,
+              setupImportedIdentityDefaults:
+                  previous.setupImportedIdentityDefaults,
               autoRun: previous.autoRun,
             ),
           );
@@ -480,11 +555,20 @@ class SetupSession extends Notifier<SetupSessionState> {
 
   /// Applies the draft and leaves the wizard, starting the connection when
   /// [connect] asks for it and a profile is there to run.
-  Future<bool> finish({required bool connect, required bool autoRun}) {
+  Future<bool> finish({
+    required bool connect,
+    required bool autoRun,
+    BuildContext? reviewContext,
+  }) {
     if (state.step != SetupStep.summary) return Future.value(false);
     return _busy(() async {
       await _scan;
-      if (!ref.mounted || !await _commitDraft() || !ref.mounted) return false;
+      if (!ref.mounted || (reviewContext != null && !reviewContext.mounted)) {
+        return false;
+      }
+      if (!await _commitDraft(reviewContext: reviewContext) || !ref.mounted) {
+        return false;
+      }
       final draft = state.draft;
       final runnable = draft.profileId != null && !ref.read(safeModeProvider);
       if (!await _complete(autoRun: runnable && autoRun)) return false;

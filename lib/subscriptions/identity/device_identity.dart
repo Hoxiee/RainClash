@@ -139,6 +139,14 @@ class DeviceIdentityStore {
         }
       });
 
+  Future<bool> usesRegionalDefault(int profileId) => _serialized(() async {
+    try {
+      return _sendOverride(await _load(), profileId) == null;
+    } on Object {
+      return true;
+    }
+  });
+
   Future<void> setGlobalSendEnabled(bool enabled) => _serialized(() async {
     final document = await _load();
     document['globalSendEnabled'] = enabled;
@@ -169,18 +177,18 @@ class DeviceIdentityStore {
         await _save(document);
       });
 
+  bool? _sendOverride(Map<String, dynamic> document, int profileId) {
+    final overrides = document['profileSendOverrides'] as Map<String, dynamic>;
+    return overrides['$profileId'] as bool? ??
+        document['globalSendEnabled'] as bool?;
+  }
+
   Future<Map<String, String>?> requestFields(
     int profileId, {
     bool sendByDefault = false,
   }) => _serialized(() async {
     try {
-      final document = await _load();
-      final overrides =
-          document['profileSendOverrides'] as Map<String, dynamic>;
-      final enabled =
-          overrides['$profileId'] as bool? ??
-          document['globalSendEnabled'] as bool? ??
-          sendByDefault;
+      final enabled = _sendOverride(await _load(), profileId) ?? sendByDefault;
       if (!enabled) return null;
       final value = await _identityLocked();
       if (value == null) return null;

@@ -30,6 +30,7 @@ AppSettingProps initializeSetupSettings(
 class SetupDraft {
   const SetupDraft({
     this.profileId,
+    this.importedIdentityDefaults = const {},
     required this.coverage,
     this.regionCode,
     this.regionChosen = false,
@@ -38,6 +39,7 @@ class SetupDraft {
   });
 
   final int? profileId;
+  final Map<int, bool> importedIdentityDefaults;
   final SetupCoverage coverage;
   final String? regionCode;
   final bool regionChosen;
@@ -49,6 +51,7 @@ class SetupDraft {
 
   SetupDraft _copy({
     int? Function()? profileId,
+    Map<int, bool>? importedIdentityDefaults,
     SetupCoverage? coverage,
     String? Function()? regionCode,
     bool? regionChosen,
@@ -56,6 +59,8 @@ class SetupDraft {
     List<String>? Function()? directApps,
   }) => SetupDraft(
     profileId: profileId != null ? profileId() : this.profileId,
+    importedIdentityDefaults:
+        importedIdentityDefaults ?? this.importedIdentityDefaults,
     coverage: coverage ?? this.coverage,
     regionCode: regionCode != null ? regionCode() : this.regionCode,
     regionChosen: regionChosen ?? this.regionChosen,
@@ -64,6 +69,14 @@ class SetupDraft {
   );
 
   SetupDraft withProfile(int? id) => _copy(profileId: () => id);
+
+  SetupDraft withImportedProfile(int id, bool sendIdentityByDefault) => _copy(
+    profileId: () => id,
+    importedIdentityDefaults: Map.unmodifiable({
+      ...importedIdentityDefaults,
+      id: sendIdentityByDefault,
+    }),
+  );
 
   SetupDraft withCoverage(SetupCoverage value) => _copy(coverage: value);
 

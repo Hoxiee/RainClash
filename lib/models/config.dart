@@ -318,6 +318,7 @@ abstract class AppSettingProps with _$AppSettingProps {
     bool? setupCompleted,
     @Default(0) int setupStep,
     int? setupProfileId,
+    @Default(<int, bool>{}) Map<int, bool> setupImportedIdentityDefaults,
     String? setupCoverage,
     String? setupRegionCode,
     @Default(false) bool setupRegionChosen,

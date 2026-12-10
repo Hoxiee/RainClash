@@ -109,9 +109,17 @@ class _TestSetupSession extends SetupSession {
   }
 
   @override
-  Future<bool> finish({required bool connect, required bool autoRun}) {
+  Future<bool> finish({
+    required bool connect,
+    required bool autoRun,
+    BuildContext? reviewContext,
+  }) {
     finishCalls.add((connect: connect, autoRun: autoRun));
-    return super.finish(connect: connect, autoRun: autoRun);
+    return super.finish(
+      connect: connect,
+      autoRun: autoRun,
+      reviewContext: reviewContext,
+    );
   }
 }
 
