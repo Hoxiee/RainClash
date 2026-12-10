@@ -57,6 +57,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/test_app.dart';
+import '../helpers/test_database.dart';
 import '../helpers/test_database_providers.dart';
 import '../helpers/test_profiles.dart';
 import '../plugins/code_forge/support.dart' show initEditorNative, settle;
@@ -1982,6 +1983,8 @@ void main() {
     testWidgets('regional settings share workspace width and back at $size', (
       tester,
     ) async {
+      final testDatabase = useTestDatabase();
+      addTearDown(() => restoreTestDatabase(testDatabase));
       final container = await pumpTools(tester, size: size);
       container
           .read(toolsSessionProvider.notifier)
