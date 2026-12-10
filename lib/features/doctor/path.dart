@@ -133,6 +133,9 @@ final class PathCheck {
 /// Null when the step does not apply here, which shows it as skipped.
 typedef PathChecks = PathCheck? Function(PathStep step);
 
+/// [limit] bounds the step's dial instead of its own timeout.
+typedef VerifyChecks = PathCheck? Function(PathStep step, Duration? limit);
+
 String pathStepKey(PathStep step) => 'path.${step.name}';
 
 @immutable

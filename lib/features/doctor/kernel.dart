@@ -69,8 +69,12 @@ abstract interface class DiagnosticKernel {
   /// The connection path every consumer shares: callers of one scope share a
   /// run, a newer route intent supersedes it, and steps keep their results
   /// for their TTL unless [force]d. When the Core leaves, the run ends as
-  /// cancelled instead of throwing.
-  Future<PathResult> runPath({PathScope scope = PathScope.full, bool force});
+  /// cancelled instead of throwing. [limit] bounds the verify scope's dial.
+  Future<PathResult> runPath({
+    PathScope scope = PathScope.full,
+    bool force,
+    Duration? limit,
+  });
 
   /// Hides a warning or tip until [until], or for good when it is null;
   /// critical findings cannot be snoozed.
@@ -122,7 +126,7 @@ class DoctorKernel implements DiagnosticKernel, FactSink {
     required ConfigAccess config,
     Iterable<Remedy> remedies = const [],
     PathChecks? pathChecks,
-    PathChecks? verifyChecks,
+    VerifyChecks? verifyChecks,
     Object? Function()? pathIntent,
     DateTime Function()? clock,
   }) : _engine = engine,
@@ -144,7 +148,7 @@ class DoctorKernel implements DiagnosticKernel, FactSink {
   final Map<String, Remedy> _remedies;
   final DateTime Function() _clock;
   final PathChecks? _pathChecks;
-  final PathChecks? _verifyChecks;
+  final VerifyChecks? _verifyChecks;
   final Object? Function()? _pathIntent;
 
   final _snapshots = StreamController<DiagnosticSnapshot>.broadcast(sync: true);
@@ -492,6 +496,7 @@ class DoctorKernel implements DiagnosticKernel, FactSink {
   Future<PathResult> runPath({
     PathScope scope = PathScope.full,
     bool force = false,
+    Duration? limit,
   }) async {
     final request = ProbeRequest<PathResult>(
       key: 'path:${scope.name}',
@@ -499,7 +504,7 @@ class DoctorKernel implements DiagnosticKernel, FactSink {
       ttl: Duration.zero,
       intent: _pathIntent?.call(),
       force: force,
-      run: (token) => _walk(scope, token, force: force),
+      run: (token) => _walk(scope, token, force: force, limit: limit),
     );
     try {
       return await _scheduler.run(request);
@@ -513,6 +518,7 @@ class DoctorKernel implements DiagnosticKernel, FactSink {
     PathScope scope,
     ProbeToken token, {
     required bool force,
+    Duration? limit,
   }) async {
     var result = PathResult.start(scope, _clock());
     void publish(PathResult next) {
@@ -522,11 +528,11 @@ class DoctorKernel implements DiagnosticKernel, FactSink {
     }
 
     publish(result);
-    final checks = scope == PathScope.verify
-        ? _verifyChecks ?? _pathChecks
-        : _pathChecks;
+    final verify = scope == PathScope.verify ? _verifyChecks : null;
     for (final step in scope.steps) {
-      final check = checks?.call(step);
+      final check = verify != null
+          ? verify(step, limit)
+          : _pathChecks?.call(step);
       if (check == null) {
         publish(
           result.withStep(PathStepResult(step, status: PathStepStatus.skipped)),

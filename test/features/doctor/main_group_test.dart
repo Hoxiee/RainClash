@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rainclash/core/controller.dart';
+import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/features/doctor/account/fetch.dart';
 import 'package:rainclash/features/doctor/kernel.dart';
@@ -22,6 +27,50 @@ const _groups = [
 ];
 
 class _NoKernel extends Mock implements DiagnosticKernel {}
+
+class _MockCore extends Mock implements CoreHandlerInterface {}
+
+/// A Core whose delay tests answer only when [answer] says so and whose
+/// reach never does.
+class _VerifyRig {
+  _VerifyRig() {
+    when(() => core.asyncTestDelay(any(), any(), any())).thenAnswer((_) {
+      final dial = Completer<Delay?>();
+      dials.add(dial);
+      return dial.future;
+    });
+    when(() => core.reach(any())).thenAnswer((_) {
+      reaches++;
+      return Completer<ReachResult?>().future;
+    });
+  }
+
+  final core = _MockCore();
+  final dials = <Completer<Delay?>>[];
+  int reaches = 0;
+  late final container = ProviderContainer(
+    overrides: [
+      profilesProvider.overrideWith(TestProfiles.new),
+      mainGroupProvider.overrideWithValue('Proxy'),
+      coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+    ],
+  );
+
+  /// Starts the internet step; the result reads null until it settles.
+  StepCheck? Function() start(Duration? limit) {
+    final check = container.read(
+      Provider(
+        (ref) => verifyCheck(ref, _NoKernel(), PathStep.internet, limit)!,
+      ),
+    );
+    StepCheck? result;
+    unawaited(check.run(ProbeToken()).then((value) => result = value));
+    return () => result;
+  }
+
+  void answer(int dial, int value) =>
+      dials[dial].complete(Delay(name: 'Proxy', url: '', value: value));
+}
 
 class _RecordingProxiesAction extends ProxiesAction {
   static final List<String> tested = [];
@@ -92,6 +141,85 @@ void main() {
   });
 
   group('verifyCheck', () {
+    setUpAll(() {
+      registerFallbackValue(const ReachParams(url: '', timeout: 0));
+      registerFallbackValue(Duration.zero);
+    });
+
+    const limit = Duration(seconds: 3);
+    const slower = Duration(milliseconds: 2999);
+
+    test('a limit bounds the wait for a Core test slot', () {
+      fakeAsync((async) {
+        final rig = _VerifyRig();
+        final result = rig.start(limit);
+        async.elapse(slower);
+        expect(result(), isNull);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(result()?.status, PathStepStatus.unknown);
+        rig.container.dispose();
+      });
+    });
+
+    test('a limit bounds the reach after a fast failure', () {
+      fakeAsync((async) {
+        final rig = _VerifyRig();
+        final result = rig.start(limit);
+        async.flushMicrotasks();
+        rig.answer(0, -2);
+        async.elapse(slower);
+        expect(rig.reaches, 1);
+        expect(result(), isNull);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(result()?.status, PathStepStatus.unknown);
+        rig.container.dispose();
+      });
+    });
+
+    test('an expired dial starts no reach', () {
+      fakeAsync((async) {
+        final rig = _VerifyRig()..start(limit);
+        async.elapse(limit);
+        rig.answer(0, -2);
+        async.flushMicrotasks();
+        expect(rig.reaches, 0);
+        rig.container.dispose();
+      });
+    });
+
+    test(
+      'a retry waits for the expired dial instead of dialling beside it',
+      () {
+        fakeAsync((async) {
+          final rig = _VerifyRig()..start(limit);
+          async.elapse(limit);
+          final retry = rig.start(const Duration(seconds: 12));
+          async.flushMicrotasks();
+          expect(rig.dials, hasLength(1));
+          rig.answer(0, -1);
+          async.flushMicrotasks();
+          expect(rig.dials, hasLength(2));
+          rig.answer(1, 140);
+          async.flushMicrotasks();
+          expect(retry()?.status, PathStepStatus.pass);
+          rig.container.dispose();
+        });
+      },
+    );
+
+    test('a late pass of the expired dial answers the retry', () {
+      fakeAsync((async) {
+        final rig = _VerifyRig()..start(limit);
+        async.elapse(limit);
+        final retry = rig.start(const Duration(seconds: 12));
+        rig.answer(0, 4200);
+        async.flushMicrotasks();
+        expect(retry()?.status, PathStepStatus.pass);
+        expect(rig.dials, hasLength(1));
+        rig.container.dispose();
+      });
+    });
+
     test(
       'stays inconclusive without a main group instead of dialling',
       () async {

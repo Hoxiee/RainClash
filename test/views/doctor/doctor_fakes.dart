@@ -68,6 +68,7 @@ class FakeDoctorKernel implements DiagnosticKernel {
   Future<PathResult> runPath({
     PathScope scope = PathScope.full,
     bool force = false,
+    Duration? limit,
   }) async => PathResult.start(scope, DateTime.now());
 
   @override

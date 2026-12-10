@@ -146,8 +146,14 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     private fun start(call: MethodCall, result: MethodChannel.Result) {
         commandRevision = call.arguments as? Int ?: commandRevision
-        ServiceState.requestStart()
+        val revision = commandRevision
+        val started = ServiceState.requestStart()
         result.success(true)
+        scope.launch(Dispatchers.Main) {
+            if (started.await() && ServiceState.isRunRequested) {
+                channel.invokeMethod("started", revision)
+            }
+        }
     }
 
     private fun stop(call: MethodCall, result: MethodChannel.Result) {
