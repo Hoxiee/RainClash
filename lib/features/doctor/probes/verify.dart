@@ -52,8 +52,14 @@ FailureCause _causeOf(String? wire) =>
 /// the delay test the proxy list runs, dialled through [mainGroup], which the
 /// Core resolves to the group's current node. Without a group the dial would
 /// follow the rules and could pass DIRECT, so the step stays inconclusive.
-PathCheck? verifyCheck(Ref ref, DiagnosticKernel kernel, PathStep step) {
+PathCheck? verifyCheck(
+  Ref ref,
+  DiagnosticKernel kernel,
+  PathStep step, [
+  Duration? limit,
+]) {
   final main = mainGroup(ref);
+  final timeout = limit ?? _verifyTimeout;
   final intent = (pathIntent(ref), main ?? '');
   return switch (step) {
     PathStep.tunnel => pathCheck(ref, kernel, step),
@@ -67,7 +73,7 @@ PathCheck? verifyCheck(Ref ref, DiagnosticKernel kernel, PathStep step) {
         final core = ref.read(coreHandlerProvider);
         final Delay? delay;
         try {
-          delay = await core.getDelay(url, main, _verifyTimeout);
+          delay = await core.getDelay(url, main, timeout);
         } on Exception {
           return const StepCheck.unknown();
         }
@@ -75,7 +81,7 @@ PathCheck? verifyCheck(Ref ref, DiagnosticKernel kernel, PathStep step) {
         if (value == null) return const StepCheck.unknown();
         if (value > 0) return StepCheck.pass(detail: '$value ms');
         if (value == -1) return const StepCheck.fail(FailureCause.timeout);
-        return _failureOf(core, url, main);
+        return _failureOf(core, url, main, timeout);
       },
     ),
     _ => null,
@@ -88,6 +94,7 @@ Future<StepCheck> _failureOf(
   CoreController core,
   String url,
   String group,
+  Duration timeout,
 ) async {
   ReachResult? reach;
   try {
@@ -95,7 +102,7 @@ Future<StepCheck> _failureOf(
       ReachParams(
         url: url,
         proxyName: group,
-        timeout: _verifyTimeout.inMilliseconds,
+        timeout: timeout.inMilliseconds,
       ),
     );
   } on Exception {

@@ -71,6 +71,7 @@ class ConnectionSupervisor {
     String? Function()? selectedNode,
     DateTime Function()? clock,
     this.connectBudget = const Duration(seconds: 15),
+    this.connectAttempt = const Duration(seconds: 3),
     this.networkSettle = const Duration(seconds: 5),
     this.confirmGap = const Duration(seconds: 3),
     this.resumeTtl = const Duration(minutes: 2),
@@ -85,6 +86,10 @@ class ConnectionSupervisor {
        _clock = clock ?? DateTime.now;
 
   final Duration connectBudget;
+
+  /// The first connect check gives up after this; one that ran it out is
+  /// asked again at once with the rest of [connectBudget].
+  final Duration connectAttempt;
   final Duration networkSettle;
 
   /// Two failed checks at least this far apart make the connection broken.
@@ -340,13 +345,17 @@ class ConnectionSupervisor {
   /// A failed first check is confirmed like any other break, and one that
   /// could not tell, often a node still dialling, is asked once more.
   Future<void> _connect(int epoch) async {
-    var result = await _verify();
+    final deadline = _clock().add(connectBudget);
+    final started = _clock();
+    var result = await _verify(limit: connectAttempt);
     if (epoch != _epoch) return;
     if (result.verdict != VerifyVerdict.pass && _connecting) {
       if (result.verdict == VerifyVerdict.fail) _cause = result.cause;
-      await Future<void>.delayed(confirmGap);
-      if (epoch != _epoch || !_connecting) return;
-      result = await _verify();
+      if (_clock().difference(started) < connectAttempt) {
+        await Future<void>.delayed(confirmGap);
+        if (epoch != _epoch || !_connecting) return;
+      }
+      result = await _verify(limit: deadline.difference(_clock()));
       if (epoch != _epoch) return;
     }
     if (result.verdict == VerifyVerdict.pass) return _pass();
@@ -412,7 +421,7 @@ class ConnectionSupervisor {
     });
   }
 
-  Future<Verification> _verify() async {
+  Future<Verification> _verify({Duration? limit}) async {
     if (!_tunnelUp) {
       await (_tunnelWait ??= Completer<void>()).future;
       if (!_tunnelUp) return Verification.unknown;
@@ -420,7 +429,11 @@ class ConnectionSupervisor {
     final Verification result;
     try {
       result = Verification.of(
-        await _kernel.runPath(scope: PathScope.verify, force: true),
+        await _kernel.runPath(
+          scope: PathScope.verify,
+          force: true,
+          limit: limit,
+        ),
       );
     } on Object {
       return Verification.unknown;

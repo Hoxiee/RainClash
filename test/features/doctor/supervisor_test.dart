@@ -55,11 +55,17 @@ class _Rig {
             onRemedy[id]?.call();
           }),
       ],
-      verifyChecks: (step) => PathCheck(
+      verifyChecks: (step, limit) => PathCheck(
         cost: CheckCost.local,
         run: (_) async {
           if (step != PathStep.internet) return const StepCheck.pass();
           checks++;
+          limits.add(limit);
+          if (stalls > 0) {
+            stalls--;
+            await Future<void>.delayed(limit ?? const Duration(seconds: 10));
+            return const StepCheck.fail(FailureCause.timeout);
+          }
           final gate = this.gate;
           if (gate != null) await gate.future;
           return answer;
@@ -84,6 +90,8 @@ class _Rig {
   Completer<void>? gate;
   Duration remedyTime = Duration.zero;
   int checks = 0;
+  int stalls = 0;
+  final limits = <Duration?>[];
   final applied = <String>[];
   final onRemedy = <String, void Function()>{};
   final phases = <ConnectionHealth>[];
@@ -192,6 +200,35 @@ void main() {
       expect(rig.health.cause, FailureCause.timeout);
       rig.gate!.complete();
     }, autoHeal: false);
+
+    _test('a first check that stalls is asked again at once', (rig) {
+      rig
+        ..stalls = 1
+        ..connect()
+        ..run(const Duration(seconds: 3));
+      expect(rig.checks, 2);
+      expect(rig.health.phase, ConnectionPhase.verified);
+      expect(rig.limits, const [Duration(seconds: 3), Duration(seconds: 12)]);
+    });
+
+    _test('a connect that keeps stalling ends with the budget', (rig) {
+      rig
+        ..stalls = 2
+        ..connect()
+        ..run(const Duration(seconds: 14));
+      expect(rig.health.phase, ConnectionPhase.connecting);
+      rig.run(const Duration(seconds: 1));
+      expect(rig.checks, 2);
+      expect(rig.health.phase, ConnectionPhase.broken);
+      expect(rig.health.cause, FailureCause.timeout);
+    }, autoHeal: false);
+
+    _test('only a connect cuts its first check short', (rig) {
+      rig.connect();
+      unawaited(rig.supervisor.recheck());
+      rig.settle();
+      expect(rig.limits, const [Duration(seconds: 3), null]);
+    });
 
     _test('nothing is verified while the app is hidden', (rig) {
       rig.supervisor.setVisible(false);

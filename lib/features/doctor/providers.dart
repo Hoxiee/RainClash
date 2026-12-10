@@ -192,7 +192,7 @@ final Provider<DiagnosticKernel> diagnosticKernelProvider = Provider((ref) {
     config: _RefConfigAccess(ref),
     remedies: ref.read(diagnosticRemediesProvider),
     pathChecks: (step) => pathCheck(ref, kernel, step),
-    verifyChecks: (step) => verifyCheck(ref, kernel, step),
+    verifyChecks: (step, limit) => verifyCheck(ref, kernel, step, limit),
     pathIntent: () => pathIntent(ref),
   );
   for (final sensor in defaultSensors) {
