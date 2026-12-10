@@ -150,7 +150,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val started = ServiceState.requestStart()
         result.success(true)
         scope.launch(Dispatchers.Main) {
-            if (started.await()) channel.invokeMethod("started", revision)
+            if (started.await() && ServiceState.isRunRequested) {
+                channel.invokeMethod("started", revision)
+            }
         }
     }
 
