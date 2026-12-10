@@ -37,6 +37,8 @@ abstract mixin class ServiceListener {
 
   void onCoreLost() {}
 
+  void onServiceReady(bool ready) {}
+
   void onOnDemandPause(bool paused) {}
 
   void onTelegramProxyStopped() {}
@@ -52,6 +54,7 @@ class Service {
 
   int _commandRevision = 0;
   bool _startRequested = false;
+  bool _ready = false;
 
   factory Service() {
     _instance ??= Service._internal();
@@ -82,6 +85,8 @@ class Service {
           );
           break;
         case 'coreLost':
+          _startRequested = false;
+          _setReady(false);
           _dispatch('core loss', (listener) => listener.onCoreLost());
           break;
         case 'telegramProxyStopped':
@@ -90,12 +95,19 @@ class Service {
             (listener) => listener.onTelegramProxyStopped(),
           );
           break;
+        case 'started':
+          if (call.arguments != _commandRevision || !_startRequested) {
+            break;
+          }
+          _setReady(true);
+          break;
         case 'stopped':
           // A report stamped before the newest command no longer describes it.
           if (call.arguments != _commandRevision || !_startRequested) {
             break;
           }
           _startRequested = false;
+          _setReady(false);
           _dispatch('stop report', (listener) => listener.onServiceStopped());
           break;
         default:
@@ -132,8 +144,18 @@ class Service {
     }
   }
 
+  /// Whether the service reported the run Flutter asked for last as up.
+  bool get ready => _ready;
+
+  void _setReady(bool ready) {
+    if (ready == _ready) return;
+    _ready = ready;
+    _dispatch('readiness', (listener) => listener.onServiceReady(ready));
+  }
+
   Future<bool> start() async {
     _startRequested = true;
+    _setReady(false);
     return await methodChannel.invokeMethod<bool>(
           'start',
           ++_commandRevision,
@@ -143,6 +165,7 @@ class Service {
 
   Future<bool> stop() async {
     _startRequested = false;
+    _setReady(false);
     return await methodChannel.invokeMethod<bool>('stop', ++_commandRevision) ??
         false;
   }
@@ -151,6 +174,7 @@ class Service {
   /// native stop report for it.
   void adoptRunning() {
     _startRequested = true;
+    _setReady(true);
   }
 
   Future<void> setTelegramProxy(String? params, {required bool autostart}) =>

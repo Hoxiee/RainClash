@@ -71,6 +71,7 @@ class ConnectionSupervisor {
     String? Function()? selectedNode,
     DateTime Function()? clock,
     this.connectBudget = const Duration(seconds: 15),
+    this.connectAttempt = const Duration(seconds: 3),
     this.networkSettle = const Duration(seconds: 5),
     this.confirmGap = const Duration(seconds: 3),
     this.resumeTtl = const Duration(minutes: 2),
@@ -85,6 +86,10 @@ class ConnectionSupervisor {
        _clock = clock ?? DateTime.now;
 
   final Duration connectBudget;
+
+  /// The first connect check gives up after this; one that ran it out is
+  /// asked again at once with the rest of [connectBudget].
+  final Duration connectAttempt;
   final Duration networkSettle;
 
   /// Two failed checks at least this far apart make the connection broken.
@@ -119,6 +124,8 @@ class ConnectionSupervisor {
   bool _pendingRunning = false;
   bool _restarting = false;
   bool _visible = true;
+  bool _tunnelUp = true;
+  Completer<void>? _held;
   bool? _online;
   bool _grace = false;
 
@@ -174,6 +181,7 @@ class ConnectionSupervisor {
       _retryTimer?.cancel();
       return;
     }
+    _releaseHeld();
     if (!_running) return;
     final last = _lastCheckAt;
     if (_deferred ||
@@ -185,6 +193,15 @@ class ConnectionSupervisor {
       _scheduleGrace();
       _scheduleRetry();
     }
+  }
+
+  /// Android's VPN comes up after the run starts and stalls a dial made sooner.
+  void setTunnelUp(bool up) {
+    if (up == _tunnelUp) return;
+    _tunnelUp = up;
+    if (!up) return;
+    _releaseHeld();
+    if (_deferred || _connecting && !_connectStarted) _trigger();
   }
 
   /// [changed] when the device moved to another network.
@@ -208,7 +225,7 @@ class ConnectionSupervisor {
 
   /// Verifies once now, whatever the last check said.
   Future<void> recheck() async {
-    if (!_running || _restarting || _climb != null) return;
+    if (!_running || _restarting || _climb != null || !_tunnelUp) return;
     if (_connecting) {
       if (!_connectStarted) _startConnect();
       return;
@@ -272,6 +289,7 @@ class ConnectionSupervisor {
   void _applyRunning(bool running) {
     if (running == _running) return;
     _running = running;
+    _releaseHeld();
     _epoch++;
     _plan++;
     _cancelTimers();
@@ -296,7 +314,7 @@ class ConnectionSupervisor {
 
   void _trigger() {
     if (!_running || _restarting || _disposed) return;
-    if (!_visible) {
+    if (!_visible || !_tunnelUp) {
       _deferred = true;
       return;
     }
@@ -328,13 +346,18 @@ class ConnectionSupervisor {
   /// A failed first check is confirmed like any other break, and one that
   /// could not tell, often a node still dialling, is asked once more.
   Future<void> _connect(int epoch) async {
-    var result = await _verify();
+    final deadline = _clock().add(connectBudget);
+    final started = _clock();
+    bool current() => epoch == _epoch && _connecting;
+    var result = await _verify(current, limit: connectAttempt);
     if (epoch != _epoch) return;
     if (result.verdict != VerifyVerdict.pass && _connecting) {
       if (result.verdict == VerifyVerdict.fail) _cause = result.cause;
-      await Future<void>.delayed(confirmGap);
-      if (epoch != _epoch || !_connecting) return;
-      result = await _verify();
+      if (_clock().difference(started) < connectAttempt) {
+        await Future<void>.delayed(confirmGap);
+        if (epoch != _epoch || !_connecting) return;
+      }
+      result = await _verify(current, limit: deadline.difference(_clock()));
       if (epoch != _epoch) return;
     }
     if (result.verdict == VerifyVerdict.pass) return _pass();
@@ -361,7 +384,7 @@ class ConnectionSupervisor {
       _deferred = true;
       return;
     }
-    final result = await _verify();
+    final result = await _verify(() => epoch == _epoch);
     if (epoch != _epoch || _climb != null || _connecting) return;
     switch (result.verdict) {
       case VerifyVerdict.pass:
@@ -400,11 +423,26 @@ class ConnectionSupervisor {
     });
   }
 
-  Future<Verification> _verify() async {
+  /// A check held for the tunnel also waits for the app to be seen again,
+  /// and is dropped once [current] says its attempt is over.
+  Future<Verification> _verify(
+    bool Function() current, {
+    Duration? limit,
+  }) async {
+    if (!_tunnelUp) {
+      while (!_tunnelUp || !_visible) {
+        await (_held ??= Completer<void>()).future;
+        if (!current()) return Verification.unknown;
+      }
+    }
     final Verification result;
     try {
       result = Verification.of(
-        await _kernel.runPath(scope: PathScope.verify, force: true),
+        await _kernel.runPath(
+          scope: PathScope.verify,
+          force: true,
+          limit: limit,
+        ),
       );
     } on Object {
       return Verification.unknown;
@@ -508,7 +546,7 @@ class ConnectionSupervisor {
       }
     }
     if (plan != _plan || !_running) return false;
-    final result = await _verify();
+    final result = await _verify(() => plan == _plan);
     if (plan != _plan) return false;
     if (result.verdict == VerifyVerdict.fail) _cause = result.cause;
     return result.verdict == VerifyVerdict.pass;
@@ -565,6 +603,11 @@ class ConnectionSupervisor {
     _updates.add(health);
   }
 
+  void _releaseHeld() {
+    _held?.complete();
+    _held = null;
+  }
+
   void _cancelTimers() {
     for (final timer in [
       _connectTimer,
@@ -584,6 +627,7 @@ class ConnectionSupervisor {
     _plan++;
     _epoch++;
     _cancelTimers();
+    _releaseHeld();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

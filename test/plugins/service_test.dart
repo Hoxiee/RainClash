@@ -41,6 +41,13 @@ class _RecordingCoreLostListener with ServiceListener {
   void onCoreLost() => losses++;
 }
 
+class _RecordingReadyListener with ServiceListener {
+  final readies = <bool>[];
+
+  @override
+  void onServiceReady(bool ready) => readies.add(ready);
+}
+
 class _ThrowingListener with ServiceListener {
   var called = false;
 
@@ -338,6 +345,86 @@ void main() {
       await reportStopped(lastRevision());
 
       expect(listener.stops, 1);
+    });
+  });
+
+  group('start reports', () {
+    late _RecordingReadyListener listener;
+
+    Future<void> report(String method, Object? revision) async {
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall(method, revision)),
+            null,
+          );
+    }
+
+    int lastRevision() => calls.last.arguments as int;
+
+    setUp(() async {
+      mockChannel((_) async => true);
+      await Service().stop();
+      listener = _RecordingReadyListener();
+      Service().addListener(listener);
+    });
+
+    tearDown(() => Service().removeListener(listener));
+
+    test('a start is ready only once the service reports it', () async {
+      await Service().start();
+      expect(Service().ready, isFalse);
+
+      await report('started', lastRevision());
+
+      expect(Service().ready, isTrue);
+      expect(listener.readies, [true]);
+    });
+
+    test('a report older than the newest command is dropped', () async {
+      await Service().start();
+      final stale = lastRevision();
+      await Service().stop();
+      await Service().start();
+
+      await report('started', stale);
+
+      expect(Service().ready, isFalse);
+      expect(listener.readies, isEmpty);
+    });
+
+    test('a stop and a stop report each end the run', () async {
+      await Service().start();
+      await report('started', lastRevision());
+      await Service().stop();
+      expect(Service().ready, isFalse);
+
+      await Service().start();
+      await report('started', lastRevision());
+      await report('stopped', lastRevision());
+
+      expect(Service().ready, isFalse);
+      expect(listener.readies, [true, false, true, false]);
+    });
+
+    test('core loss clears readiness and drops a late start report', () async {
+      await Service().start();
+      final revision = lastRevision();
+      await report('started', revision);
+      expect(Service().ready, isTrue);
+
+      await report('coreLost', null);
+      await report('started', revision);
+
+      expect(Service().ready, isFalse);
+      expect(listener.readies, [true, false]);
+    });
+
+    test('an adopted native run is ready at once', () async {
+      Service().adoptRunning();
+
+      expect(Service().ready, isTrue);
+      expect(listener.readies, [true]);
     });
   });
 
