@@ -125,7 +125,7 @@ class ConnectionSupervisor {
   bool _restarting = false;
   bool _visible = true;
   bool _tunnelUp = true;
-  Completer<void>? _tunnelWait;
+  Completer<void>? _held;
   bool? _online;
   bool _grace = false;
 
@@ -181,6 +181,7 @@ class ConnectionSupervisor {
       _retryTimer?.cancel();
       return;
     }
+    _releaseHeld();
     if (!_running) return;
     final last = _lastCheckAt;
     if (_deferred ||
@@ -199,7 +200,7 @@ class ConnectionSupervisor {
     if (up == _tunnelUp) return;
     _tunnelUp = up;
     if (!up) return;
-    _releaseTunnelWait();
+    _releaseHeld();
     if (_deferred || _connecting && !_connectStarted) _trigger();
   }
 
@@ -288,7 +289,7 @@ class ConnectionSupervisor {
   void _applyRunning(bool running) {
     if (running == _running) return;
     _running = running;
-    _releaseTunnelWait();
+    _releaseHeld();
     _epoch++;
     _plan++;
     _cancelTimers();
@@ -347,7 +348,8 @@ class ConnectionSupervisor {
   Future<void> _connect(int epoch) async {
     final deadline = _clock().add(connectBudget);
     final started = _clock();
-    var result = await _verify(limit: connectAttempt);
+    bool current() => epoch == _epoch && _connecting;
+    var result = await _verify(current, limit: connectAttempt);
     if (epoch != _epoch) return;
     if (result.verdict != VerifyVerdict.pass && _connecting) {
       if (result.verdict == VerifyVerdict.fail) _cause = result.cause;
@@ -355,7 +357,7 @@ class ConnectionSupervisor {
         await Future<void>.delayed(confirmGap);
         if (epoch != _epoch || !_connecting) return;
       }
-      result = await _verify(limit: deadline.difference(_clock()));
+      result = await _verify(current, limit: deadline.difference(_clock()));
       if (epoch != _epoch) return;
     }
     if (result.verdict == VerifyVerdict.pass) return _pass();
@@ -382,7 +384,7 @@ class ConnectionSupervisor {
       _deferred = true;
       return;
     }
-    final result = await _verify();
+    final result = await _verify(() => epoch == _epoch);
     if (epoch != _epoch || _climb != null || _connecting) return;
     switch (result.verdict) {
       case VerifyVerdict.pass:
@@ -421,10 +423,17 @@ class ConnectionSupervisor {
     });
   }
 
-  Future<Verification> _verify({Duration? limit}) async {
+  /// A check held for the tunnel also waits for the app to be seen again,
+  /// and is dropped once [current] says its attempt is over.
+  Future<Verification> _verify(
+    bool Function() current, {
+    Duration? limit,
+  }) async {
     if (!_tunnelUp) {
-      await (_tunnelWait ??= Completer<void>()).future;
-      if (!_tunnelUp) return Verification.unknown;
+      while (!_tunnelUp || !_visible) {
+        await (_held ??= Completer<void>()).future;
+        if (!current()) return Verification.unknown;
+      }
     }
     final Verification result;
     try {
@@ -537,7 +546,7 @@ class ConnectionSupervisor {
       }
     }
     if (plan != _plan || !_running) return false;
-    final result = await _verify();
+    final result = await _verify(() => plan == _plan);
     if (plan != _plan) return false;
     if (result.verdict == VerifyVerdict.fail) _cause = result.cause;
     return result.verdict == VerifyVerdict.pass;
@@ -594,9 +603,9 @@ class ConnectionSupervisor {
     _updates.add(health);
   }
 
-  void _releaseTunnelWait() {
-    _tunnelWait?.complete();
-    _tunnelWait = null;
+  void _releaseHeld() {
+    _held?.complete();
+    _held = null;
   }
 
   void _cancelTimers() {
@@ -618,7 +627,7 @@ class ConnectionSupervisor {
     _plan++;
     _epoch++;
     _cancelTimers();
-    _releaseTunnelWait();
+    _releaseHeld();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

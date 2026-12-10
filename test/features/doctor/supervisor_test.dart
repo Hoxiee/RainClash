@@ -577,6 +577,64 @@ void main() {
       expect(rig.health.repairFailed, isFalse);
     }, autoHeal: false);
 
+    _test('a reconnect hidden as its tunnel returns is verified on return', (
+      rig,
+    ) {
+      var checksAtReconnect = 0;
+      rig
+        ..fail()
+        ..connect()
+        ..run(const Duration(seconds: 3))
+        ..onRemedy[ConnectionRemedy.reconnect] = () {
+          checksAtReconnect = rig.checks;
+          rig
+            ..supervisor.setTunnelUp(false)
+            ..pass();
+        };
+      bool? healed;
+      unawaited(rig.supervisor.repair().then((value) => healed = value));
+      rig
+        ..run(const Duration(seconds: 12))
+        ..supervisor.setVisible(false)
+        ..supervisor.setTunnelUp(true)
+        ..run(const Duration(seconds: 5));
+      expect(rig.checks, checksAtReconnect);
+      expect(healed, isNull);
+      rig
+        ..supervisor.setVisible(true)
+        ..settle();
+      expect(healed, isTrue);
+      expect(rig.health.phase, ConnectionPhase.verified);
+    }, autoHeal: false);
+
+    _test('a newer plan drops a check that waited for the tunnel', (rig) {
+      var checksAtReconnect = 0;
+      rig
+        ..fail()
+        ..connect()
+        ..run(const Duration(seconds: 3))
+        ..onRemedy[ConnectionRemedy.reconnect] = () {
+          checksAtReconnect = rig.checks;
+          rig
+            ..supervisor.setTunnelUp(false)
+            ..pass();
+        };
+      bool? healed;
+      bool? switched;
+      unawaited(rig.supervisor.repair().then((value) => healed = value));
+      rig.run(const Duration(seconds: 12));
+      unawaited(
+        rig.supervisor.switchServer().then((value) => switched = value),
+      );
+      rig
+        ..settle()
+        ..supervisor.setTunnelUp(true)
+        ..settle();
+      expect(healed, isFalse);
+      expect(switched, isTrue);
+      expect(rig.checks, checksAtReconnect + 1);
+    }, autoHeal: false);
+
     _test('stopping ends a check that waits for the tunnel', (rig) {
       rig
         ..fail()
