@@ -352,6 +352,20 @@ CGO_ENABLED=0 go vet . ./cmd/...
 GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet -tags=with_gvisor . ./mobile ./tun ./platform
 ```
 
+The Core memory benchmark builds the generated engine and measures the mixed
+inbound from the engine process (`core/cmd/mem_bench/README.md`):
+
+```bash
+cd core
+go build -tags with_gvisor -o /tmp/mem_bench ./cmd/mem_bench
+ulimit -n 1048576
+/tmp/mem_bench -idle 1000,5000 -duration 8s -out /tmp/mem-bench -name baseline
+/tmp/mem_bench -profile-only -config /tmp/profile.yaml -home /tmp/profile-home -out /tmp/mem-bench -name geo
+```
+
+The driver sets `DISABLE_LOOPBACK_DETECTOR=1` for its child; use `-label` to
+name the two sides of a before/after comparison.
+
 The Windows Helper's loopback/session protocol tests are host-independent by default. Windows CI additionally enables its
 service implementation:
 
