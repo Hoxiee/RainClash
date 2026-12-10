@@ -69,23 +69,40 @@ PathCheck? verifyCheck(
       intent: intent,
       run: (_) async {
         if (main == null) return const StepCheck.unknown();
-        final url = ref.read(patchClashConfigProvider).testUrl;
-        final core = ref.read(coreHandlerProvider);
-        final Delay? delay;
-        try {
-          delay = await core.getDelay(url, main, timeout);
-        } on Exception {
-          return const StepCheck.unknown();
-        }
-        final value = delay?.value;
-        if (value == null) return const StepCheck.unknown();
-        if (value > 0) return StepCheck.pass(detail: '$value ms');
-        if (value == -1) return const StepCheck.fail(FailureCause.timeout);
-        return _failureOf(core, url, main, timeout);
+        final dial = _dial(
+          ref.read(coreHandlerProvider),
+          ref.read(patchClashConfigProvider).testUrl,
+          main,
+          timeout,
+        );
+        // The Core waits up to its timeout for a free test slot before it
+        // starts timing the dial, so only this bounds the whole step.
+        return limit == null
+            ? dial
+            : dial.timeout(limit, onTimeout: () => const StepCheck.unknown());
       },
     ),
     _ => null,
   };
+}
+
+Future<StepCheck> _dial(
+  CoreController core,
+  String url,
+  String group,
+  Duration timeout,
+) async {
+  final Delay? delay;
+  try {
+    delay = await core.getDelay(url, group, timeout);
+  } on Exception {
+    return const StepCheck.unknown();
+  }
+  final value = delay?.value;
+  if (value == null) return const StepCheck.unknown();
+  if (value > 0) return StepCheck.pass(detail: '$value ms');
+  if (value == -1) return const StepCheck.fail(FailureCause.timeout);
+  return _failureOf(core, url, group, timeout);
 }
 
 /// A delay test that failed fast says nothing about why; one reach through
@@ -99,11 +116,7 @@ Future<StepCheck> _failureOf(
   ReachResult? reach;
   try {
     reach = await core.reach(
-      ReachParams(
-        url: url,
-        proxyName: group,
-        timeout: timeout.inMilliseconds,
-      ),
+      ReachParams(url: url, proxyName: group, timeout: timeout.inMilliseconds),
     );
   } on Exception {
     reach = null;

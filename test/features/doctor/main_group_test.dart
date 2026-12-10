@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rainclash/core/controller.dart';
+import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/features/doctor/account/fetch.dart';
 import 'package:rainclash/features/doctor/kernel.dart';
@@ -22,6 +27,40 @@ const _groups = [
 ];
 
 class _NoKernel extends Mock implements DiagnosticKernel {}
+
+class _MockCore extends Mock implements CoreHandlerInterface {}
+
+/// Runs the internet step with [limit] against a Core whose delay test and
+/// reach take as long as their futures do.
+StepCheck? _limitedCheck(
+  FakeAsync async,
+  Duration limit, {
+  required Future<Delay?> delay,
+  Future<ReachResult?>? reach,
+}) {
+  final core = _MockCore();
+  when(() => core.asyncTestDelay(any(), any(), any())).thenAnswer((_) => delay);
+  when(
+    () => core.reach(any()),
+  ).thenAnswer((_) => reach ?? Completer<ReachResult?>().future);
+  final container = ProviderContainer(
+    overrides: [
+      profilesProvider.overrideWith(TestProfiles.new),
+      mainGroupProvider.overrideWithValue('Proxy'),
+      coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+    ],
+  );
+  final check = container.read(
+    Provider((ref) => verifyCheck(ref, _NoKernel(), PathStep.internet, limit)!),
+  );
+  StepCheck? result;
+  unawaited(check.run(ProbeToken()).then((value) => result = value));
+  async.elapse(limit - const Duration(milliseconds: 1));
+  expect(result, isNull);
+  async.elapse(const Duration(milliseconds: 1));
+  container.dispose();
+  return result;
+}
 
 class _RecordingProxiesAction extends ProxiesAction {
   static final List<String> tested = [];
@@ -92,6 +131,33 @@ void main() {
   });
 
   group('verifyCheck', () {
+    setUpAll(() {
+      registerFallbackValue(const ReachParams(url: '', timeout: 0));
+      registerFallbackValue(Duration.zero);
+    });
+
+    test('a limit bounds the wait for a Core test slot', () {
+      fakeAsync((async) {
+        final result = _limitedCheck(
+          async,
+          const Duration(seconds: 3),
+          delay: Completer<Delay?>().future,
+        );
+        expect(result?.status, PathStepStatus.unknown);
+      });
+    });
+
+    test('a limit bounds the reach after a fast failure', () {
+      fakeAsync((async) {
+        final result = _limitedCheck(
+          async,
+          const Duration(seconds: 3),
+          delay: Future.value(const Delay(name: 'Proxy', url: '', value: -2)),
+        );
+        expect(result?.status, PathStepStatus.unknown);
+      });
+    });
+
     test(
       'stays inconclusive without a main group instead of dialling',
       () async {
