@@ -119,6 +119,8 @@ class ConnectionSupervisor {
   bool _pendingRunning = false;
   bool _restarting = false;
   bool _visible = true;
+  bool _tunnelUp = true;
+  Completer<void>? _tunnelWait;
   bool? _online;
   bool _grace = false;
 
@@ -187,6 +189,15 @@ class ConnectionSupervisor {
     }
   }
 
+  /// Android's VPN comes up after the run starts and stalls a dial made sooner.
+  void setTunnelUp(bool up) {
+    if (up == _tunnelUp) return;
+    _tunnelUp = up;
+    if (!up) return;
+    _releaseTunnelWait();
+    if (_deferred || _connecting && !_connectStarted) _trigger();
+  }
+
   /// [changed] when the device moved to another network.
   void setNetwork({required bool? online, bool changed = true}) {
     final wasOffline = _online == false;
@@ -208,7 +219,7 @@ class ConnectionSupervisor {
 
   /// Verifies once now, whatever the last check said.
   Future<void> recheck() async {
-    if (!_running || _restarting || _climb != null) return;
+    if (!_running || _restarting || _climb != null || !_tunnelUp) return;
     if (_connecting) {
       if (!_connectStarted) _startConnect();
       return;
@@ -272,6 +283,7 @@ class ConnectionSupervisor {
   void _applyRunning(bool running) {
     if (running == _running) return;
     _running = running;
+    _releaseTunnelWait();
     _epoch++;
     _plan++;
     _cancelTimers();
@@ -296,7 +308,7 @@ class ConnectionSupervisor {
 
   void _trigger() {
     if (!_running || _restarting || _disposed) return;
-    if (!_visible) {
+    if (!_visible || !_tunnelUp) {
       _deferred = true;
       return;
     }
@@ -401,6 +413,10 @@ class ConnectionSupervisor {
   }
 
   Future<Verification> _verify() async {
+    if (!_tunnelUp) {
+      await (_tunnelWait ??= Completer<void>()).future;
+      if (!_tunnelUp) return Verification.unknown;
+    }
     final Verification result;
     try {
       result = Verification.of(
@@ -565,6 +581,11 @@ class ConnectionSupervisor {
     _updates.add(health);
   }
 
+  void _releaseTunnelWait() {
+    _tunnelWait?.complete();
+    _tunnelWait = null;
+  }
+
   void _cancelTimers() {
     for (final timer in [
       _connectTimer,
@@ -584,6 +605,7 @@ class ConnectionSupervisor {
     _plan++;
     _epoch++;
     _cancelTimers();
+    _releaseTunnelWait();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

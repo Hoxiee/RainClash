@@ -204,6 +204,34 @@ void main() {
       expect(rig.health.phase, ConnectionPhase.verified);
     });
 
+    _test('a connect waits for the tunnel before its first check', (rig) {
+      rig
+        ..supervisor.setTunnelUp(false)
+        ..connect()
+        ..run(const Duration(seconds: 20));
+      expect(rig.checks, 0);
+      expect(rig.health.phase, ConnectionPhase.connecting);
+      rig
+        ..supervisor.setTunnelUp(true)
+        ..settle();
+      expect(rig.checks, 1);
+      expect(rig.health.phase, ConnectionPhase.verified);
+    });
+
+    _test('the budget counts from the tunnel coming up', (rig) {
+      rig
+        ..gate = Completer<void>()
+        ..supervisor.setTunnelUp(false)
+        ..connect()
+        ..run(const Duration(seconds: 20))
+        ..supervisor.setTunnelUp(true)
+        ..run(const Duration(seconds: 14));
+      expect(rig.health.phase, ConnectionPhase.connecting);
+      rig.run(const Duration(seconds: 1));
+      expect(rig.health.phase, ConnectionPhase.broken);
+      rig.gate!.complete();
+    }, autoHeal: false);
+
     _test('a dead node picked while verified is not protected', (rig) {
       rig.connect();
       expect(rig.health.phase, ConnectionPhase.verified);
@@ -483,6 +511,57 @@ void main() {
       rig.run(const Duration(seconds: 1));
       expect(healed, isTrue);
       expect(rig.applied.last, ConnectionRemedy.restartCore);
+      expect(rig.health.phase, ConnectionPhase.verified);
+    }, autoHeal: false);
+
+    _test('a reconnect is verified only once its tunnel is back', (rig) {
+      var checksAtReconnect = 0;
+      rig
+        ..fail()
+        ..connect()
+        ..run(const Duration(seconds: 3))
+        ..onRemedy[ConnectionRemedy.reconnect] = () {
+          checksAtReconnect = rig.checks;
+          rig
+            ..supervisor.setTunnelUp(false)
+            ..pass();
+        };
+      bool? healed;
+      unawaited(rig.supervisor.repair().then((value) => healed = value));
+      rig.run(const Duration(seconds: 12));
+      expect(rig.applied.last, ConnectionRemedy.reconnect);
+      expect(rig.checks, checksAtReconnect);
+      expect(healed, isNull);
+      rig
+        ..supervisor.setTunnelUp(true)
+        ..settle();
+      expect(healed, isTrue);
+      expect(rig.health.phase, ConnectionPhase.verified);
+      expect(rig.health.repairFailed, isFalse);
+    }, autoHeal: false);
+
+    _test('stopping ends a check that waits for the tunnel', (rig) {
+      rig
+        ..fail()
+        ..connect()
+        ..run(const Duration(seconds: 3))
+        ..onRemedy[ConnectionRemedy.reconnect] = () {
+          rig.supervisor.setTunnelUp(false);
+        };
+      bool? healed;
+      unawaited(rig.supervisor.repair().then((value) => healed = value));
+      rig.run(const Duration(seconds: 1));
+      expect(healed, isNull);
+      rig
+        ..supervisor.setRunning(false)
+        ..settle();
+      expect(healed, isFalse);
+      expect(rig.health, ConnectionHealth.idle);
+      rig
+        ..pass()
+        ..connect()
+        ..supervisor.setTunnelUp(true)
+        ..settle();
       expect(rig.health.phase, ConnectionPhase.verified);
     }, autoHeal: false);
   });

@@ -227,6 +227,12 @@ bool _tunnelRunning(Ref ref) =>
     ref.read(coreStatusProvider) == CoreStatus.connected &&
     !ref.read(suspendProvider);
 
+/// Safe mode and a test subscription never start the native service.
+bool _tunnelUp(Ref ref) =>
+    ref.read(nativeServiceReadyProvider) ||
+    ref.read(safeModeProvider) ||
+    ref.read(sandboxProvider);
+
 /// The main group and the node it points at; either moving means what was
 /// verified no longer describes the path.
 final _mainSelectionProvider = Provider<(String?, String?)>((ref) {
@@ -247,7 +253,9 @@ final connectionSupervisorProvider = Provider<ConnectionSupervisor>((ref) {
     },
     selectedNode: () => ref.read(_mainSelectionProvider).$2,
   )..start();
-  void sync() => supervisor.setRunning(_tunnelRunning(ref));
+  void sync() => supervisor
+    ..setTunnelUp(_tunnelUp(ref))
+    ..setRunning(_tunnelRunning(ref));
   ref
     ..listen(appVisibleProvider, (_, visible) {
       supervisor.setVisible(visible);
@@ -262,6 +270,8 @@ final connectionSupervisorProvider = Provider<ConnectionSupervisor>((ref) {
     ..listen(isStartProvider, (_, _) => sync())
     ..listen(coreStatusProvider, (_, _) => sync())
     ..listen(suspendProvider, (_, _) => sync())
+    ..listen(nativeServiceReadyProvider, (_, _) => sync())
+    ..listen(sandboxProvider, (_, _) => sync())
     ..listen(_mainSelectionProvider, (_, _) => supervisor.selectionChanged())
     ..onDispose(supervisor.dispose);
   sync();

@@ -10,6 +10,7 @@ import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/features/doctor/recorder/provider.dart';
 import 'package:rainclash/features/proxy_chains/reports.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/plugins/service.dart';
 import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/core.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +34,23 @@ class AuthorizedTunEnable extends _$AuthorizedTunEnable
 class TunApplied extends _$TunApplied with AutoDisposeNotifierMixin {
   @override
   bool build() => false;
+}
+
+/// Whether the Android service reported the run Flutter asked for as up;
+/// true where no native service carries the tunnel.
+@Riverpod(keepAlive: true)
+class NativeServiceReady extends _$NativeServiceReady with ServiceListener {
+  @override
+  bool build() {
+    final native = service;
+    if (native == null) return true;
+    native.addListener(this);
+    ref.onDispose(() => native.removeListener(this));
+    return native.ready;
+  }
+
+  @override
+  void onServiceReady(bool ready) => state = ready;
 }
 
 @Riverpod(keepAlive: true)
