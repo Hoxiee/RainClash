@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -52,6 +54,19 @@ class _TestSetupSession extends SetupSession {
   int saveCalls = 0;
   int startCalls = 0;
   int applyCalls = 0;
+  final refreshed = <(int, String?)>[];
+  Future<bool> Function()? onRefresh;
+
+  @override
+  Future<bool> refreshImportedProfile(
+    Profile profile, {
+    BuildContext? reviewContext,
+  }) async {
+    refreshed.add((profile.id, state.draft.regionCode));
+    final refresh = onRefresh;
+    return refresh == null ? true : await refresh();
+  }
+
   final List<List<String>> directRules = [];
   List<String>? domesticApps = const [];
   final List<String> scannedRegions = [];
@@ -120,8 +135,9 @@ void main() {
     _TestSetupSession? session,
     CoreAction? coreAction,
     bool coreConnected = true,
+    String profileUrl = '',
   }) {
-    final profile = Profile.normal(label: 'Wizard profile');
+    final profile = Profile.normal(label: 'Wizard profile', url: profileUrl);
     final other = Profile.normal(label: 'Other profile');
     final setupSession = session ?? _TestSetupSession();
     final core = _MockCoreHandlerInterface();
@@ -715,6 +731,95 @@ void main() {
   });
 
   group('finish', () {
+    for (final (from, to) in [(null, 'RU'), ('RU', null)]) {
+      test(
+        'refreshes an imported subscription before connecting: $from → $to',
+        () async {
+          final harness = makeHarness(profileUrl: 'https://example.test/sub');
+          final session = harness.container.read(setupSessionProvider.notifier);
+          session.selectCoverage(SetupCoverage.local);
+          session.selectRegion(from);
+          session.selectImportedProfile(
+            harness.profile,
+            sendIdentityByDefault: from == 'RU',
+          );
+          session.selectRegion(to);
+          final stored = harness.container.read(appSettingProvider);
+          expect(
+            AppSettingProps.fromJson(
+              jsonDecode(jsonEncode(stored)) as Map<String, dynamic>,
+            ).setupImportedIdentityDefaults,
+            {harness.profile.id: from == 'RU'},
+          );
+          final entered = Completer<void>();
+          final release = Completer<bool>();
+          harness.session.onRefresh = () {
+            entered.complete();
+            return release.future;
+          };
+
+          final finished = session.finish(connect: true, autoRun: false);
+          await entered.future;
+          expect(harness.session.startCalls, 0);
+          expect(harness.container.read(setupSessionProvider).active, isTrue);
+          release.complete(true);
+
+          expect(await finished, isTrue);
+          expect(harness.session.refreshed, [(harness.profile.id, to)]);
+          expect(harness.session.startCalls, 1);
+          expect(
+            harness.container
+                .read(appSettingProvider)
+                .setupImportedIdentityDefaults,
+            isEmpty,
+          );
+        },
+      );
+    }
+
+    test(
+      'does not refresh an import when the HWID default is unchanged',
+      () async {
+        final harness = makeHarness(profileUrl: 'https://example.test/sub');
+        final session = harness.container.read(setupSessionProvider.notifier);
+        session.selectCoverage(SetupCoverage.local);
+        session.selectRegion('IR');
+        session.selectImportedProfile(
+          harness.profile,
+          sendIdentityByDefault: false,
+        );
+        session.selectRegion(null);
+
+        expect(await session.finish(connect: false, autoRun: false), isTrue);
+        expect(harness.session.refreshed, isEmpty);
+      },
+    );
+
+    test('a cancelled or failed refresh does not commit or connect', () async {
+      final harness = makeHarness(profileUrl: 'https://example.test/sub');
+      final session = harness.container.read(setupSessionProvider.notifier);
+      session.selectCoverage(SetupCoverage.local);
+      session.selectRegion(null);
+      session.selectImportedProfile(
+        harness.profile,
+        sendIdentityByDefault: false,
+      );
+      session.selectRegion('RU');
+      final fake = harness.session..onRefresh = () async => false;
+
+      expect(await session.finish(connect: true, autoRun: true), isFalse);
+      fake.onRefresh = () async =>
+          throw const MessageException('refresh failed');
+      expect(await session.finish(connect: true, autoRun: true), isFalse);
+      final state = harness.container.read(setupSessionProvider);
+      expect(state.active, isTrue);
+      expect(state.busy, isFalse);
+      expect(state.error, 'refresh failed');
+      expect(state.draft.importedIdentityDefaults[harness.profile.id], isFalse);
+      expect(harness.container.read(appSettingProvider).regionCode, isNull);
+      expect(fake.startCalls, 0);
+    });
+
     test('only acts on the summary step', () async {
       final fake = _TestSetupSession();
       final harness = makeHarness(session: fake);

@@ -19,6 +19,7 @@ import 'package:rainclash/subscriptions/compatibility/clients.dart';
 import 'package:rainclash/subscriptions/compatibility/policy.dart';
 import 'package:rainclash/subscriptions/compatibility/settings_form.dart';
 import 'package:rainclash/subscriptions/external_link.dart';
+import 'package:rainclash/subscriptions/identity/device_identity.dart';
 import 'package:rainclash/subscriptions/transport/transport.dart';
 import 'package:rainclash/ui/code_label.dart';
 import 'package:rainclash/ui/icons/icons.dart';
@@ -199,10 +200,16 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
       if (!await _session.prepareCore() || !mounted || cancellation.cancelled) {
         return;
       }
+      final sendIdentityByDefault = sendsDeviceIdentityByDefault(
+        ref.read(setupSessionProvider).draft.regionCode,
+      );
       final profile = await action(_keyController.text.trim(), cancellation);
       if (!mounted || cancellation.cancelled) return;
       if (profile != null) {
-        _session.selectProfile(profile.id);
+        _session.selectImportedProfile(
+          profile,
+          sendIdentityByDefault: sendIdentityByDefault,
+        );
         _linkController.clear();
         _keyController.clear();
         setState(() {
@@ -1887,14 +1894,26 @@ class _SetupWizardState extends ConsumerState<SetupWizard>
         l.setupConnect,
         AppGlyphs.power,
         () => unawaited(
-          _transition(() => _session.finish(connect: true, autoRun: _autoRun)),
+          _transition(
+            () => _session.finish(
+              connect: true,
+              autoRun: _autoRun,
+              reviewContext: context,
+            ),
+          ),
         ),
       ),
       SetupStep.summary => (
         l.done,
         AppGlyphs.check,
         () => unawaited(
-          _transition(() => _session.finish(connect: false, autoRun: _autoRun)),
+          _transition(
+            () => _session.finish(
+              connect: false,
+              autoRun: _autoRun,
+              reviewContext: context,
+            ),
+          ),
         ),
       ),
       SetupStep.agreement => (

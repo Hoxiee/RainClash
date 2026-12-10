@@ -261,9 +261,14 @@ void main() {
 
       expect(await store.globalSendEnabled(), isFalse);
       expect(await store.globalSendEnabled(byDefault: true), isTrue);
+      expect(await store.usesRegionalDefault(1), isTrue);
+      await store.setProfileSendOverride(1, false);
+      expect(await store.usesRegionalDefault(1), isFalse);
+      expect(await store.usesRegionalDefault(2), isTrue);
       expect(await store.requestFields(3, sendByDefault: true), isNotNull);
       await store.setGlobalSendEnabled(false);
       expect(await store.globalSendEnabled(byDefault: true), isFalse);
+      expect(await store.usesRegionalDefault(2), isFalse);
       expect(await store.requestFields(3, sendByDefault: true), isNull);
       expect(sendsDeviceIdentityByDefault('RU'), isTrue);
       expect(sendsDeviceIdentityByDefault('CN'), isFalse);
