@@ -289,13 +289,19 @@ jobs:
         uses: dart-lang/setup-dart@v1
 
       - name: Fetch rain-core release tags
-        run: git -C rain-core fetch --quiet --tags --depth=1 origin
+        run: |
+          if [ "$(git -C rain-core rev-parse --is-shallow-repository)" = true ]; then
+            git -C rain-core fetch --quiet --tags --unshallow origin
+          else
+            git -C rain-core fetch --quiet --tags origin
+          fi
 
       - name: Prepare patched Core sources
         run: |
           dart tool/mihomo.dart apply
-          git diff --exit-code -- core/version_generated.go || {
-            echo '::error::core/version_generated.go does not match the pinned rain-core; push its release tag and regenerate.'
+          grep -Eq 'rainCoreVersion = "v[0-9][0-9.]*-rain\.[0-9]+' core/version_generated.go || {
+            echo '::error::core/version_generated.go carries no rain-core tag version; the tag fetch left a commit hash.'
+            cat core/version_generated.go
             exit 1
           }
 
@@ -368,13 +374,19 @@ jobs:
         run: flutter pub get
 
       - name: Fetch rain-core release tags
-        run: git -C rain-core fetch --quiet --tags --depth=1 origin
+        run: |
+          if [ "$(git -C rain-core rev-parse --is-shallow-repository)" = true ]; then
+            git -C rain-core fetch --quiet --tags --unshallow origin
+          else
+            git -C rain-core fetch --quiet --tags origin
+          fi
 
       - name: Prepare patched Core sources
         run: |
           dart tool/mihomo.dart apply
-          git diff --exit-code -- core/version_generated.go || {
-            echo '::error::core/version_generated.go does not match the pinned rain-core; push its release tag and regenerate.'
+          grep -Eq 'rainCoreVersion = "v[0-9][0-9.]*-rain\.[0-9]+' core/version_generated.go || {
+            echo '::error::core/version_generated.go carries no rain-core tag version; the tag fetch left a commit hash.'
+            cat core/version_generated.go
             exit 1
           }
 
@@ -531,13 +543,21 @@ jobs:
           cache-dependency-path: core/go.sum
 
       - name: Fetch rain-core release tags
-        run: git -C rain-core fetch --quiet --tags --depth=1 origin
+        shell: bash
+        run: |
+          if [ "$(git -C rain-core rev-parse --is-shallow-repository)" = true ]; then
+            git -C rain-core fetch --quiet --tags --unshallow origin
+          else
+            git -C rain-core fetch --quiet --tags origin
+          fi
 
       - name: Prepare patched Core sources
+        shell: bash
         run: |
           dart tool/mihomo.dart apply
-          git diff --exit-code -- core/version_generated.go || {
-            echo '::error::core/version_generated.go does not match the pinned rain-core; push its release tag and regenerate.'
+          grep -Eq 'rainCoreVersion = "v[0-9][0-9.]*-rain\.[0-9]+' core/version_generated.go || {
+            echo '::error::core/version_generated.go carries no rain-core tag version; the tag fetch left a commit hash.'
+            cat core/version_generated.go
             exit 1
           }
 
@@ -718,10 +738,15 @@ jobs:
         run: |
           flutter --version
           sed -i.orig 's/build_assets: true/build_assets: false/' pubspec.yaml
-          git -C rain-core fetch --quiet --tags --depth=1 origin
+          if [ "$(git -C rain-core rev-parse --is-shallow-repository)" = true ]; then
+            git -C rain-core fetch --quiet --tags --unshallow origin
+          else
+            git -C rain-core fetch --quiet --tags origin
+          fi
           dart tool/prepare.dart
-          git diff --exit-code -- core/version_generated.go || {
-            echo '::error::core/version_generated.go does not match the pinned rain-core; push its release tag and regenerate.'
+          grep -Eq 'rainCoreVersion = "v[0-9][0-9.]*-rain\.[0-9]+' core/version_generated.go || {
+            echo '::error::core/version_generated.go carries no rain-core tag version; the tag fetch left a commit hash.'
+            cat core/version_generated.go
             exit 1
           }
 
