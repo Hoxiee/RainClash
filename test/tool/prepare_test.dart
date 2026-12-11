@@ -85,6 +85,9 @@ void main() {
         final script = File('${directory.path}/tool/prepare.dart');
         script.parent.createSync(recursive: true);
         File('tool/prepare.dart').copySync(script.path);
+        File(
+          'tool/child_environment.dart',
+        ).copySync('${directory.path}/tool/child_environment.dart');
         final result = await Process.run(
           'dart',
           [script.path, ...arguments],

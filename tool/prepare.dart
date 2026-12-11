@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'child_environment.dart';
+
 const _usage = '''
 Prepares the patched Core, dependencies, localization, models, and providers.
 
@@ -83,6 +85,8 @@ Future<int> runPreparationCommand(
         executable,
         arguments,
         workingDirectory: workingDirectory,
+        environment: childEnvironment(),
+        includeParentEnvironment: false,
         runInShell: Platform.isWindows,
       );
       if (result.exitCode != 0) {
@@ -95,6 +99,8 @@ Future<int> runPreparationCommand(
       executable,
       arguments,
       workingDirectory: workingDirectory,
+      environment: childEnvironment(),
+      includeParentEnvironment: false,
       runInShell: Platform.isWindows,
       mode: ProcessStartMode.inheritStdio,
     );
