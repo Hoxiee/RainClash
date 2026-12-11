@@ -408,10 +408,24 @@ String _short(String commit) =>
     commit.length <= 12 ? commit : commit.substring(0, 12);
 
 ProcessResult _git(List<String> arguments, {String? cwd, bool check = true}) {
+  // A pre-push hook in a linked worktree exports GIT_DIR and GIT_WORK_TREE,
+  // which override repository discovery for the commands below and make them
+  // resolve to the superproject instead of the submodule or generated tree.
+  final environment = Map<String, String>.of(Platform.environment)
+    ..remove('GIT_DIR')
+    ..remove('GIT_WORK_TREE')
+    ..remove('GIT_INDEX_FILE')
+    ..remove('GIT_COMMON_DIR')
+    ..remove('GIT_OBJECT_DIRECTORY')
+    ..remove('GIT_ALTERNATE_OBJECT_DIRECTORIES')
+    ..remove('GIT_NAMESPACE')
+    ..remove('GIT_PREFIX');
   final result = Process.runSync(
     'git',
     arguments,
     workingDirectory: cwd,
+    environment: environment,
+    includeParentEnvironment: false,
     stdoutEncoding: utf8,
     stderrEncoding: utf8,
   );
