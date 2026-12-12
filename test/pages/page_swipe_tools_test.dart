@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/common/common.dart';
+import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/interface.dart';
@@ -54,6 +56,7 @@ const _size = Size(420, 860);
 
 void main() {
   late Directory root;
+  late UsageDatabase usage;
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('page_swipe_tools_test');
@@ -61,9 +64,14 @@ void main() {
     await File(await appPath.configFilePath).writeAsString('mode: rule\n');
     SharedPreferences.setMockInitialValues({});
     await preferences.rebind();
+    usage = UsageDatabase(NativeDatabase.memory());
+    usageDatabase = usage;
   });
 
-  tearDown(() => root.delete(recursive: true));
+  tearDown(() async {
+    await usage.close();
+    await root.delete(recursive: true);
+  });
 
   Future<ProviderContainer> pumpHome(WidgetTester tester) async {
     tester.view.physicalSize = _size;
@@ -181,6 +189,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(toolsSessionProvider).path, isNotEmpty);
     expect(container.read(currentPageLabelProvider), PageLabel.tools);
+  });
+
+  testWidgets('a right swipe on the first usage period goes back', (
+    tester,
+  ) async {
+    final container = await pumpHome(tester);
+    final now = DateTime.now();
+    await usage.ingest(1, [
+      UsageSample(
+        slot: DateTime(now.year, now.month, now.day, 9).toUtc(),
+        app: 'browser',
+        domain: 'example.com',
+        host: '',
+        node: 'HK',
+        direct: false,
+        up: 1024,
+        down: 2048,
+      ),
+    ]);
+    container
+        .read(toolsSessionProvider.notifier)
+        .open(const ToolRoute(ToolPage.usage));
+    await tester.pumpAndSettle();
+    expect(find.text('Traffic usage'), findsWidgets);
+
+    await fling(tester, 200);
+    expect(container.read(toolsSessionProvider).path, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a swipe back on a Tools page still sliding in goes back', (
