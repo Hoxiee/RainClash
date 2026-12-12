@@ -18,23 +18,27 @@ Widget _app({
   PowerBadge? badge,
   VoidCallback? onPressed,
   bool enabled = true,
+  bool tickers = true,
   EggConfig egg = const EggConfig(),
   ValueChanged<EggStage>? onEggStage,
 }) => TestApp(
-  child: Scaffold(
-    body: Center(
-      child: PowerButton(
-        key: ValueKey((shape, type)),
-        link: link,
-        size: 152,
-        logo: '',
-        images: const AppProviderImages(),
-        label: 'Toggle tunnel',
-        onPressed: enabled ? onPressed ?? () {} : null,
-        look: (shape: shape, type: type),
-        badge: badge,
-        egg: egg,
-        onEggStage: onEggStage,
+  child: TickerMode(
+    enabled: tickers,
+    child: Scaffold(
+      body: Center(
+        child: PowerButton(
+          key: ValueKey((shape, type)),
+          link: link,
+          size: 152,
+          logo: '',
+          images: const AppProviderImages(),
+          label: 'Toggle tunnel',
+          onPressed: enabled ? onPressed ?? () {} : null,
+          look: (shape: shape, type: type),
+          badge: badge,
+          egg: egg,
+          onEggStage: onEggStage,
+        ),
       ),
     ),
   ),
@@ -295,10 +299,96 @@ void main() {
     );
     await tester.pump();
     expect(check, findsOneWidget);
-    await tester.pump(const Duration(seconds: 9));
+    await tester.pump(const Duration(seconds: 3));
     expect(check, findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 300));
+    expect(check, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an offscreen check starts its hold when seen', (tester) async {
+    final check = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.check,
+    );
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        tickers: false,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 10));
+    expect(check, findsOneWidget);
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(check, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(check, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new tone does not restart or revive the check', (
+    tester,
+  ) async {
+    final check = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.check,
+    );
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.quiet),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(check, findsNothing);
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump();
+    expect(check, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the egg leaves a cleared check alone', (tester) async {
+    final check = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.check,
+    );
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(check, findsNothing);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PowerButton)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 4));
+    await gesture.up();
+    await tester.pump(const Duration(seconds: 2));
     expect(check, findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -327,7 +417,7 @@ void main() {
         badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
       ),
     );
-    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 300));
     expect(check, findsNothing);
     await tester.pumpWidget(

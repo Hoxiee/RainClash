@@ -51,7 +51,9 @@ const _connectingProgress = 0.45;
 /// A badge that comes with the morph to running waits for it to land.
 const _badgeDelay = Duration(milliseconds: 570);
 const _badgeDuration = Duration(milliseconds: 250);
-const _checkHold = Duration(seconds: 10);
+
+/// How long the success check stays, counted only while its page is visible.
+const _checkHold = Duration(seconds: 4);
 
 const _eggSettle = Duration(milliseconds: 500);
 const _eggCancel = Duration(milliseconds: 400);
@@ -546,8 +548,10 @@ class _PowerButtonState extends State<PowerButton>
             tone: widget.tone,
             spin: widget.spin,
           ),
+          // Keys keep the badge when the egg adds or removes its ring and burst.
           if (link == PowerLink.on && !_fired)
             IgnorePointer(
+              key: const ValueKey('egg-ring'),
               child: CustomPaint(
                 size: Size.square(size * _haloSize),
                 painter: EggRingPainter(
@@ -557,6 +561,7 @@ class _PowerButtonState extends State<PowerButton>
               ),
             ),
           Semantics(
+            key: const ValueKey('power-button'),
             button: true,
             enabled: enabled,
             label: widget.label,
@@ -650,6 +655,7 @@ class _PowerButtonState extends State<PowerButton>
           ),
           if (_particles.isNotEmpty)
             Positioned(
+              key: const ValueKey('egg-burst'),
               left: -size * _burstReach,
               top: -size * _burstReach,
               right: -size * _burstReach,
@@ -960,27 +966,48 @@ class _BadgeSlotState extends State<_BadgeSlot> {
   late PowerBadge? _shown = widget.badge;
   Timer? _pending;
   Timer? _hold;
+  Duration _remaining = _checkHold;
+  Duration? _startedAt;
+  bool? _active;
 
   @override
-  void initState() {
-    super.initState();
-    _holdCheck();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active =
+        PageActivityScope.isActiveOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (active == _active) return;
+    _active = active;
+    if (active) {
+      _resumeHold();
+    } else {
+      _pauseHold();
+    }
   }
 
   @override
   void didUpdateWidget(_BadgeSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.badge == oldWidget.badge) return;
+    final badge = widget.badge;
+    if (badge == oldWidget.badge) return;
+    // A new tone for the same verdict is paint, not a new check.
+    if (_sameVerdict(badge, oldWidget.badge)) {
+      if (_shown != null) setState(() => _shown = badge);
+      return;
+    }
     _pending?.cancel();
-    final delay = context.disableAnimations || widget.badge == null
+    final delay = context.disableAnimations || badge == null
         ? Duration.zero
         : widget.delay;
     if (delay == Duration.zero) {
-      _show(widget.badge);
+      _show(badge);
     } else {
-      _pending = Timer(delay, () => _show(widget.badge));
+      _pending = Timer(delay, () => _show(badge));
     }
   }
+
+  static bool _sameVerdict(PowerBadge? a, PowerBadge? b) =>
+      a != null && b != null && a.glyph == b.glyph && a.spinning == b.spinning;
 
   void _show(PowerBadge? badge) {
     if (!mounted || badge == _shown) return;
@@ -993,10 +1020,40 @@ class _BadgeSlotState extends State<_BadgeSlot> {
 
   void _holdCheck() {
     _hold?.cancel();
-    if (_shown?.glyph != AppGlyphs.check) return;
-    _hold = Timer(_checkHold, () {
-      if (mounted) setState(() => _shown = null);
-    });
+    _hold = null;
+    _startedAt = null;
+    _remaining = _checkHold;
+    if (_shown?.glyph == AppGlyphs.check) _resumeHold();
+  }
+
+  void _resumeHold() {
+    if (_active != true || _hold != null || _shown?.glyph != AppGlyphs.check) {
+      return;
+    }
+    if (_remaining <= Duration.zero) {
+      _clearCheck();
+      return;
+    }
+    _startedAt = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    _hold = Timer(_remaining, _clearCheck);
+  }
+
+  void _pauseHold() {
+    final startedAt = _startedAt;
+    if (_hold == null || startedAt == null) return;
+    _hold!.cancel();
+    _hold = null;
+    _startedAt = null;
+    _remaining -=
+        SchedulerBinding.instance.currentSystemFrameTimeStamp - startedAt;
+    if (_remaining.isNegative) _remaining = Duration.zero;
+  }
+
+  void _clearCheck() {
+    _hold = null;
+    _startedAt = null;
+    _remaining = Duration.zero;
+    if (mounted) setState(() => _shown = null);
   }
 
   @override
@@ -1013,8 +1070,10 @@ class _BadgeSlotState extends State<_BadgeSlot> {
       duration: context.motionDuration(_badgeDuration),
       switchInCurve: Curves.easeOutBack,
       switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) =>
-          ScaleTransition(scale: animation, child: child),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(scale: animation, child: child),
+      ),
       child: shown == null
           ? SizedBox.square(key: const ValueKey(0), dimension: widget.size)
           : _RimBadge(key: ValueKey(shown), badge: shown, size: widget.size),
