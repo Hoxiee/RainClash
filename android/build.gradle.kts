@@ -1,7 +1,11 @@
 allprojects {
     repositories {
         google()
-        mavenCentral()
+        mavenCentral {
+            content {
+                excludeGroup("io.flutter")
+            }
+        }
     }
 }
 
