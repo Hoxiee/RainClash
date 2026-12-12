@@ -429,25 +429,6 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     }
   }
 
-  List<CommonPopupMenuItem> _buildMenuItems({required bool hasActive}) {
-    final appLocalizations = context.appLocalizations;
-    return switch (_segment) {
-      RequestsSegment.connections => [
-        CommonPopupMenuItem(
-          label: appLocalizations.closeActiveConnections,
-          danger: true,
-          onPressed: hasActive ? _closeActiveConnections : null,
-        ),
-      ],
-      RequestsSegment.dns => [
-        CommonPopupMenuItem(
-          label: appLocalizations.clearDnsCache,
-          onPressed: _clearDnsCache,
-        ),
-      ],
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final hasActive = ref.watch(
@@ -562,13 +543,13 @@ class _RequestsViewState extends ConsumerState<RequestsView>
               ),
       ),
     );
-    final header = _buildHeader();
+    final header = _buildHeader(hasActive: hasActive);
     return CommonScaffold(
       title: wide ? PageLabel.requests.label : section,
       titleWidget: wide ? null : tabTitle,
       searchState: AppBarSearchState(onSearch: _search),
+      searchDocked: mobile,
       header: split ? null : header,
-      menuItems: _buildMenuItems(hasActive: hasActive),
       animateTrailingPress: false,
       trailing: wide
           ? null
@@ -630,7 +611,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader({required bool hasActive}) {
     final l = context.appLocalizations;
     final wide = !ViewScope.isMobileOf(context);
     return Padding(
@@ -657,8 +638,20 @@ class _RequestsViewState extends ConsumerState<RequestsView>
           switch (_segment) {
             RequestsSegment.connections => ConditionFilterRow(
               controller: _filters,
+              contextAction: IconButtonData(
+                glyph: AppGlyphs.removeCircle,
+                tooltip: l.closeActiveConnections,
+                onPressed: hasActive ? _closeActiveConnections : null,
+              ),
             ),
-            RequestsSegment.dns => ConditionFilterRow(controller: _dnsFilters),
+            RequestsSegment.dns => ConditionFilterRow(
+              controller: _dnsFilters,
+              contextAction: IconButtonData(
+                glyph: AppGlyphs.broom,
+                tooltip: l.clearDnsCache,
+                onPressed: _clearDnsCache,
+              ),
+            ),
           },
         ],
       ),

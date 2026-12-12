@@ -107,6 +107,23 @@ class _NullStatusSwitcherState extends State<NullStatusSwitcher> {
       (true, false) => _NullStatusSlot.empty,
       (false, _) => _NullStatusSlot.content,
     };
+    final status = switch (slot) {
+      _NullStatusSlot.loading => widget.loadingStatus!,
+      _NullStatusSlot.noResults => NullStatus(
+        label: UiLocalizations.of(context).noSearchResults,
+        illustration: NullStatusIllustration.search,
+      ),
+      _NullStatusSlot.empty => widget.nullStatus!,
+      _NullStatusSlot.content => widget.child,
+    };
+    // The search field and the floating bar sit over the body, so the empty
+    // state centres in what the foot leaves, not under it.
+    final shown = slot == _NullStatusSlot.content
+        ? status
+        : Padding(
+            padding: EdgeInsets.only(bottom: context.bottomInset),
+            child: status,
+          );
     return AnimatedSwitcher(
       duration: context.motionDuration(commonDuration),
       reverseDuration: context.motionDuration(_exitDuration),
@@ -127,18 +144,7 @@ class _NullStatusSwitcherState extends State<NullStatusSwitcher> {
           child: child,
         ),
       ),
-      child: KeyedSubtree(
-        key: ValueKey(slot),
-        child: switch (slot) {
-          _NullStatusSlot.loading => widget.loadingStatus!,
-          _NullStatusSlot.noResults => NullStatus(
-            label: UiLocalizations.of(context).noSearchResults,
-            illustration: NullStatusIllustration.search,
-          ),
-          _NullStatusSlot.empty => widget.nullStatus!,
-          _NullStatusSlot.content => widget.child,
-        },
-      ),
+      child: KeyedSubtree(key: ValueKey(slot), child: shown),
     );
   }
 }

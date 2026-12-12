@@ -1,6 +1,7 @@
 import 'package:rainclash/common/app_localizations.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/providers/app.dart';
+import 'package:rainclash/ui/inherited.dart';
 import 'package:rainclash/ui/null_status.dart';
 import 'package:rainclash/ui/paged_sheet.dart';
 import 'package:rainclash/ui/sheet.dart';
@@ -126,6 +127,35 @@ void main() {
       isTrue,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('centres above a floated foot', (tester) async {
+    tester.view.physicalSize = const Size(412, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<double> labelCentre({required double foot}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BottomInsetScope(
+            inset: foot,
+            child: const SizedBox.expand(
+              child: NullStatusSwitcher(
+                isEmpty: true,
+                nullStatus: NullStatus(label: 'Nothing here'),
+                child: Text('content'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.getCenter(find.text('Nothing here')).dy;
+    }
+
+    final full = await labelCentre(foot: 0);
+    final footed = await labelCentre(foot: 96);
+    expect(footed, closeTo(full - 48, 1));
   });
 
   testWidgets('keeps data as the default illustration', (tester) async {
