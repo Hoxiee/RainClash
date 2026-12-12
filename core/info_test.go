@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,7 +145,7 @@ func TestCoreInfoReportsTheCurrentTunStartFailure(t *testing.T) {
 	previousRunning, previousPaused := isRunning.Load(), onDemandPaused.Swap(false)
 	cfg := &config.Config{General: &config.General{}}
 	cfg.General.Tun.Enable = true
-	cfg.General.Tun.DNSMode = "first-invalid-mode"
+	cfg.General.Tun.DNSHijack = []string{"first-invalid-dns-hijack"}
 	currentConfig = cfg
 	configMu.Unlock()
 	previousLevel := log.Level()
@@ -160,30 +161,36 @@ func TestCoreInfoReportsTheCurrentTunStartFailure(t *testing.T) {
 		log.SetLevel(previousLevel)
 	})
 
-	check := func(want string) {
+	check := func(wantFailure bool) {
 		t.Helper()
 		info := handleGetCoreInfo()
 		if info.TunActive {
 			t.Fatal("an invalid adapter config must not start a TUN")
 		}
-		if info.TunError != want {
-			t.Errorf("tunError = %q, want %q", info.TunError, want)
+		if !wantFailure {
+			if info.TunError != "" {
+				t.Errorf("tunError = %q, want empty", info.TunError)
+			}
+			return
+		}
+		if !strings.HasPrefix(info.TunError, "parse dns-hijack url error:") {
+			t.Errorf("tunError = %q, want a dns-hijack error", info.TunError)
 		}
 	}
 
 	if !handleStartListener() {
 		t.Fatal("the listener RPC must remain compatible")
 	}
-	check("invalid dns-mode: first-invalid-mode")
+	check(true)
 	handleSetOnDemandPaused(&OnDemandPauseParams{Paused: true})
-	check("")
+	check(false)
 	configMu.Lock()
-	cfg.General.Tun.DNSMode = "second-invalid-mode"
+	cfg.General.Tun.DNSHijack = []string{"second-invalid-dns-hijack"}
 	configMu.Unlock()
 	handleSetOnDemandPaused(&OnDemandPauseParams{})
-	check("invalid dns-mode: second-invalid-mode")
+	check(true)
 	handleStopListener()
-	check("")
+	check(false)
 }
 
 func TestCoreBuildTime(t *testing.T) {
