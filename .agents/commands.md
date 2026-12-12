@@ -393,10 +393,11 @@ emulator validation; Kotlin compilation cannot prove those system callbacks.
 ## Changelog And Release
 
 CI validates the pubspec version against a release tag with `tool/check_release_version.dart` and rejects missing,
-empty, or unexpected packages with `tool/check_release_assets.dart`. Linux pacman packages are queried and the x64
-package is installed in an isolated Arch container; Windows packages retain the install/upgrade/launch checks on both
-architectures. Every tag run produces `SHA256SUMS`, available as a separate Actions artifact. Stable tags publish a
-GitHub release; prerelease tags publish a GitHub prerelease without changing the latest stable release.
+empty, or unexpected release files, including the AppImage `.zsync`, with `tool/check_release_assets.dart`. Linux
+pacman packages are queried and the x64 package is installed in an isolated Arch container; Windows packages retain
+the install/upgrade/launch checks on both architectures. Every tag run produces `SHA256SUMS`, available as a separate
+Actions artifact. Stable tags publish a GitHub release; prerelease tags publish a GitHub prerelease without changing
+the latest stable release.
 Homebrew and F-Droid publishing require their configured secrets and remain stable-only; manual builds never publish.
 Telegram announcements use the public Bot API with `TELEGRAM_BOT_TOKEN` only. The bot must be a channel administrator
 with permission to post. `TELEGRAM_CHAT_ID` is an optional Actions variable (default `@RainClashApp`). No API ID, API hash,

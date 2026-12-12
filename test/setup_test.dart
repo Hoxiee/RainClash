@@ -108,11 +108,16 @@ hooks:
           .linuxDependencyPackageGroups('pacman', family: 'arch')
           .expand((e) => e);
 
+      final appimageArch = setup
+          .linuxDependencyPackageGroups('appimage', family: 'arch')
+          .expand((e) => e);
+
       expect(deb, isNot(contains('rpm')));
       expect(deb, isNot(contains('libfuse2')));
       expect(deb, isNot(contains('libarchive-tools')));
       expect(rpm, containsAll(['rpm', 'patchelf']));
-      expect(appimage, contains('libfuse2'));
+      expect(appimage, containsAll(['libfuse2', 'zsync']));
+      expect(appimageArch, contains('zsync'));
       expect(pacman, containsAll(['libarchive-tools', 'xz-utils']));
       expect(pacmanArch, containsAll(['libarchive', 'xz', 'gtk3']));
       expect(pacmanArch, isNot(contains('libarchive-tools')));
@@ -129,6 +134,75 @@ hooks:
       expect(
         setup.appImageToolSha256('arm64'),
         'c9d058310a4e04b9fbbd81340fff2b5fb44943a630b31881e321719f271bd41a',
+      );
+    });
+
+    test('AppImage update information matches the published zsync', () {
+      expect(
+        setup.appImageArtifactName('0.1.0', 'amd64'),
+        'RainClash-0.1.0-linux-amd64.AppImage',
+      );
+      final zsync = setup.appImageZsyncName('0.1.0-pre.6', 'amd64');
+      expect(zsync, 'RainClash-0.1.0-pre.6-linux-amd64.AppImage.zsync');
+      final information = setup.appImageUpdateInformation('amd64');
+      expect(
+        information,
+        'gh-releases-zsync|Hoxiee|RainClash|latest|'
+        'RainClash-*-linux-amd64.AppImage.zsync',
+      );
+      final pattern = RegExp(
+        '^${RegExp.escape(information.split('|').last).replaceAll(r'\*', '.*')}\$',
+      );
+      expect(pattern.hasMatch(zsync), isTrue);
+    });
+
+    test('AppImage desktop entry carries generated update metadata', () {
+      const source = '''
+[Desktop Entry]
+Name=RainClash
+Exec=LD_LIBRARY_PATH=usr/lib RainClash %u
+X-AppImage-Version=0.0.0
+
+[Desktop Action Open]
+Name=Open
+''';
+      final entry = setup.withAppImageUpdateMetadata(
+        source,
+        version: '0.1.0-pre.6',
+        arch: 'x86_64',
+      );
+
+      expect(entry, contains('X-AppImage-Version=0.1.0-pre.6'));
+      expect(entry, isNot(contains('X-AppImage-Version=0.0.0')));
+      expect(
+        entry,
+        contains('X-AppImage-Homepage=https://github.com/Hoxiee/RainClash'),
+      );
+      expect(entry, contains('X-AppImage-Name=RainClash'));
+      expect(entry, contains('X-AppImage-Arch=x86_64'));
+      expect(
+        entry,
+        contains('X-AppImage-UpdateURL=https://github.com/Hoxiee/RainClash'),
+      );
+      expect(
+        entry.indexOf('X-AppImage-UpdateURL'),
+        lessThan(entry.indexOf('[Desktop Action Open]')),
+      );
+      expect(
+        setup.withAppImageUpdateMetadata(
+          entry,
+          version: '0.1.0-pre.6',
+          arch: 'x86_64',
+        ),
+        entry,
+      );
+      expect(
+        () => setup.withAppImageUpdateMetadata(
+          'Name=RainClash\n',
+          version: '0.1.0',
+          arch: 'x86_64',
+        ),
+        throwsFormatException,
       );
     });
 

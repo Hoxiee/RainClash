@@ -10,7 +10,10 @@ void main() {
 
   setUp(() {
     dist = Directory.systemTemp.createTempSync('rainclash-assets-');
-    for (final name in releaseAssetNames(version)) {
+    for (final name in [
+      ...releaseAssetNames(version),
+      ...releaseCompanionNames(version),
+    ]) {
       File('${dist.path}/$name').writeAsStringSync('package');
     }
   });
@@ -23,6 +26,14 @@ void main() {
     expect(names, contains('RainClash-$version-linux-arm64.pkg.tar.xz'));
     expect(names, contains('RainClash-$version-windows-arm64-setup.exe'));
     expect(() => checkReleaseAssets(dist, version), returnsNormally);
+  });
+
+  test('AppImage requires its zsync companion', () {
+    expect(releaseCompanionNames(version), [
+      'RainClash-$version-linux-amd64.AppImage.zsync',
+    ]);
+    File('${dist.path}/${releaseCompanionNames(version).single}').deleteSync();
+    expect(() => checkReleaseAssets(dist, version), throwsFormatException);
   });
 
   test('missing package fails', () {

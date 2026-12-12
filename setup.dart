@@ -10,6 +10,7 @@ import 'tool/prepare.dart';
 import 'tool/src/release_version.dart';
 import 'tool/src/windows_bundle.dart';
 
+const _appImageRepository = 'Hoxiee/RainClash';
 const _appImageToolRelease = '12';
 const _appImageToolSha256 = <String, String>{
   'aarch64': 'c9d058310a4e04b9fbbd81340fff2b5fb44943a630b31881e321719f271bd41a',
@@ -291,6 +292,16 @@ Future<int> _package(
       targets.split(',').contains('pacman')) {
     await renamePacmanArtifacts(rootDir);
   }
+  if (exitCode == 0 &&
+      platform == 'linux' &&
+      targets.split(',').contains('appimage')) {
+    final metadataExit = await writeAppImageUpdateMetadata(
+      rootDir: rootDir,
+      arch: arch,
+      version: ReleaseVersion.read(rootDir).name,
+    );
+    if (metadataExit != 0) return metadataExit;
+  }
   if (exitCode == 0 && platform == 'windows') {
     validateWindowsArtifacts(
       rootDir,
@@ -508,7 +519,7 @@ List<List<String>> linuxDependencyPackageGroups(
     ['libsecret-1-dev'],
     ['locate'],
     if (selectedTargets.contains('rpm')) ['rpm', 'patchelf'],
-    if (selectedTargets.contains('appimage')) ['libfuse2'],
+    if (selectedTargets.contains('appimage')) ['libfuse2', 'zsync'],
     if (selectedTargets.contains('pacman')) ['libarchive-tools', 'xz-utils'],
   ];
   if (family == 'arch') {
@@ -521,7 +532,8 @@ List<List<String>> linuxDependencyPackageGroups(
 }
 
 /// Same dependencies, Arch names. `rpm-tools`/`patchelf` only matter when the
-/// rpm target is selected, `fuse2` for AppImage, `libarchive`/`xz` for pacman.
+/// rpm target is selected, `fuse2` and `zsync` for AppImage, `libarchive`/`xz`
+/// for pacman.
 const _debianToArchPackages = <String, String>{
   'ninja-build': 'ninja',
   'libgtk-3-dev': 'gtk3',
@@ -531,6 +543,7 @@ const _debianToArchPackages = <String, String>{
   'rpm': 'rpm-tools',
   'patchelf': 'patchelf',
   'libfuse2': 'fuse2',
+  'zsync': 'zsync',
   'libarchive-tools': 'libarchive',
   'xz-utils': 'xz',
 };
@@ -673,6 +686,156 @@ String appImageToolUrl(String arch) {
 
 String appImageToolSha256(String arch) {
   return _appImageToolSha256[appImageToolArch(arch)]!;
+}
+
+String appImageArtifactName(String version, String arch) =>
+    'RainClash-$version-linux-$arch.AppImage';
+
+String appImageZsyncName(String version, String arch) =>
+    '${appImageArtifactName(version, arch)}.zsync';
+
+String appImageUpdateInformation(String arch) {
+  final repository = _appImageRepository.split('/');
+  return 'gh-releases-zsync|${repository.first}|${repository.last}|latest|'
+      'RainClash-*-linux-$arch.AppImage.zsync';
+}
+
+/// AppImage managers read the installed version from these desktop keys.
+String withAppImageUpdateMetadata(
+  String source, {
+  required String version,
+  required String arch,
+}) {
+  const group = '[Desktop Entry]';
+  final metadata = <String, String>{
+    'X-AppImage-Homepage': 'https://github.com/$_appImageRepository',
+    'X-AppImage-Name': 'RainClash',
+    'X-AppImage-Version': version,
+    'X-AppImage-Arch': arch,
+    'X-AppImage-UpdateURL': 'https://github.com/$_appImageRepository',
+  };
+  final lines = source.split('\n');
+  if (!lines.any((line) => line.trim() == group)) {
+    throw const FormatException('Desktop entry has no [Desktop Entry] group');
+  }
+  final output = <String>[];
+  var inEntry = false;
+  var written = false;
+  void writeMetadata() {
+    if (written) return;
+    output.addAll(
+      metadata.entries.map((entry) => '${entry.key}=${entry.value}'),
+    );
+    written = true;
+  }
+
+  for (final line in lines) {
+    final trimmed = line.trim();
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      if (inEntry) writeMetadata();
+      inEntry = trimmed == group;
+      output.add(line);
+    } else if (inEntry && trimmed.startsWith('X-AppImage-')) {
+      continue;
+    } else {
+      output.add(line);
+    }
+  }
+  if (inEntry) writeMetadata();
+  return '${output.join('\n').trimRight()}\n';
+}
+
+/// Completes the image the pinned maker produced: desktop metadata, update
+/// information and the `.zsync`.
+Future<int> writeAppImageUpdateMetadata({
+  required String rootDir,
+  required String arch,
+  required String version,
+}) async {
+  final dist = Directory(p.join(rootDir, 'dist'));
+  final imageName = appImageArtifactName(version, arch);
+  final image = File(p.join(dist.path, imageName));
+  if (!await image.exists()) {
+    stderr.writeln('AppImage is missing: ${image.path}');
+    return 1;
+  }
+  if (!await _hasCommand('zsyncmake')) {
+    stderr.writeln(
+      'zsyncmake is missing; install the zsync package so appimagetool can '
+      'write the AppImage update file.',
+    );
+    return 1;
+  }
+  final bundledTool = p.join(
+    rootDir,
+    '.dart_tool',
+    'release_tools',
+    'bin',
+    'appimagetool',
+  );
+  final tool = await File(bundledTool).exists() ? bundledTool : 'appimagetool';
+  final work = await Directory.systemTemp.createTemp('rainclash-appimage-');
+  try {
+    final extracted = await Process.run(image.path, [
+      '--appimage-extract',
+    ], workingDirectory: work.path);
+    if (extracted.exitCode != 0) {
+      stderr.write(extracted.stderr);
+      return extracted.exitCode;
+    }
+    final appDir = Directory(p.join(work.path, 'squashfs-root'));
+    final desktopFiles = appDir
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.desktop'))
+        .toList();
+    if (desktopFiles.length != 1) {
+      stderr.writeln(
+        'Expected one AppImage desktop entry, found ${desktopFiles.length}.',
+      );
+      return 1;
+    }
+    final desktop = desktopFiles.single;
+    await desktop.writeAsString(
+      withAppImageUpdateMetadata(
+        await desktop.readAsString(),
+        version: version,
+        arch: appImageToolArch(arch),
+      ),
+    );
+    // zsyncmake writes into the working directory, not beside the destination.
+    final repacked = await Process.run(
+      tool,
+      [
+        '--no-appstream',
+        '-u',
+        appImageUpdateInformation(arch),
+        appDir.path,
+        imageName,
+      ],
+      workingDirectory: dist.path,
+      environment: {'ARCH': appImageToolArch(arch)},
+    );
+    if (repacked.exitCode != 0) {
+      stderr.write(repacked.stderr);
+      return repacked.exitCode;
+    }
+    final zsync = File(p.join(dist.path, appImageZsyncName(version, arch)));
+    if (!await zsync.exists() || await zsync.length() == 0) {
+      stderr.writeln(
+        'appimagetool did not write ${zsync.path}; check that zsyncmake is '
+        'available.',
+      );
+      return 1;
+    }
+    return 0;
+  } finally {
+    try {
+      await work.delete(recursive: true);
+    } on FileSystemException {
+      // The packaging result matters more than a leftover temp directory.
+    }
+  }
 }
 
 Future<String> fileSha256(File file) async {
