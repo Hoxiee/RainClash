@@ -15,8 +15,15 @@ List<String> releaseAssetNames(String version) => [
   'RainClash-$version-linux-amd64.AppImage',
 ]..sort();
 
+List<String> releaseCompanionNames(String version) => [
+  'RainClash-$version-linux-amd64.AppImage.zsync',
+];
+
 void checkReleaseAssets(Directory directory, String version) {
-  final expected = releaseAssetNames(version).toSet();
+  final expected = {
+    ...releaseAssetNames(version),
+    ...releaseCompanionNames(version),
+  };
   final files = directory.listSync(followLinks: false);
   final actual = files.map((file) => file.uri.pathSegments.last).toSet();
   final missing = expected.difference(actual).toList()..sort();
@@ -49,7 +56,8 @@ void main(List<String> args) {
     }
     checkReleaseAssets(Directory('dist'), version);
     stdout.writeln(
-      'All ${releaseAssetNames(version).length} release assets are present and non-empty.',
+      'All ${releaseAssetNames(version).length + releaseCompanionNames(version).length} '
+      'release assets are present and non-empty.',
     );
   } on Object catch (error) {
     stderr.writeln('Release asset validation failed: $error');
