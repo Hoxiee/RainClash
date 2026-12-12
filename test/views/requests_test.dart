@@ -229,6 +229,63 @@ void main() {
     await teardownView(tester);
   });
 
+  testWidgets('a phone docks search at the foot and leaves the bar clear', (
+    tester,
+  ) async {
+    final active = _tracker(id: 'active');
+    seed([active]);
+    await pumpRequests(tester, size: _phone, open: [active]);
+
+    expect(find.byType(SearchField), findsOneWidget);
+    expect(find.byTooltip('Search'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('pairs add with the segment action and drops More', (
+    tester,
+  ) async {
+    final active = _tracker(id: 'active');
+    seed([active]);
+    await pumpRequests(tester, size: _phone, open: [active]);
+
+    expect(find.byTooltip('More'), findsNothing);
+    expect(find.byTooltip('Add condition'), findsOneWidget);
+    final close = find.byTooltip('Close all active connections');
+    expect(close, findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(TonalButtonGroup), matching: close),
+      findsOneWidget,
+    );
+
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.text('Close all active connections'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await teardownView(tester);
+  });
+
+  testWidgets('pairs add with clear DNS cache on DNS', (tester) async {
+    seed(const [], dns: [_dnsQuery(domain: 'resolved.test')]);
+    await pumpRequests(tester, size: _phone, segment: RequestsSegment.dns);
+
+    expect(find.byTooltip('More'), findsNothing);
+    expect(find.byTooltip('Add condition'), findsOneWidget);
+    expect(find.byTooltip('Clear DNS cache'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(TonalButtonGroup),
+        matching: find.byTooltip('Clear DNS cache'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await teardownView(tester);
+  });
+
   testWidgets('the DNS segment lists queries and opens one', (tester) async {
     seed(const [], dns: [_dnsQuery(domain: 'resolved.test')]);
 

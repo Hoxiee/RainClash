@@ -81,6 +81,10 @@ class CommonScaffold extends StatefulWidget {
   /// its foot, for one whose foot carries a bar of its own.
   final bool searchInBar;
 
+  /// Docks the phone search at the foot even on a page without a back button,
+  /// so the bar stays clear.
+  final bool searchDocked;
+
   /// Shown searching or not and never folded; the first two share a button
   /// group and any after them stand alone.
   final List<IconButtonData> selectionActions;
@@ -110,6 +114,7 @@ class CommonScaffold extends StatefulWidget {
     this.searchState,
     this.searchActions = const [],
     this.searchInBar = false,
+    this.searchDocked = false,
     this.selectionActions = const [],
     this.header,
     this.primaryAction,
@@ -1050,6 +1055,7 @@ class CommonScaffoldState extends State<CommonScaffold>
       context,
       searchState: widget.searchState,
       searchInBar: widget.searchInBar,
+      searchDocked: widget.searchDocked,
       hasConfirmationAction: widget.confirmationAction != null,
     );
     final isCompact = form.isCompact;
@@ -2358,6 +2364,7 @@ class _SheetForm {
     BuildContext context, {
     required AppBarSearchState? searchState,
     required bool searchInBar,
+    required bool searchDocked,
     required bool hasConfirmationAction,
   }) {
     final provider = SheetProvider.of(context);
@@ -2367,6 +2374,7 @@ class _SheetForm {
     // foot, a glass field in sight at rest.
     final docksSearch =
         isCompact ||
+        (searchDocked && ViewScope.isMobileOf(context)) ||
         (!searchInBar &&
             !isModal &&
             ViewScope.isMobileOf(context) &&

@@ -10,12 +10,17 @@ import 'connection_filters.dart';
 
 final _grouped = NumberFormat.decimalPattern('en');
 
-/// A list's status and add button, over the conditions set.
+/// A list's status and its add and context actions, over the conditions set.
 class ConditionFilterRow<T extends Object, S extends Enum>
     extends StatelessWidget {
   final ConditionFilterController<T, S> controller;
+  final IconButtonData? contextAction;
 
-  const ConditionFilterRow({super.key, required this.controller});
+  const ConditionFilterRow({
+    super.key,
+    required this.controller,
+    this.contextAction,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -34,10 +39,10 @@ class ConditionFilterRow<T extends Object, S extends Enum>
                 Flexible(child: _StatusMenuButton(controller: controller)),
                 SizedBox(
                   height: TonalButtonSize.section.button,
-                  child: TonalButtonTheme(
+                  child: TonalButtonGroup(
                     size: TonalButtonSize.section,
-                    child: ElasticPress(
-                      child: AppBarActionButton(
+                    children: [
+                      AppBarActionButton(
                         data: IconButtonData(
                           glyph: AppGlyphs.add,
                           tooltip: context.appLocalizations.addCondition,
@@ -47,7 +52,9 @@ class ConditionFilterRow<T extends Object, S extends Enum>
                           ),
                         ),
                       ),
-                    ),
+                      if (contextAction case final action?)
+                        AppBarActionButton(data: action),
+                    ],
                   ),
                 ),
               ],

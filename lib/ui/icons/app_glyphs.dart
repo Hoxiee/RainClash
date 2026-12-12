@@ -46,6 +46,28 @@ abstract final class AppGlyphs {
   ]);
 
   static const requests = Glyph([
+    GlyphBox(4.2, 4.2, 19.8, 19.8, 4.6),
+    GlyphPolyline([
+      GlyphVertex(9.2, 16.1),
+      GlyphVertex(9.2, 8.1),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(6.9, 10.5),
+      GlyphVertex(9.2, 8.1, 0.4),
+      GlyphVertex(11.6, 10.5),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(14.8, 7.9),
+      GlyphVertex(14.8, 15.9),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(12.4, 13.5),
+      GlyphVertex(14.8, 15.9, 0.4),
+      GlyphVertex(17.2, 13.5),
+    ], role: GlyphRole.detail),
+  ]);
+
+  static const clock = Glyph([
     GlyphCircle(12, 12, 8.8),
     GlyphPolyline([
       GlyphVertex(12, 7.2),
@@ -53,8 +75,6 @@ abstract final class AppGlyphs {
       GlyphVertex(15.2, 14),
     ], role: GlyphRole.detail),
   ]);
-
-  static const clock = requests;
 
   static const connections = Glyph([
     GlyphCircle(12, 5.2, 2.4),
