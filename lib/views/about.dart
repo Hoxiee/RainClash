@@ -28,8 +28,29 @@ class _Credit {
   });
 }
 
+@immutable
+class _Contributor {
+  final String avatar;
+  final String name;
+  final String link;
+
+  const _Contributor({
+    required this.avatar,
+    required this.name,
+    required this.link,
+  });
+}
+
 class AboutView extends ConsumerWidget {
   const AboutView({super.key});
+
+  static const _contributors = [
+    _Contributor(
+      avatar: 'assets/images/avatar/weazzy05.jpg',
+      name: 'weazzy05',
+      link: 'https://github.com/weazzy05',
+    ),
+  ];
 
   Widget _buildLinkItem({
     required Glyph glyph,
@@ -175,6 +196,10 @@ class AboutView extends ConsumerWidget {
                 },
               ),
             ],
+          ),
+          generateSection(
+            title: appLocalizations.contributors,
+            items: const [_ContributorRail(contributors: _contributors)],
           ),
           generateSection(
             title: appLocalizations.more,
@@ -373,6 +398,75 @@ class _CreditCard extends StatelessWidget {
                   name,
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _ContributorRail extends StatelessWidget {
+  final List<_Contributor> contributors;
+
+  const _ContributorRail({required this.contributors});
+
+  static const _gap = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonCard(
+      shape: AppShape.xl,
+      padding: EdgeInsets.zero,
+      child: SizedBox(
+        width: double.infinity,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Row(
+            spacing: _gap,
+            children: [
+              for (final contributor in contributors)
+                _ContributorCard(contributor: contributor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContributorCard extends StatelessWidget {
+  final _Contributor contributor;
+
+  const _ContributorCard({required this.contributor});
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonCard(
+      fill: Colors.transparent,
+      shape: AppShape.lg,
+      padding: const EdgeInsets.all(4),
+      onPressed: () => unawaited(dialogs.openUrl(contributor.link)),
+      child: IntrinsicWidth(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          spacing: 4,
+          children: [
+            SizedBox.square(
+              dimension: 40,
+              child: CircleAvatar(
+                foregroundImage: AssetImage(contributor.avatar),
+              ),
+            ),
+            Text(
+              contributor.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .copyWith(color: context.colorScheme.onSurface),
+            ),
+          ],
+        ),
       ),
     );
   }
