@@ -83,6 +83,7 @@ class FadeScaleBox extends StatelessWidget {
       },
       layoutBuilder: (currentChild, previousChildren) => Align(
         alignment: realAlignment,
+        heightFactor: 1,
         child: Stack(
           alignment: realAlignment,
           children: <Widget>[...previousChildren, ?currentChild],
