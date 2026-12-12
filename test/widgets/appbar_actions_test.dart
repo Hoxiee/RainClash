@@ -261,6 +261,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a glass pane around a fading action keeps the button size', (
+    tester,
+  ) async {
+    final bar = await _pumpBar(
+      tester,
+      view: _desktop,
+      platform: TargetPlatform.android,
+      child: const LiquidGlassScope(
+        enabled: true,
+        child: CommonScaffold(
+          title: 'Title',
+          actions: [
+            FadeScaleBox(
+              child: SizedBox.square(key: Key('fading-action'), dimension: 44),
+            ),
+          ],
+          body: SizedBox(),
+        ),
+      ),
+    );
+    final pane = tester.getRect(
+      find.ancestor(
+        of: find.byKey(const Key('fading-action')),
+        matching: find.byType(prism.LiquidGlass),
+      ),
+    );
+    final leading = tester.getRect(_container(find.byType(BackButton)));
+
+    expect(pane.size, const Size(44, 44));
+    expect(pane.height, leading.height);
+    expect(pane.center.dy, moreOrLessEquals(bar.center.dy, epsilon: 0.5));
+  });
+
   testWidgets('a pointer marks the button of a group under it and slides the '
       'mark to the next', (tester) async {
     await _pumpBar(
