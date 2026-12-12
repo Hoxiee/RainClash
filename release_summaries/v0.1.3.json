@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "tag": "v0.1.3",
+  "automaticInstall": false,
+  "locales": {
+    "en": {
+      "headline": "A steadier connection",
+      "spotlight": {
+        "title": "Core and connection updates",
+        "description": "Hysteria, XHTTP and hostname handling are steadier, and the smart connection button reports checks and failures more clearly.",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "Core 1.19.35",
+          "description": "Fixes for Hysteria fragmentation, hostname sniffing and XHTTP reconnects, plus the latest rain-core stability work.",
+          "kind": "update"
+        },
+        {
+          "title": "Smart connection button",
+          "description": "A spinning rim while checking, an error badge when broken, and node checks only after the Core applies the change.",
+          "kind": "dashboard"
+        },
+        {
+          "title": "Faster Android status",
+          "description": "A fresh connection is verified as soon as the Android service starts.",
+          "kind": "speed",
+          "platforms": ["android"]
+        },
+        {
+          "title": "DNS overrides",
+          "description": "A Fake-IP Disable Mapping switch and corrected msftncsi defaults.",
+          "kind": "link"
+        },
+        {
+          "title": "Setup fix",
+          "description": "Imported subscriptions refresh when the default HWID setting changes.",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    },
+    "ru": {
+      "headline": "Соединение стало стабильнее",
+      "spotlight": {
+        "title": "Обновление Core и проверки",
+        "description": "Hysteria, XHTTP и определение хостов работают стабильнее, а умная кнопка подключения понятнее показывает проверку и ошибку.",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "Core 1.19.35",
+          "description": "Исправления фрагментации Hysteria, определения хостов и переподключений XHTTP, плюс свежие исправления стабильности rain-core.",
+          "kind": "update"
+        },
+        {
+          "title": "Умная кнопка подключения",
+          "description": "Кольцо крутится во время проверки, при обрыве появляется значок ошибки, а узел проверяется только после применения в Core.",
+          "kind": "dashboard"
+        },
+        {
+          "title": "Быстрый статус на Android",
+          "description": "Новое соединение проверяется сразу после запуска службы Android.",
+          "kind": "speed",
+          "platforms": ["android"]
+        },
+        {
+          "title": "Настройки DNS",
+          "description": "Переключатель Fake-IP Disable Mapping и исправленные значения msftncsi по умолчанию.",
+          "kind": "link"
+        },
+        {
+          "title": "Исправление настройки",
+          "description": "Импортированная подписка обновляется при изменении HWID по умолчанию.",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}
