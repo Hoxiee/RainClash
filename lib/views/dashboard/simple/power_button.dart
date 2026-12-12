@@ -44,6 +44,7 @@ const _connectingProgress = 0.45;
 /// A badge that comes with the morph to running waits for it to land.
 const _badgeDelay = Duration(milliseconds: 570);
 const _badgeDuration = Duration(milliseconds: 250);
+const _checkHold = Duration(seconds: 10);
 
 const _eggSettle = Duration(milliseconds: 500);
 const _eggCancel = Duration(milliseconds: 400);
@@ -952,6 +953,13 @@ class _BadgeSlot extends StatefulWidget {
 class _BadgeSlotState extends State<_BadgeSlot> {
   late PowerBadge? _shown = widget.badge;
   Timer? _pending;
+  Timer? _hold;
+
+  @override
+  void initState() {
+    super.initState();
+    _holdCheck();
+  }
 
   @override
   void didUpdateWidget(_BadgeSlot oldWidget) {
@@ -974,11 +982,21 @@ class _BadgeSlotState extends State<_BadgeSlot> {
       unawaited(HapticFeedback.lightImpact());
     }
     setState(() => _shown = badge);
+    _holdCheck();
+  }
+
+  void _holdCheck() {
+    _hold?.cancel();
+    if (_shown?.glyph != AppGlyphs.check) return;
+    _hold = Timer(_checkHold, () {
+      if (mounted) setState(() => _shown = null);
+    });
   }
 
   @override
   void dispose() {
     _pending?.cancel();
+    _hold?.cancel();
     super.dispose();
   }
 
