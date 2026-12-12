@@ -80,13 +80,13 @@ void main() {
       tester
           .widgetList<ListHeader>(find.byType(ListHeader))
           .map((header) => header.title),
-      [l10n.maintainer, l10n.more, l10n.gratitude],
+      [l10n.maintainer, l10n.contributors, l10n.more, l10n.gratitude],
     );
     expect(find.text('Made by'), findsNothing);
     expect(find.text('Author and maintainer'), findsNothing);
-    expect(find.text(l10n.otherContributors), findsNothing);
     expect(find.text('June2'), findsNothing);
     expect(find.text('Arue'), findsNothing);
+    expect(find.text('weazzy05'), findsOneWidget);
     expect(find.text(l10n.license), findsOneWidget);
     expect(find.text(l10n.licenses), findsOneWidget);
     final credits = {
@@ -107,6 +107,7 @@ void main() {
           .widgetList<CircleAvatar>(find.byType(CircleAvatar))
           .map((avatar) => (avatar.foregroundImage! as AssetImage).assetName),
       containsAll([
+        'assets/images/avatar/weazzy05.jpg',
         'assets/images/avatar/chen08209.jpg',
         'assets/images/avatar/pluralplay.jpg',
         'assets/images/avatar/metacubex.jpg',
@@ -137,6 +138,12 @@ void main() {
     );
     expect(find.text('Автор'), findsNothing);
     expect(find.text('Автор и мейнтейнер'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Участники'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Участники'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.scrollUntilVisible(
@@ -147,7 +154,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Благодарности'), findsOneWidget);
     expect(find.text('remnawave').hitTestable(), findsOneWidget);
-    expect(find.text('Другие участники'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('contributors sit in a horizontally scrollable card', (
+    tester,
+  ) async {
+    await _pumpAbout(tester, size: const Size(320, 900));
+
+    await tester.scrollUntilVisible(
+      find.text(AppLocalizations.current.contributors),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    final contributor = find.text('weazzy05');
+    expect(contributor, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: contributor,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SingleChildScrollView &&
+              widget.scrollDirection == Axis.horizontal,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(of: contributor, matching: find.byType(CommonCard)),
+      findsNWidgets(2),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('contributor opens the GitHub profile', (tester) async {
+    await _pumpAbout(tester, size: const Size(320, 900));
+    final l10n = AppLocalizations.current;
+
+    await tester.scrollUntilVisible(
+      find.text('weazzy05'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('weazzy05'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.externalLink), findsOneWidget);
+    expect(
+      find.text('https://github.com/weazzy05', findRichText: true),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(l10n.cancel));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
