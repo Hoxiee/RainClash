@@ -18,8 +18,14 @@
         },
         {
           "title": "Smart connection button",
-          "description": "A spinning rim while checking, an error badge when broken, and node checks only after the Core applies the change.",
+          "description": "A spinning rim while checking, an error badge when broken, node checks only after the Core applies the change, and the success check clears after ten seconds.",
           "kind": "dashboard"
+        },
+        {
+          "title": "AppImage updates",
+          "description": "The Linux AppImage ships update metadata and a .zsync file for AppImageUpdate.",
+          "kind": "update",
+          "platforms": ["linux"]
         },
         {
           "title": "Faster Android status",
@@ -55,8 +61,14 @@
         },
         {
           "title": "Умная кнопка подключения",
-          "description": "Кольцо крутится во время проверки, при обрыве появляется значок ошибки, а узел проверяется только после применения в Core.",
+          "description": "Кольцо крутится во время проверки, при обрыве появляется значок ошибки, узел проверяется после применения в Core, а успешная проверка гаснет через десять секунд.",
           "kind": "dashboard"
+        },
+        {
+          "title": "Обновления AppImage",
+          "description": "Linux AppImage теперь содержит метаданные обновлений и файл .zsync для AppImageUpdate.",
+          "kind": "update",
+          "platforms": ["linux"]
         },
         {
           "title": "Быстрый статус на Android",
