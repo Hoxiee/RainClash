@@ -3,6 +3,7 @@ import 'package:rainclash/models/speed_test.dart';
 import 'package:rainclash/subscriptions/metadata/provider_policy.dart';
 import 'package:rainclash/subscriptions/transport/transport.dart';
 
+import 'dto.dart';
 import 'core_api.dart';
 
 /// The operations rain-core offers beyond Concord's JSON-RPC surface.
@@ -156,6 +157,12 @@ abstract interface class RainClashCoreApi implements CoreApi {
   Future<CoreMemoryStats?> memoryStats();
 
   Future<void> resetTrafficLegacy();
+
+  Future<UsageBatch> takeUsage();
+
+  Future<void> ackUsage(int id);
+
+  Future<void> stopUsage();
 
   Future<void> startLog();
 

@@ -509,7 +509,7 @@ seasonal:
 
 `widgets` is the list of dashboard cards in display order.
 
-Tokens: `currentOutbound`, `health`, `networkSpeed`, `outboundMode`, `vpnButton` (Android), `networkTakeover` (desktop), `serviceStatus`, `profiles`, `proxyGroups`, `connectionStats`, `intranetIp`, `memoryInfo`.
+Tokens: `currentOutbound`, `health`, `networkSpeed`, `outboundMode`, `vpnButton` (Android), `networkTakeover` (desktop), `serviceStatus`, `profiles`, `proxyGroups`, `connectionStats`, `intranetIp`, `memoryInfo`, `usageToday`.
 
 - Tokens are case-insensitive. Unknown tokens are ignored; with no known token, the dashboard is unchanged.
 - `currentOutbound` is added first when missing.

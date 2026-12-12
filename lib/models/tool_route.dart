@@ -31,6 +31,7 @@ enum ToolPage {
   disclaimer,
   developer,
   requests,
+  usage,
   connections,
   dnsQueries,
   logs,

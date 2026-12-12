@@ -21,6 +21,7 @@ import 'package:rainclash/views/config/scripts.dart';
 import 'package:rainclash/views/config/user_agents.dart';
 import 'package:rainclash/features/features.dart';
 import 'package:rainclash/views/connection/requests.dart';
+import 'package:rainclash/views/usage/usage.dart';
 import 'package:rainclash/views/developer.dart';
 import 'package:rainclash/views/extensions.dart';
 import 'package:rainclash/views/disclaimer.dart';
@@ -72,6 +73,7 @@ ToolPage? toolPageOf(Widget widget) => switch (widget) {
   RequestsView(segment: RequestsSegment.dns) => ToolPage.dnsQueries,
   RequestsView(status: ConnectionStatus.active) => ToolPage.connections,
   RequestsView() => ToolPage.requests,
+  UsageView() => ToolPage.usage,
   LogsView() => ToolPage.logs,
   AddedRulesView() => ToolPage.rules,
   ScriptsView() => ToolPage.scripts,
@@ -113,6 +115,7 @@ Widget buildToolPage(ToolPage page, BuildContext context) => switch (page) {
   ToolPage.disclaimer => const DisclaimerView(),
   ToolPage.developer => const DeveloperView(),
   ToolPage.requests => const RequestsView(),
+  ToolPage.usage => const UsageView(),
   ToolPage.connections => const RequestsView(status: ConnectionStatus.active),
   ToolPage.dnsQueries => const RequestsView(segment: RequestsSegment.dns),
   ToolPage.logs => const LogsView(),

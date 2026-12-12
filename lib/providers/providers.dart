@@ -14,4 +14,5 @@ export 'routing.dart';
 export 'site_lock.dart';
 export 'state.dart';
 export 'tools.dart';
+export 'usage.dart';
 export 'web_dashboard.dart';

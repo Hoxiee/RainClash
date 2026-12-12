@@ -532,7 +532,8 @@ enum DashboardWidget {
   proxyGroups,
   connectionStats,
   intranetIp,
-  memoryInfo;
+  memoryInfo,
+  usageToday;
 
   final List<SupportPlatform> platforms;
 
@@ -543,9 +544,11 @@ enum DashboardStyle { simplest, simple, detailed }
 
 enum ProfilesStyle { wallet, list }
 
+enum UsagePeriod { day, week, month }
+
 enum SimpleDashboardWidget {
   health,
-  traffic,
+  usageToday,
   outboundMode,
   speed,
   services,

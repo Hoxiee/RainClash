@@ -1178,6 +1178,15 @@ final class RainCoreApi implements RainClashCoreApi {
   }
 
   @override
+  Future<UsageBatch> takeUsage() => _core.takeUsage();
+
+  @override
+  Future<void> ackUsage(int id) => _core.ackUsage(id);
+
+  @override
+  Future<void> stopUsage() => _core.stopUsage();
+
+  @override
   Future<void> startLog() async {
     await _core.startLog();
   }
