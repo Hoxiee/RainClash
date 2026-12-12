@@ -10,6 +10,7 @@ import 'package:rainclash/providers/usage.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:prism_ui/connected_button.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -265,12 +266,34 @@ class _UsageViewState extends ConsumerState<UsageView>
                   recording: recording,
                   wide: constraints.maxWidth >= _columnsFrom,
                 );
-                return GestureDetector(
+                return RawGestureDetector(
                   behavior: HitTestBehavior.translucent,
-                  onHorizontalDragStart: (_) => _swipe = 0,
-                  onHorizontalDragUpdate: (details) =>
-                      _swipe += details.delta.dx,
-                  onHorizontalDragEnd: _swipeEnd,
+                  gestures: {
+                    _PeriodSwipeRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                          _PeriodSwipeRecognizer
+                        >(
+                          () => _PeriodSwipeRecognizer(
+                            canGoBack: () => _period != UsagePeriod.day,
+                            backSign: () =>
+                                Directionality.of(context) == TextDirection.rtl
+                                ? -1
+                                : 1,
+                          ),
+                          (recognizer) {
+                            recognizer.onStart = (_) {
+                              _swipe = 0;
+                            };
+                            recognizer.onUpdate = (details) {
+                              _swipe += details.delta.dx;
+                            };
+                            recognizer.onEnd = _swipeEnd;
+                            recognizer.onCancel = () {
+                              _swipe = 0;
+                            };
+                          },
+                        ),
+                  },
                   child: ListView.builder(
                     controller: _controller,
                     itemCount: items.length,
@@ -283,6 +306,29 @@ class _UsageViewState extends ConsumerState<UsageView>
                 );
               },
             ),
+    );
+  }
+}
+
+/// A period swipe that lets a swipe toward the previous page win at the first
+/// period, so the route's drag back can follow the finger instead.
+class _PeriodSwipeRecognizer extends HorizontalDragGestureRecognizer {
+  _PeriodSwipeRecognizer({required this.canGoBack, required this.backSign});
+
+  final bool Function() canGoBack;
+  final int Function() backSign;
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) {
+    if (!canGoBack() && globalDistanceMoved * backSign() > 0) {
+      return false;
+    }
+    return super.hasSufficientGlobalDistanceToAccept(
+      pointerDeviceKind,
+      deviceTouchSlop,
     );
   }
 }
