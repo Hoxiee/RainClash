@@ -233,7 +233,8 @@
           "proxyGroups",
           "connectionStats",
           "intranetIp",
-          "memoryInfo"
+          "memoryInfo",
+          "usageToday"
         ]
       }
     },

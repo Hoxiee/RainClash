@@ -221,6 +221,12 @@ mixin CoreInterface {
 
   FutureOr<void> resetTraffic();
 
+  Future<UsageBatch> takeUsage();
+
+  Future<void> ackUsage(int id);
+
+  Future<void> stopUsage();
+
   FutureOr<void> startLog();
 
   FutureOr<void> stopLog();
@@ -901,6 +907,24 @@ abstract class CoreHandlerInterface with CoreInterface {
 
   @override
   FutureOr<void> resetTraffic() => _invokeUnobserved(CoreMethod.resetTraffic);
+
+  @override
+  Future<UsageBatch> takeUsage() async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.takeUsage,
+    );
+    return data == null ? const UsageBatch() : UsageBatch.fromJson(data);
+  }
+
+  @override
+  Future<void> ackUsage(int id) async {
+    await _invokeMethod<bool>(method: CoreMethod.ackUsage, arguments: id);
+  }
+
+  @override
+  Future<void> stopUsage() async {
+    await _invokeMethod<bool>(method: CoreMethod.stopUsage);
+  }
 
   @override
   FutureOr<void> startLog() => _invokeUnobserved(CoreMethod.startLog);

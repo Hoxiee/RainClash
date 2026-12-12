@@ -225,6 +225,7 @@ class Bootstrap {
           .initStatus(autoRun: false);
     }
     _container.read(initProvider.notifier).value = true;
+    _container.read(usageActionProvider.notifier);
     if (coreReady || system.isAndroid) {
       unawaited(
         _container.read(profilesActionProvider.notifier).autoUpdateProfiles(),

@@ -90,6 +90,11 @@ class GeneralSettings {
       title: (l) => l.findProcessMode,
     ),
     SettingSpec(
+      id: 'general.trafficStatistics',
+      page: ToolPage.general,
+      title: (l) => l.trafficUsage,
+    ),
+    SettingSpec(
       id: 'general.ipv6',
       page: ToolPage.general,
       title: (l) => 'IPv6',
@@ -445,6 +450,15 @@ class GeneralView extends ConsumerWidget {
   List<Widget> _connectionItems() {
     return [
       const DelayTestTimeoutItem(),
+      ConfigToggleItem(
+        key: const ValueKey(#trafficStatistics),
+        title: (l) => l.trafficUsage,
+        setting: GeneralSettings.spec('general.trafficStatistics'),
+        selector: appSettingProvider.select((state) => state.trafficStatistics),
+        onChanged: (ref, value) => ref
+            .read(appSettingProvider.notifier)
+            .update((state) => state.copyWith(trafficStatistics: value)),
+      ),
       ConfigOptionsItem<FindProcessMode>(
         title: (l) => l.findProcessMode,
         setting: GeneralSettings.spec('general.findProcessMode'),

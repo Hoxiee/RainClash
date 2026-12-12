@@ -1,0 +1,128 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/connected_button.dart';
+import 'package:rainclash/database/usage.dart';
+import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/views/dashboard/widgets/usage_today.dart';
+import 'package:rainclash/views/usage/usage.dart';
+import 'package:rainclash/views/usage/usage_detail.dart';
+import 'package:rainclash/views/usage/usage_summary.dart';
+
+import '../helpers/test_app.dart';
+
+UsageSample _sample(DateTime slot, {bool direct = false, int up = 1024}) =>
+    UsageSample(
+      slot: slot.toUtc(),
+      app: 'browser',
+      domain: 'browser.example',
+      host: '',
+      node: direct ? 'DIRECT' : 'HK',
+      direct: direct,
+      up: up,
+      down: 1024,
+    );
+
+bool _shows(Finder finder) => finder.evaluate().isNotEmpty;
+
+Future<void> _until(WidgetTester tester, bool Function() holds) async {
+  for (var turn = 0; !holds(); turn++) {
+    if (turn == 100) fail('the expected state never came');
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  setUp(() {
+    usageDatabase = UsageDatabase(NativeDatabase.memory());
+  });
+
+  tearDown(() async {
+    await usageDatabase.close();
+  });
+
+  testWidgets('the usage card shows today and its split', (tester) async {
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    await tester.runAsync(
+      () =>
+          usageDatabase.ingest(1, [_sample(noon), _sample(noon, direct: true)]),
+    );
+    await tester.pumpWidget(
+      const TestApp(
+        wrapInProviderScope: true,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 380, child: UsageTodayCard()),
+          ),
+        ),
+      ),
+    );
+    await _until(tester, () => _shows(find.text('4 KB')));
+    expect(find.text('Proxy 2 KB'), findsOneWidget);
+    expect(find.byType(UsageBar), findsNWidgets(7));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the usage page ranks apps, domains and nodes', (tester) async {
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    await tester.runAsync(() => usageDatabase.ingest(1, [_sample(noon)]));
+    await tester.pumpWidget(
+      const TestApp(wrapInProviderScope: true, child: UsageView()),
+    );
+    await _until(tester, () => _shows(find.text('Apps')));
+    expect(find.text('Apps'), findsOneWidget);
+    expect(find.text('browser'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Domains'), 200);
+    expect(find.text('Domains'), findsOneWidget);
+    expect(find.text('browser.example'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Nodes'), 200);
+    expect(find.text('Nodes'), findsOneWidget);
+    expect(find.text('HK'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('browser'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UsageDetailSheet), findsOneWidget);
+    expect(find.text('App details'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a sideways swipe moves between periods', (tester) async {
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    await tester.runAsync(() => usageDatabase.ingest(1, [_sample(noon)]));
+    await tester.pumpWidget(
+      const TestApp(wrapInProviderScope: true, child: UsageView()),
+    );
+    await _until(tester, () => _shows(find.text('Apps')));
+    ConnectedButtonBar<UsagePeriod> bar() =>
+        tester.widget<ConnectedButtonBar<UsagePeriod>>(
+          find.byType(ConnectedButtonBar<UsagePeriod>),
+        );
+    expect(bar().value, UsagePeriod.day);
+
+    await tester.timedDragFrom(
+      tester.getCenter(find.byType(UsageSummary)),
+      const Offset(-260, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(bar().value, UsagePeriod.week);
+
+    await tester.timedDragFrom(
+      tester.getCenter(find.byType(UsageSummary)),
+      const Offset(260, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(bar().value, UsagePeriod.day);
+    expect(tester.takeException(), isNull);
+  });
+}

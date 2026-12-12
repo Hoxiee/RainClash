@@ -612,6 +612,12 @@ class CoreController {
     _interface.resetTraffic();
   }
 
+  Future<UsageBatch> takeUsage() => _interface.takeUsage();
+
+  Future<void> ackUsage(int id) => _interface.ackUsage(id);
+
+  Future<void> stopUsage() => _interface.stopUsage();
+
   void startLog() {
     _interface.startLog();
   }

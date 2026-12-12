@@ -370,6 +370,13 @@ List<ToolEntry> buildToolCatalog(AppLocalizations l, ToolEnvironment env) {
     root: false,
   );
   page(
+    ToolPage.usage,
+    l.trafficUsage,
+    ToolCategory.observation,
+    AppGlyphs.dataUsage,
+    keywords: ['traffic', 'usage', 'статистика', 'трафик'],
+  );
+  page(
     ToolPage.requests,
     l.requests,
     ToolCategory.observation,

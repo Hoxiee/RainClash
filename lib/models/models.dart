@@ -15,4 +15,5 @@ export 'record_filter.dart';
 export 'references.dart';
 export 'site_lock.dart';
 export 'state.dart';
+export 'usage.dart';
 export 'wallpaper.dart';

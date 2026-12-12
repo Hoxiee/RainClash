@@ -167,6 +167,10 @@ const _retiredDashboardWidgets = {
   'overrideNtpButton',
 };
 
+const _legacySimpleDashboardWidgets = {
+  'traffic': SimpleDashboardWidget.usageToday,
+};
+
 const defaultSimpleDashboardWidgets = SimpleDashboardWidget.values;
 
 List<SimpleDashboardWidget> simpleDashboardWidgetsFromJson(
@@ -174,7 +178,11 @@ List<SimpleDashboardWidget> simpleDashboardWidgetsFromJson(
 ) {
   if (widgets == null) return defaultSimpleDashboardWidgets;
   final byName = SimpleDashboardWidget.values.asNameMap();
-  return widgets.map((name) => byName[name]).nonNulls.toSet().toList();
+  return widgets
+      .map((name) => _legacySimpleDashboardWidgets[name] ?? byName[name])
+      .nonNulls
+      .toSet()
+      .toList();
 }
 
 /// The current outbound card cannot be removed: a list without it predates it.
@@ -277,6 +285,8 @@ abstract class AppSettingProps with _$AppSettingProps {
     List<SimpleDashboardWidget> simpleDashboardWidgets,
     @Default(false) bool editScriptedGroups,
     @Default(false) bool onlyStatisticsProxy,
+    @Default(true) bool trafficStatistics,
+    @Default(UsagePeriod.day) UsagePeriod usagePeriod,
     @Default(NotificationSettings())
     @JsonKey(
       readValue: readNotificationSettings,
