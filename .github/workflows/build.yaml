@@ -216,6 +216,19 @@ jobs:
             plugins/rust_api/rust
           cache-directories: .dart_tool/hooks_runner
 
+      - name: Provide unzip for the Flutter action
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) {
+            Write-Host "unzip is already available"
+          } else {
+            choco install unzip -y --no-progress
+          }
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw "unzip is still missing; subosito/flutter-action cannot extract its SDK"
+          }
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -671,6 +684,21 @@ jobs:
         if: startsWith(matrix.os, 'windows')
         run: git config --global core.longpaths true
 
+      # The Windows images ship 7-Zip but not unzip; the Flutter action needs
+      # unzip when its SDK cache misses.
+      - name: Provide unzip for the Flutter action
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) {
+            Write-Host "unzip is already available"
+          } else {
+            choco install unzip -y --no-progress
+          }
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw "unzip is still missing; subosito/flutter-action cannot extract its SDK"
+          }
+
       # Stable publishes no Windows or Linux arm64 archive; master makes the action
       # clone the SDK at the pinned tag and let it fetch the host's own Dart SDK.
       - name: Setup Flutter
@@ -888,6 +916,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Provide unzip for the Flutter action
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) {
+            Write-Host "unzip is already available"
+          } else {
+            choco install unzip -y --no-progress
+          }
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw "unzip is still missing; subosito/flutter-action cannot extract its SDK"
+          }
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
