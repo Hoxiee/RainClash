@@ -282,4 +282,69 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
   });
+
+  testWidgets('the success check clears after a short hold', (tester) async {
+    final check = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.check,
+    );
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump();
+    expect(check, findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    expect(check, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(check, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('other badges stay on the rim', (tester) async {
+    final cross = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.close,
+    );
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.close, PowerTone.failure),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 12));
+    expect(cross, findsOneWidget);
+  });
+
+  testWidgets('a later check shows again after the hold', (tester) async {
+    final check = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.check,
+    );
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(check, findsNothing);
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.close, PowerTone.failure),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge(AppGlyphs.check, PowerTone.normal),
+      ),
+    );
+    await tester.pump();
+    expect(check, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
