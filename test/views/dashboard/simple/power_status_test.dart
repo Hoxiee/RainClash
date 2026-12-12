@@ -196,8 +196,36 @@ void main() {
       );
     });
 
-    test('an unverified connection has no badge', () {
+    test('a plain running face has no badge', () {
       expect(powerBadge(PowerFace.plain(PowerLink.on)), isNull);
+    });
+
+    test('a checking face shows the spinner badge', () {
+      const checking = PowerFace(
+        state: PowerFaceState.verifying,
+        link: PowerLink.on,
+        tone: PowerTone.normal,
+        tap: PowerAction.stop,
+      );
+      expect(
+        powerBadge(checking),
+        const PowerBadge.spinner(PowerTone.attention),
+      );
+    });
+
+    test('a broken connection keeps the running button and shows a cross', () {
+      const face = PowerFace(
+        state: PowerFaceState.broken,
+        link: PowerLink.on,
+        tone: PowerTone.failure,
+        tap: PowerAction.stop,
+        cause: FailureCause.timeout,
+      );
+      expect(face.running, isTrue);
+      expect(
+        powerBadge(face),
+        const PowerBadge(AppGlyphs.close, PowerTone.failure),
+      );
     });
 
     test('a locked account shows the lock badge in the failure tone', () {

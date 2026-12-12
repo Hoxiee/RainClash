@@ -19,20 +19,27 @@ export 'package:rainclash/features/power/face.dart' show PowerLink, PowerTone;
 export 'package:rainclash/views/dashboard/simple/egg.dart'
     show EggConfig, EggStage, EggStatus;
 
-/// The verdict glyph on the rim; [tone] picks its fill.
+/// The verdict glyph on the rim; [tone] picks its fill. [PowerBadge.spinner]
+/// marks a check in progress instead of a verdict.
 @immutable
 class PowerBadge {
-  const PowerBadge(this.glyph, this.tone);
+  const PowerBadge(Glyph this.glyph, this.tone) : spinning = false;
 
-  final Glyph glyph;
+  const PowerBadge.spinner(this.tone) : glyph = null, spinning = true;
+
+  final Glyph? glyph;
   final PowerTone tone;
+  final bool spinning;
 
   @override
   bool operator ==(Object other) =>
-      other is PowerBadge && other.glyph == glyph && other.tone == tone;
+      other is PowerBadge &&
+      other.glyph == glyph &&
+      other.tone == tone &&
+      other.spinning == spinning;
 
   @override
-  int get hashCode => Object.hash(glyph, tone);
+  int get hashCode => Object.hash(glyph, tone, spinning);
 }
 
 const _morphDuration = Duration(milliseconds: 450);
@@ -997,22 +1004,60 @@ class _BadgeSlotState extends State<_BadgeSlot> {
   }
 }
 
-class _RimBadge extends StatelessWidget {
+class _RimBadge extends StatefulWidget {
   const _RimBadge({super.key, required this.badge, required this.size});
 
   final PowerBadge badge;
   final double size;
 
   @override
+  State<_RimBadge> createState() => _RimBadgeState();
+}
+
+class _RimBadgeState extends State<_RimBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1000),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_RimBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.badge.spinning != widget.badge.spinning) _sync();
+  }
+
+  void _sync() {
+    if (widget.badge.spinning && !context.disableAnimations) {
+      if (!_spin.isAnimating) unawaited(_spin.repeat());
+    } else if (_spin.isAnimating) {
+      _spin.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final colors = DashboardColors.of(context);
-    final (fill, ink) = switch (badge.tone) {
+    final (fill, ink) = switch (widget.badge.tone) {
       PowerTone.normal => (colors.ok, colors.card),
       PowerTone.attention || PowerTone.problem => (colors.warn, colors.card),
       PowerTone.failure => (colorScheme.error, colorScheme.onError),
       PowerTone.quiet => (colors.tone2, colorScheme.onSurfaceVariant),
     };
+    final size = widget.size;
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: fill,
@@ -1027,9 +1072,52 @@ class _RimBadge extends StatelessWidget {
       child: SizedBox.square(
         dimension: size,
         child: Center(
-          child: GlyphIcon(badge.glyph, size: size * 0.6, color: ink),
+          child: widget.badge.spinning
+              ? SizedBox.square(
+                  dimension: size * 0.58,
+                  child: RotationTransition(
+                    turns: _spin,
+                    child: CustomPaint(
+                      painter: _BadgeArcPainter(
+                        color: ink,
+                        track: ink.withValues(alpha: 0.24),
+                      ),
+                    ),
+                  ),
+                )
+              : GlyphIcon(widget.badge.glyph!, size: size * 0.6, color: ink),
         ),
       ),
     );
   }
+}
+
+/// A waiting arc that [RotationTransition] turns; reduced motion leaves it
+/// still.
+class _BadgeArcPainter extends CustomPainter {
+  _BadgeArcPainter({required this.color, required this.track});
+
+  static const _sweep = 0.32 * 2 * math.pi;
+
+  final Color color;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.shortestSide * 0.14;
+    final rect = (Offset.zero & size).deflate(
+      stroke / 2 + size.shortestSide * 0.04,
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas
+      ..drawArc(rect, 0, 2 * math.pi, false, paint..color = track)
+      ..drawArc(rect, 0, _sweep, false, paint..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_BadgeArcPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.track != track;
 }

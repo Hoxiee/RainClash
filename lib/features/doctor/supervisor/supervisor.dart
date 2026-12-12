@@ -47,10 +47,6 @@ const _ladder = {
   HealStep.restartTunnel: ConnectionRemedy.reconnect,
 };
 
-/// Auto-heal never fetches the subscription: a fetch re-applies the profile
-/// and drops every connection, which costs more than the failure it guesses at.
-const _autoSteps = [HealStep.resetConnections];
-
 /// A fetch re-applies the profile and drops every connection, so it follows
 /// the cheap reset and is skipped for a subscription fetched recently.
 const _repairSteps = [
@@ -60,14 +56,10 @@ const _repairSteps = [
   HealStep.restartTunnel,
 ];
 
-/// Owns [ConnectionHealth] for the running tunnel: verifies on the triggers
-/// it is told about, never on a timer of its own, and climbs the healing
-/// ladder through remedies. Whether the tunnel runs stays with its lifecycle
-/// owners; a restart rung only asks them.
+/// Owns [ConnectionHealth]: checks on triggers, rechecks broken connections and heals only on the user's tap; the lifecycle owners keep the tunnel.
 class ConnectionSupervisor {
   ConnectionSupervisor({
     required DiagnosticKernel kernel,
-    required bool Function() autoHeal,
     String? Function()? selectedNode,
     DateTime Function()? clock,
     this.connectBudget = const Duration(seconds: 15),
@@ -81,7 +73,6 @@ class ConnectionSupervisor {
     this.brokenRetryLimit = const Duration(minutes: 2),
     this.profileFreshFor = const Duration(hours: 1),
   }) : _kernel = kernel,
-       _autoHeal = autoHeal,
        _selectedNode = selectedNode,
        _clock = clock ?? DateTime.now;
 
@@ -111,7 +102,6 @@ class ConnectionSupervisor {
   final Duration profileFreshFor;
 
   final DiagnosticKernel _kernel;
-  final bool Function() _autoHeal;
   final String? Function()? _selectedNode;
   final DateTime Function() _clock;
 
@@ -132,6 +122,7 @@ class ConnectionSupervisor {
   int _epoch = 0;
   bool _connecting = false;
   bool _connectStarted = false;
+  bool _selectionPending = false;
   bool _deferred = false;
   DateTime? _lastCheckAt;
   DateTime? _firstFailureAt;
@@ -199,7 +190,19 @@ class ConnectionSupervisor {
   void setTunnelUp(bool up) {
     if (up == _tunnelUp) return;
     _tunnelUp = up;
-    if (!up) return;
+    if (!up) {
+      if (!_running || _restarting || _climb != null) return;
+      _epoch++;
+      _cancelTimers();
+      _connecting = true;
+      _connectStarted = false;
+      _firstFailureAt = null;
+      _cause = null;
+      _step = null;
+      _stepDetail = null;
+      _emit(const ConnectionHealth(phase: ConnectionPhase.connecting));
+      return;
+    }
     _releaseHeld();
     if (_deferred || _connecting && !_connectStarted) _trigger();
   }
@@ -225,7 +228,13 @@ class ConnectionSupervisor {
 
   /// Verifies once now, whatever the last check said.
   Future<void> recheck() async {
-    if (!_running || _restarting || _climb != null || !_tunnelUp) return;
+    if (!_running ||
+        _restarting ||
+        _climb != null ||
+        !_tunnelUp ||
+        _selectionPending) {
+      return;
+    }
     if (_connecting) {
       if (!_connectStarted) _startConnect();
       return;
@@ -233,18 +242,28 @@ class ConnectionSupervisor {
     await _check();
   }
 
-  /// The user moved the main group to another node: what was verified for the
-  /// old one says nothing about it, so it is verified again as a fresh connect.
-  void selectionChanged() {
-    if (!_running || _restarting || _connecting || _climb != null) return;
+  void selectionPending({
+    required String? requested,
+    required String? applied,
+  }) {
+    if (!_running || _restarting || _climb != null) return;
     _epoch++;
     _plan++;
     _cancelTimers();
     _firstFailureAt = null;
     _cause = null;
+    _step = null;
+    _stepDetail = null;
     _connecting = true;
     _connectStarted = false;
+    _selectionPending = requested != applied;
     _emit(const ConnectionHealth(phase: ConnectionPhase.connecting));
+    if (!_selectionPending) _trigger();
+  }
+
+  void selectionApplied() {
+    if (!_running || !_selectionPending) return;
+    _selectionPending = false;
     _trigger();
   }
 
@@ -261,6 +280,7 @@ class ConnectionSupervisor {
     final plan = ++_plan;
     await _climb;
     if (plan != _plan || !_running) return false;
+    _selectionPending = false;
     _endConnect();
     return _runLadder(steps, plan: plan, repair: repair);
   }
@@ -295,6 +315,7 @@ class ConnectionSupervisor {
     _cancelTimers();
     _connecting = false;
     _connectStarted = false;
+    _selectionPending = false;
     _deferred = false;
     _firstFailureAt = null;
     _cause = null;
@@ -313,7 +334,7 @@ class ConnectionSupervisor {
   bool get _canCheck => _running && !_restarting && _visible;
 
   void _trigger() {
-    if (!_running || _restarting || _disposed) return;
+    if (!_running || _restarting || _disposed || _selectionPending) return;
     if (!_visible || !_tunnelUp) {
       _deferred = true;
       return;
@@ -472,9 +493,6 @@ class ConnectionSupervisor {
     _emit(_checked(ConnectionPhase.broken));
     _scheduleRetry();
     if (_visible) unawaited(_kernel.runPath().then((_) {}, onError: (_) {}));
-    if (!_autoHeal() || _climb != null) return;
-    final plan = ++_plan;
-    unawaited(_runLadder(_autoSteps, plan: plan, repair: false));
   }
 
   /// [repair] reports a ladder that ended without a pass on the face.

@@ -154,6 +154,7 @@ class ProxiesAction extends _$ProxiesAction {
   }
 
   Future<void> updateGroups() async {
+    if (!ref.mounted) return;
     final revision = ++_groupsRevision;
     final profileId = ref.read(currentProfileIdProvider);
     final profileRevision = _profileRevision;
@@ -346,6 +347,7 @@ class ProxiesAction extends _$ProxiesAction {
     if (!result.changed) {
       return true;
     }
+    updateGroupsDebounce();
     try {
       if (ref.read(appSettingProvider).closeConnections) {
         await _core.closeConnections();

@@ -199,6 +199,8 @@ The [website](https://rainclash.pages.dev) publishes the documentation in Englis
 - [Site lock](docs/en/site-lock/README.md): pinning sites to chosen exit servers and what each platform can enforce.
 - [Provider integration](docs/en/providers/README.md) and [response headers](docs/en/providers/headers.md): what a
   subscription provider can tell the app and how it brands the client.
+- [Provider Agent Skills](https://rainclash.app/en/reference/#provider-skills): installable workflows for setup,
+  Remnawave integration, and response checks.
 
 ## Build from source
 

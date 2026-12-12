@@ -130,13 +130,15 @@ String powerTapLabel(BuildContext context, PowerFace face) {
 }
 
 PowerBadge? powerBadge(PowerFace face) {
+  if (face.state == PowerFaceState.verifying) {
+    return const PowerBadge.spinner(PowerTone.attention);
+  }
   final glyph = switch (face.state) {
     PowerFaceState.accountLocked ||
     PowerFaceState.trafficLocked ||
     PowerFaceState.revoked => AppGlyphs.lock,
-    PowerFaceState.noServers ||
-    PowerFaceState.broken ||
-    PowerFaceState.brokenChain => AppGlyphs.error,
+    PowerFaceState.noServers => AppGlyphs.error,
+    PowerFaceState.broken || PowerFaceState.brokenChain => AppGlyphs.close,
     PowerFaceState.vpnTaken || PowerFaceState.vpnLost => AppGlyphs.vpn,
     PowerFaceState.vpnDenied => AppGlyphs.key,
     PowerFaceState.portal || PowerFaceState.brokenPortal => AppGlyphs.wifi,

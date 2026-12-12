@@ -288,7 +288,7 @@
   "doctorProfileNoServersTitle": "The profile has no servers",
   "doctorProfileNoServersDetail": "The subscription loaded but contains no servers. Update it later or contact your provider.",
   "powerSmartButton": "Smart power button",
-  "powerSmartButtonDescription": "Shows Protected only after checking the connection and repairs it. Stops the tunnel when the plan ends.",
+  "powerSmartButtonDescription": "Shows Protected only after checking the connection. Stops the tunnel when the plan ends.",
   "doctorVpnLostTitle": "Another app took the VPN",
   "doctorVpnLostDetail": "Android stopped the tunnel because another app with VPN access claimed it, often a second copy of this app or another client merely checking its permission. Apps that can do this: {apps}. Close them or remove their VPN access, then connect again.",
   "@doctorVpnLostDetail": {
