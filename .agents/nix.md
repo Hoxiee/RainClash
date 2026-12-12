@@ -37,7 +37,7 @@ Dart is not stored in Git.
 
 ## Toolchains And Host Integration
 
-- `x86_64-linux` uses the official Flutter 3.50.1 Linux tarball, hash-pinned in
+- `x86_64-linux` uses the official Flutter 3.50.2 Linux tarball, hash-pinned in
   `nix/flutter-official.nix`. The tarball's launchers write
   `bin/cache/engine.stamp` on every run and cannot live in the read-only store,
   so the derivation replaces `bin/flutter` with a wrapper around the bundled
@@ -45,7 +45,7 @@ Dart is not stored in Git.
   The wrapper sets `FLUTTER_ROOT`, `FLUTTER_ALREADY_LOCKED=true` and a
   `~/.pub-cache` default, and puts `which` and `git` on its path. `aarch64-linux`
   stays on the pinned Nixpkgs Flutter because Flutter publishes no official
-  Linux tarball for that architecture. Both carry the 3.50.1 line that release
+  Linux tarball for that architecture. Both carry the 3.50.2 line that release
   CI uses. On aarch64 the Nixpkgs SDK previously failed
   `dart tool/prepare.dart` at `riverpod_generator` on a `dart:ui` type;
   that is not re-tested and is the main reason x86_64 moved to the

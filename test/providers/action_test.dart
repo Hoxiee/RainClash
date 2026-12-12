@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:rainclash/common/constant.dart';
+import 'package:rainclash/common/system.dart';
 import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/core/desktop/model.dart';
@@ -42,11 +43,6 @@ class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    await AppLocalizations.load(const Locale('en'));
-  });
-
   group('ProfilesAction', () {
     test('keeps edited profile data when remote update fails', () async {
       final original = Profile.normal(label: 'old label', url: 'bad-url');
@@ -331,72 +327,6 @@ void main() {
   });
 
   group('CoreAction', () {
-    test(
-      'privileged launch fallback is recorded for silent and visible starts',
-      () async {
-        for (final silence in [true, false]) {
-          final container = ProviderContainer(
-            overrides: [
-              profilesProvider.overrideWith(TestProfiles.new),
-              coreHandlerProvider.overrideWithValue(
-                CoreController.scoped(_MockCoreHandlerInterface()),
-              ),
-              coreActionProvider.overrideWith(_FallbackCoreAction.new),
-            ],
-          );
-          addTearDown(container.dispose);
-          container
-              .read(patchClashConfigProvider.notifier)
-              .update((state) => state.copyWith.tun(enable: true));
-          final action = container.read(coreActionProvider.notifier);
-          final failure = action is _FallbackCoreAction
-              ? action.failure
-              : StateError('unexpected action');
-
-          expect(await action.startCore(silence: silence), isTrue);
-          expect(container.read(tunFallbackProvider), same(failure));
-          if (silence) {
-            expect(action.takePrivilegeFailure(), same(failure));
-          }
-        }
-      },
-    );
-
-    test(
-      'successful launch and disconnected status clear TUN fallback',
-      () async {
-        final container = ProviderContainer(
-          overrides: [
-            profilesProvider.overrideWith(TestProfiles.new),
-            coreHandlerProvider.overrideWithValue(
-              CoreController.scoped(_MockCoreHandlerInterface()),
-            ),
-            coreActionProvider.overrideWith(_FallbackCoreAction.new),
-          ],
-        );
-        addTearDown(container.dispose);
-        final action =
-            container.read(coreActionProvider.notifier) as _FallbackCoreAction;
-        container
-            .read(patchClashConfigProvider.notifier)
-            .update((state) => state.copyWith.tun(enable: true));
-
-        await action.startCore(silence: true);
-        expect(container.read(tunFallbackProvider), isNotNull);
-
-        action.failNextStart = false;
-        await action.startCore(silence: true);
-        expect(container.read(tunFallbackProvider), isNull);
-
-        action.failNextStart = true;
-        await action.startCore(silence: true);
-        expect(container.read(tunFallbackProvider), isNotNull);
-        container.read(coreStatusProvider.notifier).value =
-            CoreStatus.disconnected;
-        expect(container.read(tunFallbackProvider), isNull);
-      },
-    );
-
     test(
       'readiness shares startup and initializes without a connection',
       () async {
@@ -811,6 +741,81 @@ void main() {
       },
     );
 
+    for (final silence in [false, true]) {
+      test(
+        'privileged bootstrap failure never retries (silence=$silence)',
+        () async {
+          final container = ProviderContainer(
+            overrides: [
+              profilesProvider.overrideWith(TestProfiles.new),
+              coreHandlerProvider.overrideWithValue(
+                CoreController.scoped(_MockCoreHandlerInterface()),
+              ),
+              coreActionProvider.overrideWith(_TestCoreAction.new),
+            ],
+          );
+          addTearDown(container.dispose);
+          final action =
+              container.read(coreActionProvider.notifier) as _TestCoreAction
+                ..startError = _bootstrapFailure;
+          final notices = container.read(desktopTunNoticesProvider.notifier);
+          notices.failure(
+            StateError('previous failure'),
+            revision: notices.intentRevision,
+          );
+
+          final start = action.startCore(silence: silence);
+          if (silence) {
+            await expectLater(start, throwsA(same(_bootstrapFailure)));
+          } else {
+            expect(await start, isFalse);
+          }
+          expect(action.lifecycleStartCount, 1);
+          expect(action.initCoreCount, 0);
+          expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+          expect(container.read(desktopTunNoticesProvider), [
+            same(_bootstrapFailure),
+          ]);
+        },
+        skip: !system.isDesktop,
+      );
+    }
+
+    test(
+      'failed TUN restart drops the active run without a direct launch',
+      () async {
+        final container = ProviderContainer(
+          overrides: [
+            profilesProvider.overrideWith(TestProfiles.new),
+            coreHandlerProvider.overrideWithValue(
+              CoreController.scoped(_MockCoreHandlerInterface()),
+            ),
+            coreActionProvider.overrideWith(_TestCoreAction.new),
+            runTimeProvider.overrideWithBuild((_, _) => 123),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: true)),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        final action =
+            container.read(coreActionProvider.notifier) as _TestCoreAction
+              ..restartError = _bootstrapFailure;
+        await expectLater(
+          action.restartCore(silence: true),
+          throwsA(same(_bootstrapFailure)),
+        );
+        expect(action.lifecycleStartCount, 0);
+        expect(container.read(isStartProvider), isFalse);
+        expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+        expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+        expect(container.read(desktopTunNoticesProvider), [
+          same(_bootstrapFailure),
+        ]);
+      },
+      skip: !system.isDesktop,
+    );
+
     test('startCore treats a coalesced outcome as applied', () async {
       final container = ProviderContainer(
         overrides: [
@@ -912,6 +917,9 @@ void main() {
             initProvider.overrideWithBuild((_, _) => true),
             profilesProvider.overrideWith(TestProfiles.new),
             commonActionProvider.overrideWith(_RaceCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_RaceSetupAction.new),
           ],
         );
@@ -946,6 +954,9 @@ void main() {
             initProvider.overrideWithBuild((_, _) => true),
             profilesProvider.overrideWith(TestProfiles.new),
             commonActionProvider.overrideWith(_RaceCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_RaceSetupAction.new),
           ],
         );
@@ -987,6 +998,9 @@ void main() {
             initProvider.overrideWithBuild((_, _) => true),
             profilesProvider.overrideWith(TestProfiles.new),
             commonActionProvider.overrideWith(_RaceCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_RaceSetupAction.new),
             // Bypassing private addresses computes the routes in an isolate,
             // which outlasts the zero delay below.
@@ -1027,6 +1041,9 @@ void main() {
             initProvider.overrideWithBuild((_, _) => true),
             profilesProvider.overrideWith(TestProfiles.new),
             commonActionProvider.overrideWith(_RaceCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_RaceSetupAction.new),
           ],
         );
@@ -1060,6 +1077,9 @@ void main() {
             initProvider.overrideWithBuild((_, _) => true),
             profilesProvider.overrideWith(TestProfiles.new),
             commonActionProvider.overrideWith(_RaceCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_InitializingSetupAction.new),
           ],
         );
@@ -1093,6 +1113,9 @@ void main() {
               initProvider.overrideWithBuild((_, _) => true),
               suspendProvider.overrideWithValue(true),
               commonActionProvider.overrideWith(_RaceCommonAction.new),
+              patchClashConfigProvider.overrideWithBuild(
+                (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+              ),
               setupActionProvider.overrideWith(_RaceSetupAction.new),
               profilesProvider.overrideWith(TestProfiles.new),
             ],
@@ -1294,27 +1317,12 @@ void main() {
   });
 }
 
-class _FallbackCoreAction extends CoreAction {
-  final DesktopCoreFailure failure = const DesktopCoreFailure(
-    code: 'privilege_failed',
-    phase: DesktopCorePhase.starting,
-    revision: 1,
-    cause: DesktopPrivilegeException('helper_failed'),
-  );
-  bool failNextStart = true;
-
-  @override
-  Future<CoreLifecycleResult> startLifecycle() async {
-    if (failNextStart) {
-      failNextStart = false;
-      throw failure;
-    }
-    return _restartResult;
-  }
-
-  @override
-  Future<void> initCore() async {}
-}
+const _bootstrapFailure = DesktopCoreFailure(
+  code: 'bootstrapFailed',
+  phase: DesktopCorePhase.starting,
+  revision: 1,
+  owner: CoreProcessOwner.macosHelper,
+);
 
 class _TestCoreAction extends CoreAction {
   int lifecycleStartCount = 0;
@@ -1323,7 +1331,8 @@ class _TestCoreAction extends CoreAction {
   Completer<CoreLifecycleResult>? restartCompleter;
   Completer<CoreLifecycleResult>? startCompleter;
   CoreLifecycleResult startResult = _restartResult;
-  Error? startError;
+  Object? startError;
+  Object? restartError;
 
   @override
   Future<void> initCore() async {
@@ -1334,13 +1343,15 @@ class _TestCoreAction extends CoreAction {
   Future<CoreLifecycleResult> startLifecycle() {
     lifecycleStartCount++;
     final error = startError;
-    if (error != null) throw error;
+    if (error != null) return Future.error(error);
     return startCompleter?.future ?? Future.value(startResult);
   }
 
   @override
   Future<CoreLifecycleResult> restartLifecycle() {
     lifecycleRestartCount++;
+    final error = restartError;
+    if (error != null) return Future.error(error);
     return restartCompleter?.future ?? Future.value(_restartResult);
   }
 }

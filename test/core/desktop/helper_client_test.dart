@@ -1010,11 +1010,7 @@ void main() {
       helperReady: () async => helperReadiness,
     );
 
-    final resolved = await resolver.resolve();
-    expect(resolved, isA<FallbackCoreLauncher>());
-    final fallback = resolved as FallbackCoreLauncher;
-    expect(fallback.primary, same(helper));
-    expect(fallback.fallback, same(direct));
+    expect(await resolver.resolve(), same(helper));
     helperReadiness = HelperReadiness.notReady;
     expect(await resolver.resolve(), same(direct));
     helperReadiness = HelperReadiness.manifestMissing;
@@ -1039,90 +1035,30 @@ void main() {
     expect(readyCalls, 0);
   });
 
-  group('FallbackCoreLauncher', () {
-    test('returns the Helper lease when the Helper starts the Core', () async {
-      final helper = FakeLauncher(owner: CoreProcessOwner.helper, pid: 2);
-      final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 3);
-      final launcher = FallbackCoreLauncher(primary: helper, fallback: direct);
-
-      final lease = await launcher.start(
-        sessionId: _sessionId,
-        address: 'test-address',
-      );
-
-      expect(lease, same(helper.lease));
-      expect(helper.startCount, 1);
-      expect(direct.startCount, 0);
-    });
-
-    test(
-      'falls back to the direct Core when the Helper cannot verify the Core',
-      () async {
-        final helper = FakeLauncher(owner: CoreProcessOwner.helper, pid: 2)
-          ..startError = const HelperException(
-            code: 'coreVerificationFailed',
-            message: 'Core executable SHA256 mismatch',
-          );
-        final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 3);
-        final launcher = FallbackCoreLauncher(
-          primary: helper,
-          fallback: direct,
-        );
-
-        final lease = await launcher.start(
-          sessionId: _sessionId,
-          address: 'test-address',
-        );
-
-        expect(lease, same(direct.lease));
-        expect(lease.owner, CoreProcessOwner.direct);
-        expect(helper.startCount, 1);
-        expect(direct.startCount, 1);
-      },
+  test('a failed Helper launch preserves the failure', () async {
+    final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 1);
+    final helper = FakeLauncher(owner: CoreProcessOwner.helper, pid: 2);
+    final resolver = HelperLauncherResolver(
+      hasHelper: true,
+      directLauncher: direct,
+      helperLauncher: helper,
+      helperReady: () async => HelperReadiness.ready,
     );
-
-    test(
-      'falls back to the direct Core when the Helper fails to spawn the Core',
-      () async {
-        final helper = FakeLauncher(owner: CoreProcessOwner.helper, pid: 2)
-          ..startError = const HelperException(
-            code: 'processLaunchFailed',
-            message: 'unable to spawn the Core',
-          );
-        final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 3);
-        final launcher = FallbackCoreLauncher(
-          primary: helper,
-          fallback: direct,
-        );
-
-        final lease = await launcher.start(
-          sessionId: _sessionId,
-          address: 'test-address',
-        );
-
-        expect(lease, same(direct.lease));
-        expect(lease.owner, CoreProcessOwner.direct);
-        expect(helper.startCount, 1);
-        expect(direct.startCount, 1);
-      },
-    );
-
-    test('does not fall back for ambiguous Helper start failures', () async {
-      final helper = FakeLauncher(owner: CoreProcessOwner.helper, pid: 2)
-        ..startError = const HelperException(
-          code: 'transportError',
-          message: 'Helper start request failed',
-        );
-      final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 3);
-      final launcher = FallbackCoreLauncher(primary: helper, fallback: direct);
-
+    for (final code in [
+      'coreVerificationFailed',
+      'processLaunchFailed',
+      'transportError',
+    ]) {
+      final failure = HelperException(code: code, message: 'start failed');
+      helper.startError = failure;
+      final launcher = await resolver.resolve();
       await expectLater(
         launcher.start(sessionId: _sessionId, address: 'test-address'),
-        throwsA(isA<HelperException>()),
+        throwsA(same(failure)),
       );
-      expect(helper.startCount, 1);
-      expect(direct.startCount, 0);
-    });
+    }
+    expect(helper.startCount, 3);
+    expect(direct.startCount, 0);
   });
 }
 

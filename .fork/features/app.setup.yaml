@@ -13,7 +13,7 @@ must:
   coverage: Desktop offers TUN, system proxy and local proxy; Android offers VPN and local proxy; coverage never promises to proxy all traffic.
   region: Region is its own step independent of UI locale; until the user chooses, the detected region is preselected and marked recommended, manual choices win, and choosing or going back changes only the draft.
   journey: Having profiles never skips a step; every installation walks region, profile, coverage and summary, and continuing without a profile is an explicit choice.
-  ownership: Starting goes through the existing connection owners; an already running connection is re-applied rather than restarted, and finishing without connecting leaves the run state alone.
+  ownership: Starting goes through the existing connection owners. An already running connection is reapplied, and finishing setup without connecting leaves the run state alone. If a requested desktop TUN connection needs Helper setup, authorization resumes that connection and runtime appears only after Core confirms the tunnel.
   finish: The summary lists every choice and reopens its step; finishing commits the draft, optionally connects, and enables autostart only with a profile outside safe mode; failed persistence keeps setup incomplete.
   skip: Skipping replaces exit once consent is given; it confirms, keeps the current configuration, selects a draft profile if one exists, and completes setup. Completing setup without profiles still initializes the idle Core so the first later import and profile selection work without starting a connection.
   errors: Import, startup and profile-apply failures stay inside the wizard without global notifiers or unrelated navigation.

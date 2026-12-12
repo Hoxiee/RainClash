@@ -93,6 +93,37 @@ void main() {
     });
   });
 
+  test('a TUN attempt that never comes up arms nothing', () {
+    _run((async, helper) {
+      helper.policy.update(_standard);
+      async.flushMicrotasks();
+      helper.calls.clear();
+
+      helper.policy.observeTun(up: false);
+      async.elapse(_tick);
+
+      expect(helper.calls, isNot(contains('arm')));
+      expect(helper.snapshots.last.info!.armed, isFalse);
+    });
+  });
+
+  test('an armed standard switch survives a failed TUN attempt', () {
+    _run((async, helper) {
+      helper.policy.update(_standard);
+      helper.policy.observeTun(up: true);
+      async.flushMicrotasks();
+      expect(helper.info.armed, isTrue);
+      helper.calls.clear();
+
+      helper.policy.observeTun(up: false);
+      async.elapse(_tick);
+
+      expect(helper.calls, isNot(contains('arm')));
+      expect(helper.calls, isNot(contains('delete')));
+      expect(helper.snapshots.last.info!.armed, isTrue);
+    });
+  });
+
   test('does not re-arm while the TUN stays up after a disarm', () {
     _run((async, helper) {
       helper.policy.update(_standard);

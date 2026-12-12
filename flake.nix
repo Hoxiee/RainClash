@@ -18,7 +18,7 @@
         let
           pkgs = import nixpkgs { inherit system; };
           lib = pkgs.lib;
-          # Keep the shell on the release SDK: 3.50.1, the same line as CI.
+          # Keep the shell on the release SDK: 3.50.2, the same line as CI.
           # The official Linux tarball exists for x86_64 only; aarch64 stays on
           # Nixpkgs until Flutter publishes that artifact.
           flutter =

@@ -2,11 +2,11 @@
 
 pkgs.stdenv.mkDerivation rec {
   pname = "flutter";
-  version = "3.50.1";
+  version = "3.50.2";
 
   src = pkgs.fetchurl {
     url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${version}-stable.tar.xz";
-    hash = "sha256-StF/yEYvvO8roZ/0p4wKFrcUf94a3YV44mfqYs25Jng=";
+    hash = "sha256-emJd32ozcDQuNumouBCSFQ8CRVRXuoGhcobhrQ/XFGI=";
   };
 
   nativeBuildInputs = with pkgs; [

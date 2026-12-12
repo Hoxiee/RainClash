@@ -18,6 +18,7 @@ import (
 	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/geodata/router"
 	"github.com/metacubex/mihomo/component/sniffer"
+	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	snifferTypes "github.com/metacubex/mihomo/constant/sniffer"
 	"github.com/metacubex/mihomo/listener"
@@ -333,11 +334,15 @@ func siteLockTun() string {
 func fakeIPRanges() []netip.Prefix {
 	configMu.Lock()
 	defer configMu.Unlock()
-	if currentConfig == nil || currentConfig.DNS == nil {
+	return configuredFakeIPRanges(currentConfig)
+}
+
+func configuredFakeIPRanges(cfg *config.Config) []netip.Prefix {
+	if cfg == nil || cfg.DNS == nil {
 		return nil
 	}
 	var ranges []netip.Prefix
-	for _, prefix := range []netip.Prefix{currentConfig.DNS.FakeIPRange, currentConfig.DNS.FakeIPRange6} {
+	for _, prefix := range []netip.Prefix{cfg.DNS.FakeIPRange, cfg.DNS.FakeIPRange6} {
 		if prefix.IsValid() {
 			ranges = append(ranges, prefix)
 		}

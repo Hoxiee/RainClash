@@ -34,9 +34,11 @@
   "tunSetupPasswordPrivacy": "Parolni faqat tizim oynasida kiriting: RainClash uni hech qachon ko‘rmaydi.",
   "tunSetupConfirm": "Sozlash",
   "tunSetupLater": "Hozir emas",
-  "tunSetupWithoutTun": "TUNsiz",
   "tunSetupWaiting": "Tizim oynasida tasdiqlashni kutilmoqda…",
-  "tunSetupDone": "TUN yoqilgan",
-  "tunFallbackSubtitle": "Tizim proksisi ishlatilmoqda",
-  "tunFallbackNotice": "TUN ishga tushmadi, shuning uchun RainClash uning o‘rniga tizim proksisidan foydalanmoqda. {reason}"
+  "tunSetupDone": "TUN sozlamasi yakunlandi",
+  "desktopTunStartFailed": "TUN orqali ulanish amalga oshmadi. {reason}",
+  "desktopTunDefaultRouteConflict": "Boshqa tunnelning ({adapter}) standart marshruti ({route}) TUN ishiga xalaqit berishi mumkin.",
+  "desktopTunSplitDefaultConflict": "Boshqa tunnelning ({adapter}) ikkiga bo‘lingan standart marshruti ({route}) TUN ishiga xalaqit berishi mumkin.",
+  "desktopTunFakeIpConflict": "Boshqa tunnelning ({adapter}) marshruti ({route}) profilning fake-IP diapazoni bilan kesishadi.",
+  "tunSetupOpenNetworkSettings": "Tarmoq sozlamalarini ochish"
 }

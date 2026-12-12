@@ -789,6 +789,8 @@ class AppUpdateAction extends _$AppUpdateAction with WidgetsBindingObserver {
   bool get _desktopConnectionRequested =>
       ref.read(isStartProvider) ||
       ref.read(tunAppliedProvider) ||
+      ref.read(setupActionProvider.notifier)._startingDesktopTun != null ||
+      ref.read(coreActionProvider.notifier)._restartingDesktopTun ||
       ref.read(commonActionProvider.notifier)._pendingToggleRunning == true;
 
   bool get _desktopLaunchBlocked =>

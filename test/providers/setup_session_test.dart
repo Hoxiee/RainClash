@@ -9,6 +9,7 @@ import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/regional/region_detection.dart';
 import 'package:rainclash/common/setup_check.dart';
 import 'package:rainclash/core/controller.dart';
+import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
@@ -25,16 +26,15 @@ import '../helpers/test_profiles.dart';
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
 class _RecordingCoreAction extends CoreAction {
-  bool? allowPrompt;
+  @override
+  Future<void> initCore() async {}
 
   @override
-  Future<bool> startCore({
-    bool silence = false,
-    bool allowPrompt = false,
-  }) async {
-    this.allowPrompt = allowPrompt;
-    return true;
-  }
+  Future<CoreLifecycleResult> startLifecycle() async =>
+      const CoreLifecycleResult(
+        revision: 1,
+        outcome: CoreLifecycleOutcome.applied,
+      );
 }
 
 class _TestRunTime extends RunTime {
@@ -127,6 +127,7 @@ void main() {
     Profile profile,
     Profile other,
     _TestSetupSession session,
+    _MockCoreHandlerInterface core,
   })
   makeHarness({
     AppSettingProps settings = const AppSettingProps(
@@ -182,6 +183,7 @@ void main() {
       profile: profile,
       other: other,
       session: setupSession,
+      core: core,
     );
   }
 
@@ -435,21 +437,30 @@ void main() {
   });
 
   group('navigation', () {
-    test('prepareCore starts without prompting for privilege', () async {
-      final coreAction = _RecordingCoreAction();
-      final harness = makeHarness(
-        settings: const AppSettingProps(
-          setupCompleted: false,
-          acceptedDisclaimerVersion: disclaimerVersion,
-        ),
-        coreAction: coreAction,
-        coreConnected: false,
-      );
-      final session = harness.container.read(setupSessionProvider.notifier);
+    test(
+      'prepareCore starts the import core with TUN selected locally',
+      () async {
+        final coreAction = _RecordingCoreAction();
+        final harness = makeHarness(
+          settings: const AppSettingProps(
+            setupCompleted: false,
+            acceptedDisclaimerVersion: disclaimerVersion,
+          ),
+          coreAction: coreAction,
+          coreConnected: false,
+        );
+        final session = harness.container.read(setupSessionProvider.notifier);
 
-      expect(await session.prepareCore(), isTrue);
-      expect(coreAction.allowPrompt, isFalse);
-    });
+        expect(await session.prepareCore(), isTrue);
+        verify(
+          () => harness.core.configurePrivilege(tunEnabled: false),
+        ).called(1);
+        expect(
+          harness.container.read(patchClashConfigProvider).tun.enable,
+          isTrue,
+        );
+      },
+    );
 
     test('next persists the step and never scans apps', () async {
       final fake = _TestSetupSession()..android = true;

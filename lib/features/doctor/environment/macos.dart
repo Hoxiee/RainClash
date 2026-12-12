@@ -1,47 +1,83 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'catalogue.dart';
 import 'facts.dart';
 import 'reader.dart';
 import 'tunnels.dart';
 
-/// `netstat -rn -f inet`. Destinations may be abbreviated (`128.0/1`,
+/// `netstat -rn -f inet` (or `inet6`). IPv4 destinations may be abbreviated (`128.0/1`,
 /// `192.168.1`), and a bare count of octets implies a classful prefix.
-List<RouteEntry> parseNetstatInet(String text) {
+List<RouteEntry> parseNetstatInet(
+  String text, {
+  InternetAddressType family = InternetAddressType.IPv4,
+}) {
   final routes = <RouteEntry>[];
   for (final line in text.split('\n')) {
     final f = line.trim().split(RegExp(r'\s+'));
-    if (f.length < 4) continue;
-    final destination = f[0];
-    String address;
-    int prefix;
-    if (destination == 'default') {
-      address = '0.0.0.0';
-      prefix = 0;
-    } else {
-      final slash = destination.indexOf('/');
-      final octets = (slash < 0 ? destination : destination.substring(0, slash))
-          .split('.');
-      if (octets.length > 4 || octets.any((o) => int.tryParse(o) == null)) {
-        continue;
-      }
-      prefix = slash < 0
-          ? octets.length * 8
-          : int.tryParse(destination.substring(slash + 1)) ?? -1;
-      if (prefix < 0 || prefix > 32) continue;
-      address = [...octets, ...List.filled(4 - octets.length, '0')].join('.');
-    }
+    if (f.length < 4 || !f[2].contains('U')) continue;
+    final target = _netstatDestination(f[0], family);
     final adapter = f[3];
-    if (!RegExp(r'^[a-z]+\d+$').hasMatch(adapter)) continue;
+    if (target == null || !RegExp(r'^[a-z]+\d+$').hasMatch(adapter)) continue;
     routes.add(
       RouteEntry(
         adapter: adapter,
-        destination: InternetAddress(address),
-        prefix: prefix,
+        destination: target.$1,
+        prefix: target.$2,
+        // macOS creates interface-scoped IPv6 defaults even on idle utuns.
+        scoped: f[2].contains('I'),
       ),
     );
   }
   return routes;
+}
+
+(InternetAddress, int)? _netstatDestination(
+  String destination,
+  InternetAddressType family,
+) {
+  final v4 = family == InternetAddressType.IPv4;
+  if (destination == 'default') {
+    return (v4 ? InternetAddress.anyIPv4 : InternetAddress.anyIPv6, 0);
+  }
+  final parts = destination.split('/');
+  if (parts.length > 2) return null;
+  var address = parts.first.split('%').first;
+  var bits = 128;
+  if (v4) {
+    final octets = address.split('.');
+    if (octets.length > 4) return null;
+    bits = octets.length * 8;
+    address = [...octets, ...List.filled(4 - octets.length, '0')].join('.');
+  }
+  final prefix = parts.length == 1 ? bits : int.tryParse(parts.last);
+  final ip = InternetAddress.tryParse(address);
+  if (ip?.type != family ||
+      prefix == null ||
+      prefix < 0 ||
+      prefix > (v4 ? 32 : 128)) {
+    return null;
+  }
+  return (ip!, prefix);
+}
+
+TunnelRoutes? parseMacosTunnelRoutes(
+  String? names,
+  String? ipv4,
+  String? ipv6,
+) {
+  if (names == null || ipv4 == null && ipv6 == null) return null;
+  return TunnelRoutes(
+    adapters: [
+      for (final name in names.trim().split(RegExp(r'\s+')))
+        if (classifyTunnel(name) != null) AdapterInfo(name: name),
+    ],
+    routes: [
+      if (ipv4 != null) ...parseNetstatInet(ipv4),
+      if (ipv6 != null)
+        ...parseNetstatInet(ipv6, family: InternetAddressType.IPv6),
+    ],
+  );
 }
 
 /// `scutil --dns`, up to the scoped section.
@@ -129,18 +165,18 @@ final class MacosReader extends EnvironmentReader {
   @override
   Future<TunnelsFact?> tunnels({String? ours}) async {
     if (ours != null && !ours.startsWith('utun')) return null;
-    final names = await _run('ifconfig', ['-lu']);
-    final table = await _run('netstat', ['-rn', '-f', 'inet']);
-    if (names == null || table == null) return null;
-    return buildTunnels(
-      adapters: [
-        for (final name in names.trim().split(RegExp(r'\s+')))
-          if (name.startsWith('utun')) AdapterInfo(name: name),
-      ],
-      routes: parseNetstatInet(table),
-      ours: ours,
-    );
+    return super.tunnels(ours: ours);
   }
+
+  @override
+  Future<TunnelRoutes?> readTunnelRoutes() => Isolate.run(() async {
+    final (names, ipv4, ipv6) = await (
+      _run('ifconfig', ['-lu']),
+      _run('netstat', ['-rn', '-f', 'inet']),
+      _run('netstat', ['-rn', '-f', 'inet6']),
+    ).wait;
+    return parseMacosTunnelRoutes(names, ipv4, ipv6);
+  });
 
   @override
   Future<SystemProxyFact?> systemProxy() async {

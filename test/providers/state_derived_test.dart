@@ -587,35 +587,6 @@ void main() {
     expect(container.read(filterGroupsStateProvider('hk jp')).value, isEmpty);
   });
 
-  test('TUN fallback routes through system proxy only when TUN is enabled', () {
-    container
-        .read(networkSettingProvider.notifier)
-        .update((state) => state.copyWith(systemProxy: false));
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith.tun(enable: true));
-    container.read(tunFallbackProvider.notifier).value = StateError(
-      'privilege',
-    );
-
-    expect(container.read(proxyStateProvider).systemProxy, isTrue);
-
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith.tun(enable: false));
-    expect(container.read(proxyStateProvider).systemProxy, isFalse);
-
-    container.read(tunFallbackProvider.notifier).value = null;
-    container
-        .read(networkSettingProvider.notifier)
-        .update((state) => state.copyWith(systemProxy: true));
-    expect(container.read(proxyStateProvider).systemProxy, isTrue);
-    container
-        .read(networkSettingProvider.notifier)
-        .update((state) => state.copyWith(systemProxy: false));
-    expect(container.read(proxyStateProvider).systemProxy, isFalse);
-  });
-
   test('runtime, VPN, tray, and DNS states follow live state', () async {
     container
         .read(runTimeProvider.notifier)

@@ -111,10 +111,16 @@ func verifyMacOSParent(fd int) error {
 		return errors.New("managed macOS bootstrap parent is not root")
 	}
 	pid, err := unix.GetsockoptInt(fd, unix.SOL_LOCAL, unix.LOCAL_PEERPID)
-	if err != nil || pid <= 1 || pid != os.Getppid() {
+	// macOS 27 no longer reports a peer PID on Unix sockets; the root UID and
+	// the inherited descriptor identify the Helper then.
+	if !macOSPeerPIDUnavailable(pid, err) && pid != os.Getppid() {
 		return errors.New("managed macOS bootstrap peer does not match the process parent")
 	}
 	return nil
+}
+
+func macOSPeerPIDUnavailable(pid int, err error) bool {
+	return err != nil || pid == 0
 }
 
 func verifyMacOSHome(bootstrap macOSBootstrap) error {
@@ -171,7 +177,9 @@ func verifyMacOSRPCPeer(connection net.Conn, uid uint32, expectedPID int) error 
 			return
 		}
 		pid, peerError := unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEEREPID)
-		if peerError != nil || pid != expectedPID {
+		// macOS 27 reports no peer PID; the effective UID above and the
+		// private socket remain the identity.
+		if !macOSPeerPIDUnavailable(pid, peerError) && pid != expectedPID {
 			identityError = fmt.Errorf("managed macOS RPC peer PID differs from the authenticated client: %d", pid)
 		}
 	})

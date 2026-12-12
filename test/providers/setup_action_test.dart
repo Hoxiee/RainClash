@@ -7,12 +7,16 @@ import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/web_dashboard/dashboard.dart';
 import 'package:rainclash/common/web_dashboard/installation.dart';
 import 'package:rainclash/core/controller.dart';
+import 'package:rainclash/core/desktop/helper_client.dart';
 import 'package:rainclash/core/desktop/model.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/core/method.dart';
 import 'package:rainclash/core/spill.dart';
 import 'package:rainclash/database/database.dart';
+import 'package:rainclash/features/doctor/environment/reader.dart';
+import 'package:rainclash/features/doctor/environment/scanner.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/features/proxy_chains/reports.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/l10n/l10n.dart';
@@ -23,6 +27,7 @@ import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/core.dart';
 import 'package:rainclash/providers/kill_switch.dart';
 import 'package:rainclash/providers/database.dart';
+import 'package:rainclash/providers/on_demand.dart';
 import 'package:rainclash/providers/state.dart';
 import 'package:rainclash/providers/web_dashboard.dart';
 import 'package:rainclash/providers/provider_settings.dart';
@@ -45,9 +50,10 @@ import '../helpers/test_profiles.dart';
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {
   @override
   CoreProcessOwner? processOwner;
+  Future<CoreInfo?> Function()? readInfo;
 
   @override
-  Future<CoreInfo?> getCoreInfo() async => null;
+  Future<CoreInfo?> getCoreInfo() async => readInfo?.call();
 
   @override
   Future<DesktopPrivilegeDecision> preparePrivilege({
@@ -63,6 +69,13 @@ class _DisarmRecordingHost extends KillSwitchHostState {
   Future<void> disarmOnUserStop() async {
     disarmOnUserStops++;
   }
+}
+
+class _RouteReader extends Fake implements EnvironmentReader {
+  TunnelRoutes? Function()? readRoutes;
+
+  @override
+  Future<TunnelRoutes?> readTunnelRoutes() async => readRoutes?.call();
 }
 
 class _CrashRecoverySetupAction extends TestSetupAction {
@@ -111,6 +124,26 @@ class _KillSwitchSetupAction extends TestSetupAction {
 class _NoopProxiesAction extends ProxiesAction {
   @override
   Future<void> updateGroups() async {}
+}
+
+class _NoopInitCoreAction extends CoreAction {
+  int starts = 0;
+  int restarts = 0;
+
+  @override
+  Future<void> initCore() async {}
+
+  @override
+  Future<CoreLifecycleResult> startLifecycle() {
+    starts++;
+    return super.startLifecycle();
+  }
+
+  @override
+  Future<CoreLifecycleResult> restartLifecycle() {
+    restarts++;
+    return super.restartLifecycle();
+  }
 }
 
 class _NoopProviders extends Providers {
@@ -164,10 +197,12 @@ class TestCommonAction extends CommonAction {
 
 class TestSetupAction extends SetupAction {
   final pauseCalls = <(bool, bool)>[];
+  void Function(bool)? onPause;
 
   @override
   Future<bool> setOnDemandPause(bool paused, {required bool fullStop}) async {
     pauseCalls.add((paused, fullStop));
+    onPause?.call(paused);
     return true;
   }
 
@@ -179,6 +214,7 @@ class TestSetupAction extends SetupAction {
   final List<bool> appliedForce = [];
   bool blockCoreCalls = false;
   bool applyProfileResult = true;
+  Future<bool> Function()? applyProfileGate;
   Error? applyProfileError;
   Error? coreRunningError;
   final Set<bool> unansweredCoreCalls = {};
@@ -197,6 +233,7 @@ class TestSetupAction extends SetupAction {
       DesktopPrivilegeDecision.notRequired;
   final List<bool> authorizationPrompts = [];
   Completer<DesktopPrivilegeDecision>? pendingAuthorization;
+  Completer<void>? authorizationStarted;
 
   @override
   Future<DesktopPrivilegeDecision> preparePrivilege({
@@ -205,6 +242,9 @@ class TestSetupAction extends SetupAction {
   }) async {
     authorizeCalls++;
     authorizationPrompts.add(allowPrompt);
+    if (!(authorizationStarted?.isCompleted ?? true)) {
+      authorizationStarted!.complete();
+    }
     return await pendingAuthorization?.future ?? authorizeResult;
   }
 
@@ -244,6 +284,7 @@ class TestSetupAction extends SetupAction {
     appliedForce.add(force);
     final error = applyProfileError;
     if (error != null) throw error;
+    if (applyProfileGate case final gate?) return gate();
     await preloadInvoke?.call();
     return applyProfileResult;
   }
@@ -272,23 +313,40 @@ void main() {
 
   late TestSetupAction action;
   late _MockCoreHandlerInterface coreHandler;
+  late _DisarmRecordingHost killSwitch;
+  late _RouteReader routeReader;
   late ProviderContainer container;
 
   setUp(() {
     action = TestSetupAction();
     coreHandler = _MockCoreHandlerInterface();
+    when(() => coreHandler.stop()).thenAnswer(
+      (_) async => const CoreLifecycleResult(
+        revision: 1,
+        outcome: CoreLifecycleOutcome.applied,
+      ),
+    );
+    killSwitch = _DisarmRecordingHost();
+    routeReader = _RouteReader();
     container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(
           CoreController.scoped(coreHandler),
         ),
         profilesProvider.overrideWith(TestProfiles.new),
+        patchClashConfigProvider.overrideWithBuild(
+          (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+        ),
         setupActionProvider.overrideWith(() => action),
+        coreActionProvider.overrideWith(_NoopInitCoreAction.new),
         commonActionProvider.overrideWith(TestCommonAction.new),
+        killSwitchHostStateProvider.overrideWith(() => killSwitch),
+        environmentReaderProvider.overrideWithValue(routeReader),
       ],
     );
     globalState.container = container;
     globalState.needInitStatus = true;
+    container.listen(patchClashConfigProvider, (_, _) {});
     container.read(setupActionProvider.notifier);
   });
 
@@ -309,6 +367,486 @@ void main() {
   void markInitialized() {
     container.read(initProvider.notifier).value = true;
   }
+
+  group('desktop TUN start', () {
+    void selectTun() {
+      markInitialized();
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.tun(enable: true));
+      action.authorizeResult = DesktopPrivilegeDecision.active;
+      coreHandler.processOwner = CoreProcessOwner.helper;
+    }
+
+    test('a rejected profile never starts listeners', () async {
+      selectTun();
+      final failure = StateError('profile rejected');
+      action.applyProfileError = failure;
+      container.read(killSwitchHostStateProvider.notifier).set((
+        readiness: HelperReadiness.ready,
+        info: const HelperKillSwitch(
+          configured: true,
+          mode: KillSwitchMode.standard,
+          allowLan: false,
+          tun: 'RainClash',
+          armed: true,
+          active: true,
+        ),
+      ));
+      expect(await action.setRunning(true, silence: true), isFalse);
+      expect(action.coreRunningCalls, isNot(contains(true)));
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(desktopTunNoticesProvider), [same(failure)]);
+      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+      expect(container.read(killSwitchBlockingProvider), isTrue);
+      expect(killSwitch.disarmOnUserStops, 0);
+    }, skip: !system.isDesktop);
+
+    test(
+      'readiness waits for a TUN start held before the Helper answers',
+      () async {
+        markInitialized();
+        container
+            .read(appSettingProvider.notifier)
+            .update(
+              (state) =>
+                  state.copyWith(acceptedDisclaimerVersion: disclaimerVersion),
+            );
+        container
+            .read(patchClashConfigProvider.notifier)
+            .update(
+              (state) => state.copyWith(tun: state.tun.copyWith(enable: true)),
+            );
+        action.authorizeResult = DesktopPrivilegeDecision.active;
+        coreHandler.processOwner = CoreProcessOwner.helper;
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+        when(() => coreHandler.start()).thenAnswer(
+          (_) async => const CoreLifecycleResult(
+            revision: 1,
+            outcome: CoreLifecycleOutcome.applied,
+          ),
+        );
+        when(() => coreHandler.restart()).thenAnswer(
+          (_) async => const CoreLifecycleResult(
+            revision: 1,
+            outcome: CoreLifecycleOutcome.applied,
+          ),
+        );
+        final authorization = Completer<DesktopPrivilegeDecision>();
+        final authorized = Completer<void>();
+        action.pendingAuthorization = authorization;
+        action.authorizationStarted = authorized;
+        final coreAction =
+            container.read(coreActionProvider.notifier) as _NoopInitCoreAction;
+
+        final start = action.setRunning(true, silence: true);
+        await authorized.future;
+        var readyDone = false;
+        final ready = coreAction.ensureCoreReady().whenComplete(
+          () => readyDone = true,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(readyDone, isFalse);
+        expect(coreAction.starts, 0);
+        expect(coreAction.restarts, 0);
+
+        authorization.complete(DesktopPrivilegeDecision.active);
+
+        expect(await start, isTrue);
+        expect(await ready, isTrue);
+        expect(coreAction.starts, 0);
+        expect(coreAction.restarts, 1);
+        expect(container.read(isStartProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('Stop cancels a TUN start held before the Helper answers', () async {
+      markInitialized();
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update(
+            (state) => state.copyWith(tun: state.tun.copyWith(enable: true)),
+          );
+      action.authorizeResult = DesktopPrivilegeDecision.active;
+      coreHandler.processOwner = CoreProcessOwner.helper;
+      final authorization = Completer<DesktopPrivilegeDecision>();
+      final authorized = Completer<void>();
+      action.pendingAuthorization = authorization;
+      action.authorizationStarted = authorized;
+      final coreAction =
+          container.read(coreActionProvider.notifier) as _NoopInitCoreAction;
+
+      final start = action.setRunning(true, silence: true);
+      await authorized.future;
+      final ready = coreAction.ensureCoreReady();
+      await action.setRunning(false, silence: true);
+
+      authorization.complete(DesktopPrivilegeDecision.active);
+
+      expect(await start, isFalse);
+      expect(await ready, isFalse);
+      expect(coreAction.starts, 0);
+      expect(coreAction.restarts, 0);
+      expect(action.coreRunningCalls, isEmpty);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+      expect(container.read(desktopTunNoticesProvider), isEmpty);
+    }, skip: !system.isDesktop);
+
+    test(
+      'inactive TUN keeps the connection down until a successful retry',
+      () async {
+        selectTun();
+        expect(await action.setRunning(true), isFalse);
+        expect(container.read(isStartProvider), isFalse);
+        expect(container.read(tunAppliedProvider), isFalse);
+        expect(container.read(shouldPatchSystemDnsProvider), isFalse);
+        expect(container.read(proxyStateProvider).isStart, isFalse);
+
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+        expect(await action.setRunning(true), isTrue);
+        expect(container.read(isStartProvider), isTrue);
+        expect(container.read(tunAppliedProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('inactive TUN does not select or start system proxy', () async {
+      selectTun();
+      container
+          .read(networkSettingProvider.notifier)
+          .update((state) => state.copyWith(systemProxy: false));
+      coreHandler.readInfo = () async => const CoreInfo(tunActive: false);
+      expect(await action.setRunning(true, silence: true), isFalse);
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(proxyStateProvider).isStart, isFalse);
+      expect(container.read(networkSettingProvider).systemProxy, isFalse);
+      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+      expect(container.read(desktopTunNoticesProvider), hasLength(1));
+      verifyNever(() => coreHandler.start());
+    }, skip: !system.isDesktop);
+
+    test('an inactive TUN reports the native adapter failure', () async {
+      selectTun();
+      final l10n = await AppLocalizations.load(const Locale('en'));
+      const detail = 'adapter creation failed: permission denied';
+      coreHandler.readInfo = () async =>
+          CoreInfo.fromJson({'tunError': detail});
+
+      expect(await action.setRunning(true, silence: true), isFalse);
+
+      final failure = container.read(desktopTunNoticesProvider).single;
+      expect(userFacingErrorMessage(failure, l10n), detail);
+    }, skip: !system.isDesktop);
+
+    test(
+      'Stop releases the connected Core while the TUN profile is applying',
+      () async {
+        selectTun();
+        final applying = Completer<void>();
+        final applied = Completer<bool>();
+        action.applyProfileGate = () {
+          applying.complete();
+          return applied.future;
+        };
+        final start = action.setRunning(true, silence: true);
+        await applying.future;
+        final stopping = action.setRunning(false);
+        expect(await stopping, isTrue);
+        verify(() => coreHandler.stop()).called(1);
+        applied.complete(false);
+        expect(await start, isFalse);
+        expect(action.coreRunningCalls, isEmpty);
+        expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+        expect(container.read(runTimeProvider), isNull);
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test(
+      'the common toggle stops desktop TUN autostart during profile apply',
+      () async {
+        selectTun();
+        container
+            .read(appSettingProvider.notifier)
+            .update((state) => state.copyWith(autoRun: true));
+        final applying = Completer<void>();
+        final applied = Completer<bool>();
+        action.applyProfileGate = () {
+          if (!applying.isCompleted) applying.complete();
+          return applied.future;
+        };
+        final autostart = action.initStatus();
+        await applying.future;
+        expect(container.read(isStartProvider), isFalse);
+
+        final toggle = container
+            .read(commonActionProvider.notifier)
+            .toggleRunning();
+        applied.complete(false);
+        await toggle;
+        await autostart;
+
+        verify(() => coreHandler.stop()).called(1);
+        expect(action.applyProfileCalls, 1);
+        expect(action.coreRunningCalls, isEmpty);
+        expect(killSwitch.disarmOnUserStops, 1);
+        expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+        expect(container.read(runTimeProvider), isNull);
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('the common toggle stops an in-flight desktop TUN restart', () async {
+      selectTun();
+      coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+      expect(await action.setRunning(true), isTrue);
+      final restarted = Completer<CoreLifecycleResult>();
+      when(() => coreHandler.restart()).thenAnswer((_) => restarted.future);
+      final coreAction = container.read(coreActionProvider.notifier);
+      final restart = coreAction.restartCore();
+      expect(container.read(isStartProvider), isFalse);
+      expect(container.read(coreStatusProvider), CoreStatus.connecting);
+
+      final toggle = container
+          .read(commonActionProvider.notifier)
+          .toggleRunning();
+      restarted.complete(
+        const CoreLifecycleResult(
+          revision: 2,
+          outcome: CoreLifecycleOutcome.applied,
+        ),
+      );
+      await toggle;
+
+      expect(await restart, isFalse);
+      verify(() => coreHandler.stop()).called(1);
+      expect(action.applyProfileCalls, 1);
+      expect(killSwitch.disarmOnUserStops, 1);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+      expect(container.read(runTimeProvider), isNull);
+      expect(container.read(desktopTunNoticesProvider), isEmpty);
+    }, skip: !system.isDesktop);
+
+    for (final tunActive in [true, false]) {
+      test(
+        'replays pending listener settings and confirms effective TUN ($tunActive)',
+        () async {
+          selectTun();
+          final applying = Completer<void>();
+          final applied = Completer<bool>();
+          action.applyProfileGate = () {
+            applying.complete();
+            return applied.future;
+          };
+          const firstPort = 9900;
+          const latestPort = 9901;
+          final updated = <int>[];
+          void changePort(int port) => container
+              .read(patchClashConfigProvider.notifier)
+              .update((state) => state.copyWith(mixedPort: port));
+          when(() => coreHandler.updateConfig(any())).thenAnswer((call) async {
+            expect(applied.isCompleted, isTrue);
+            expect(container.read(runTimeProvider), isNull);
+            final params = call.positionalArguments.single as UpdateParams;
+            expect(params.tun.enable, isTrue);
+            updated.add(params.mixedPort);
+            if (params.mixedPort == firstPort) {
+              changePort(latestPort);
+              return 'first port is unavailable';
+            }
+            return '';
+          });
+          coreHandler.readInfo = () async => CoreInfo(
+            tunActive: updated.lastOrNull != latestPort || tunActive,
+          );
+
+          final start = action.setRunning(true, silence: true);
+          await applying.future;
+          changePort(firstPort);
+          await action.updateConfig();
+          expect(updated, isEmpty);
+          applied.complete(true);
+
+          expect(await start, tunActive);
+          expect(updated, [firstPort, latestPort]);
+          expect(container.read(tunAppliedProvider), tunActive);
+          expect(container.read(isStartProvider), tunActive);
+          expect(container.read(proxyStateProvider).isStart, tunActive);
+          expect(
+            container.read(desktopTunNoticesProvider),
+            hasLength(tunActive ? 0 : 1),
+          );
+        },
+        skip: !system.isDesktop,
+      );
+    }
+
+    test(
+      'resumes and confirms TUN when suspend changes during replay',
+      () async {
+        selectTun();
+        container.listen(onDemandOverrideProvider, (_, _) {});
+        final onDemand = container.read(onDemandOverrideProvider.notifier);
+        await onDemand.setPaused(true);
+        container
+            .read(vpnSettingProvider.notifier)
+            .update((state) => state.copyWith(onDemandFullStop: true));
+        coreHandler.readInfo = () async =>
+            CoreInfo(tunActive: action.pauseCalls.lastOrNull?.$1 != true);
+        action.onPause = (paused) {
+          if (paused) {
+            container
+                .read(patchClashConfigProvider.notifier)
+                .update((state) => state.copyWith(mixedPort: 9900));
+          }
+        };
+        final replaying = Completer<void>();
+        final replayed = Completer<String>();
+        when(() => coreHandler.updateConfig(any())).thenAnswer((_) {
+          replaying.complete();
+          return replayed.future;
+        });
+
+        final start = action.setRunning(true, silence: true);
+        await replaying.future;
+        expect(container.read(runTimeProvider), isNull);
+        expect(action.pauseCalls.map((call) => call.$1), [true]);
+        await onDemand.setPaused(false);
+        replayed.complete('');
+
+        expect(await start, isTrue);
+        expect(action.pauseCalls.map((call) => call.$1), [true, false]);
+        expect(container.read(tunAppliedProvider), isTrue);
+        expect(container.read(isStartProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
+
+    for (final (label, supersede) in [
+      ('Stop', () => action.setRunning(false)),
+      ('new Start', () => action.setRunning(true)),
+    ]) {
+      test('drops a buffered failure after $label', () async {
+        selectTun();
+        container.read(appVisibleProvider.notifier).value = false;
+        final failure = StateError('old TUN failure');
+        action.applyProfileError = failure;
+        expect(await action.setRunning(true, silence: true), isFalse);
+        expect(container.read(desktopTunNoticesProvider), [same(failure)]);
+
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        when(() => coreHandler.updateConfig(any())).thenAnswer((_) async => '');
+        action.applyProfileError = null;
+        coreHandler.readInfo = () async => const CoreInfo(tunActive: true);
+        await supersede();
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      }, skip: !system.isDesktop);
+    }
+
+    test(
+      'a late TUN confirmation after Stop never brings back the run',
+      () async {
+        selectTun();
+        final confirming = Completer<void>();
+        final info = Completer<CoreInfo?>();
+        coreHandler.readInfo = () async {
+          if (!action.coreRunningCalls.contains(true)) return null;
+          if (!confirming.isCompleted) confirming.complete();
+          return info.future;
+        };
+        final start = action.setRunning(true);
+        await confirming.future;
+        expect(container.read(isStartProvider), isFalse);
+        final stop = action.setRunning(false);
+        info.complete(const CoreInfo(tunActive: true));
+        expect(await start, isFalse);
+        await stop;
+        expect(container.read(isStartProvider), isFalse);
+        expect(container.read(tunAppliedProvider), isFalse);
+        expect(container.read(desktopTunNoticesProvider), isEmpty);
+      },
+      skip: !system.isDesktop,
+    );
+
+    test(
+      'warns once with the applied fake-IP range before listeners start',
+      () async {
+        selectTun();
+        coreHandler.readInfo = () async => CoreInfo(
+          tunActive: action.coreRunningCalls.contains(true),
+          fakeIpRanges: const ['198.51.100.0/24'],
+        );
+        routeReader.readRoutes = () {
+          expect(action.applyProfileCalls, 1);
+          expect(action.coreRunningCalls, isEmpty);
+          return TunnelRoutes(
+            adapters: const [AdapterInfo(name: 'tun0')],
+            routes: [
+              RouteEntry(
+                adapter: 'tun0',
+                destination: InternetAddress('198.51.100.3'),
+                prefix: 32,
+              ),
+            ],
+          );
+        };
+        expect(await action.setRunning(true), isTrue);
+        final notice = container.read(desktopTunNoticesProvider).single;
+        expect(
+          notice,
+          isA<TunnelConflict>()
+              .having((conflict) => conflict.adapter, 'adapter', 'tun0')
+              .having(
+                (conflict) => conflict.reason,
+                'reason',
+                TunnelConflictReason.fakeIpRange,
+              ),
+        );
+      },
+      skip: !system.isDesktop,
+    );
+
+    test('warns when a foreign TUN holds the configured device name', () async {
+      selectTun();
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update(
+            (state) => state.copyWith(tun: state.tun.copyWith(device: 'tun0')),
+          );
+      coreHandler.readInfo = () async =>
+          CoreInfo(tunActive: action.coreRunningCalls.contains(true));
+      routeReader.readRoutes = () => TunnelRoutes(
+        adapters: const [AdapterInfo(name: 'tun0')],
+        routes: [
+          RouteEntry(
+            adapter: 'tun0',
+            destination: InternetAddress('198.18.0.3'),
+            prefix: 16,
+          ),
+        ],
+      );
+      expect(await action.setRunning(true), isTrue);
+      final notice = container.read(desktopTunNoticesProvider).single;
+      expect(
+        notice,
+        isA<TunnelConflict>()
+            .having((conflict) => conflict.adapter, 'adapter', 'tun0')
+            .having(
+              (conflict) => conflict.reason,
+              'reason',
+              TunnelConflictReason.fakeIpRange,
+            ),
+      );
+    }, skip: !system.isDesktop);
+  });
 
   group('setRunning gating', () {
     test('ignores a start request before initialization completes', () async {
@@ -600,6 +1138,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(TestSetupAction.new),
           commonActionProvider.overrideWith(TestCommonAction.new),
           // Bypassing private addresses computes the routes in Isolate.run, which
@@ -697,6 +1238,9 @@ void main() {
               CoreController.scoped(_MockCoreHandlerInterface()),
             ),
             profilesProvider.overrideWith(TestProfiles.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(() => action),
             commonActionProvider.overrideWith(TestCommonAction.new),
             excludeSSIDsProvider.overrideWithValue(const ['Office Wi-Fi']),
@@ -725,6 +1269,9 @@ void main() {
               CoreController.scoped(_MockCoreHandlerInterface()),
             ),
             profilesProvider.overrideWith(TestProfiles.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(() => action),
             commonActionProvider.overrideWith(TestCommonAction.new),
             excludeSSIDsProvider.overrideWithValue(const ['Office Wi-Fi']),
@@ -775,6 +1322,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(() => action),
           commonActionProvider.overrideWith(TestCommonAction.new),
           excludeSSIDsProvider.overrideWithValue(const ['Office Wi-Fi']),
@@ -2180,6 +2730,9 @@ void main() {
             (_, _) => nullProfileSetupState.copyWith(profileId: profile.id),
           ),
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(_UnflooredDebounceSetupAction.new),
         ],
       );
@@ -2516,6 +3069,9 @@ void main() {
             ),
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
             commonActionProvider.overrideWith(TestCommonAction.new),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_UnflooredDebounceSetupAction.new),
           ],
         );
@@ -2948,6 +3504,9 @@ void main() {
             currentProfileProvider.overrideWithValue(null),
             setupStateProvider.overrideWith((_, _) => nullProfileSetupState),
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(
               _ListenerHandoffFailureSetupAction.new,
             ),
@@ -2978,6 +3537,9 @@ void main() {
             currentProfileProvider.overrideWithValue(null),
             setupStateProvider.overrideWith((_, _) => nullProfileSetupState),
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            patchClashConfigProvider.overrideWithBuild(
+              (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+            ),
             setupActionProvider.overrideWith(_MessageFailureSetupAction.new),
           ],
         );
@@ -3007,6 +3569,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(_KillSwitchSetupAction.new),
           commonActionProvider.overrideWith(TestCommonAction.new),
           killSwitchHostStateProvider.overrideWith(() => host),
@@ -3064,6 +3629,9 @@ void main() {
             CoreController.scoped(_MockCoreHandlerInterface()),
           ),
           profilesProvider.overrideWith(TestProfiles.new),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
           setupActionProvider.overrideWith(() => crashAction),
           commonActionProvider.overrideWith(TestCommonAction.new),
           coreActionProvider.overrideWith(() => core),

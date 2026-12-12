@@ -101,8 +101,6 @@ class CoreController {
 
   void allowPrivilegeInstall() => _interface.allowPrivilegeInstall();
 
-  void suspendPrivilege() => _interface.suspendPrivilege();
-
   Future<DesktopPrivilegeSetup> inspectPrivilege({required bool tunEnabled}) =>
       _interface.inspectPrivilege(tunEnabled: tunEnabled);
 

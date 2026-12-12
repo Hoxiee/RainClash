@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'facts.dart';
+import 'tunnels.dart';
 
 /// The owner of a listening socket; [pid] is null when the OS hid it.
 final class PortOwner {
@@ -37,8 +38,12 @@ abstract class EnvironmentReader {
 
   Future<SoftwareFact?> software({required bool deep});
 
+  /// Null when the interfaces or routing table could not be read.
+  Future<TunnelRoutes?> readTunnelRoutes() async => null;
+
   /// [ours] is the device name of our TUN, null while it is off.
-  Future<TunnelsFact?> tunnels({String? ours});
+  Future<TunnelsFact?> tunnels({String? ours}) async =>
+      (await readTunnelRoutes())?.toFact(ours: ours);
 
   /// The system proxy without [SystemProxyFact.reachable].
   Future<SystemProxyFact?> systemProxy();

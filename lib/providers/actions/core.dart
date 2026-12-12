@@ -8,14 +8,13 @@ class CoreAction extends _$CoreAction {
   Future<bool>? _restartOperation;
   Future<bool>? _startOperation;
   bool _restartSilence = false;
+  bool _restartingDesktopTun = false;
   int _launchRevision = 0;
-  Object? _privilegeFailure;
 
   @override
   void build() {
     ref.listen(coreStatusProvider, (_, status) {
       if (status != CoreStatus.connected) {
-        ref.read(tunFallbackProvider.notifier).value = null;
         ref.read(authorizedTunEnableProvider.notifier).value =
             TunAuthorizationState.none;
         ref.read(tunAppliedProvider.notifier).value = false;
@@ -23,9 +22,10 @@ class CoreAction extends _$CoreAction {
     });
   }
 
-  void _configureLaunch({bool allowPrompt = false}) {
+  void _configureLaunch({bool allowPrompt = false, bool useTun = true}) {
     _core.configurePrivilege(
       tunEnabled:
+          useTun &&
           ref.read(patchClashConfigProvider).tun.enable &&
           !ref.read(safeModeProvider) &&
           !ref.read(sandboxProvider),
@@ -33,62 +33,19 @@ class CoreAction extends _$CoreAction {
     );
   }
 
-  /// The privileged launch failure the last start recovered from without TUN.
-  Object? takePrivilegeFailure() {
-    final failure = _privilegeFailure;
-    _privilegeFailure = null;
-    return failure;
-  }
-
-  Future<CoreLifecycleResult> _launch(
-    Future<CoreLifecycleResult> Function() run, {
-    required int revision,
-    required bool silence,
-  }) async {
-    _privilegeFailure = null;
-    ref.read(tunFallbackProvider.notifier).value = null;
-    try {
-      return await run();
-    } catch (error) {
-      if (!system.isDesktop ||
-          !isPrivilegedLaunchFailure(error) ||
-          !ref.mounted ||
-          revision != _launchRevision) {
-        rethrow;
-      }
-      commonPrint.log(
-        'Privileged Core launch failed, starting it without TUN: $error',
-        logLevel: LogLevel.warning,
-      );
-      _core.suspendPrivilege();
-      final result = await startLifecycle();
-      if (!ref.mounted || revision != _launchRevision) return result;
-      // The unprivileged Core is up: the system proxy carries the traffic and
-      // the TUN switch says so, whether or not this start was silent. A silent
-      // start leaves the reason to its caller, which owns its own prompts.
-      ref.read(tunFallbackProvider.notifier).value = error;
-      if (silence) {
-        _privilegeFailure = error;
-      } else {
-        dialogs.showNotifier(
-          currentAppLocalizations.tunFallbackNotice(
-            userFacingErrorMessage(error, currentAppLocalizations),
-          ),
-          level: MessageLevel.error,
-        );
-      }
-      return result;
-    }
-  }
-
   Future<void> cancelCoreStart() async {
-    _launchRevision++;
+    final revision = ++_launchRevision;
     _core.revokePrivilegePrompt();
-    final result = await _core.stop();
-    if (!ref.mounted || result.outcome == CoreLifecycleOutcome.superseded) {
-      return;
+    CoreLifecycleResult? result;
+    try {
+      result = await _core.stop();
+    } finally {
+      if (ref.mounted &&
+          revision == _launchRevision &&
+          result?.outcome != CoreLifecycleOutcome.superseded) {
+        ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+      }
     }
-    ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
   }
 
   Future<void> initCore() async {
@@ -105,6 +62,10 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<bool> ensureCoreReady({bool silence = true}) async {
+    final pendingTun = ref
+        .read(setupActionProvider.notifier)
+        .pendingDesktopTunStart;
+    if (pendingTun != null) return pendingTun;
     final operation = _restartOperation ?? _startOperation;
     if (operation != null) return operation;
     if (ref.read(coreStatusProvider) == CoreStatus.connected) return true;
@@ -115,8 +76,30 @@ class CoreAction extends _$CoreAction {
     return startCore(silence: silence);
   }
 
-  Future<bool> startCore({bool silence = false, bool allowPrompt = false}) {
-    final operation = _startCore(silence: silence, allowPrompt: allowPrompt);
+  Future<bool> startCore({bool silence = false, bool allowPrompt = false}) =>
+      _trackStart(silence: silence, allowPrompt: allowPrompt);
+
+  Future<bool> startIdleCore({bool silence = true}) => _trackStart(
+    silence: silence,
+    allowPrompt: false,
+    useTun: false,
+    reportFailure: !silence,
+  );
+
+  Future<bool> _trackStart({
+    required bool silence,
+    required bool allowPrompt,
+    bool restart = false,
+    bool reportFailure = true,
+    bool useTun = true,
+  }) {
+    final operation = _startCore(
+      silence: silence,
+      allowPrompt: allowPrompt,
+      restart: restart,
+      reportFailure: reportFailure,
+      useTun: useTun,
+    );
     _startOperation = operation;
     return operation.whenComplete(() {
       if (identical(_startOperation, operation)) _startOperation = null;
@@ -126,24 +109,30 @@ class CoreAction extends _$CoreAction {
   Future<bool> _startCore({
     required bool silence,
     required bool allowPrompt,
+    bool restart = false,
+    bool reportFailure = true,
+    bool useTun = true,
   }) async {
     final revision = ++_launchRevision;
-    _configureLaunch(allowPrompt: allowPrompt);
+    final notices = ref.read(desktopTunNoticesProvider.notifier);
+    final noticeRevision = notices.beginIntent();
+    _configureLaunch(allowPrompt: allowPrompt, useTun: useTun);
     ref.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
     try {
-      final result = await _launch(
-        startLifecycle,
-        revision: revision,
-        silence: silence,
-      );
+      final result = await (restart ? restartLifecycle() : startLifecycle());
       if (revision != _launchRevision || !ref.mounted) return false;
       return await _applyLifecycleResult(result, launchRevision: revision);
     } catch (error) {
       commonPrint.log('Core start failed: $error', logLevel: LogLevel.warning);
-      _core.revokePrivilegePrompt();
       if (revision != _launchRevision || !ref.mounted) return false;
+      _core.revokePrivilegePrompt();
       ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
-      if (!silence) {
+      if (isDesktopLaunchCancelled(error)) return false;
+      if (reportFailure &&
+          system.isDesktop &&
+          isPrivilegedLaunchFailure(error)) {
+        notices.failure(error, revision: noticeRevision);
+      } else if (reportFailure && !silence) {
         dialogs.showNotifier(
           userFacingErrorMessage(error, currentAppLocalizations),
           level: MessageLevel.error,
@@ -237,17 +226,23 @@ class CoreAction extends _$CoreAction {
 
   Future<bool> _runRestartWorker() async {
     final launchRevision = ++_launchRevision;
+    final notices = ref.read(desktopTunNoticesProvider.notifier);
+    final noticeRevision = notices.beginIntent();
+    final setupAction = ref.read(setupActionProvider.notifier);
+    final runRevision = setupAction.runIntentRevision;
+    final restartTun =
+        (ref.read(isStartProvider) ||
+            setupAction._startingDesktopTun != null) &&
+        setupAction.desktopTunRequested;
+    _restartingDesktopTun = restartTun;
+    if (restartTun) setupAction._holdDesktopTun();
     try {
       ref.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
-      final result = await _launch(
-        restartLifecycle,
-        revision: launchRevision,
-        silence: _restartSilence,
-      );
+      final result = await restartLifecycle();
       if (!ref.mounted || launchRevision != _launchRevision) return false;
       if (!await _applyLifecycleResult(
         result,
-        statusFirst: true,
+        statusFirst: !restartTun,
         launchRevision: launchRevision,
       )) {
         return false;
@@ -258,8 +253,8 @@ class CoreAction extends _$CoreAction {
       while (appliedRevision < _requestedRestartRevision) {
         if (!ref.mounted || launchRevision != _launchRevision) return false;
         final revision = _requestedRestartRevision;
-        final setupAction = ref.read(setupActionProvider.notifier);
-        if (ref.read(isStartProvider)) {
+        if (ref.read(isStartProvider) ||
+            (restartTun && runRevision == setupAction.runIntentRevision)) {
           applied = await setupAction.setRunning(
             true,
             initialize: true,
@@ -276,14 +271,25 @@ class CoreAction extends _$CoreAction {
         appliedRevision = revision;
       }
       return applied;
-    } catch (_) {
-      _core.revokePrivilegePrompt();
+    } catch (error) {
       if (!ref.mounted || launchRevision != _launchRevision) return false;
+      _core.revokePrivilegePrompt();
       ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+      if (restartTun && runRevision == setupAction.runIntentRevision) {
+        setupAction._clearDesktopTun();
+      }
+      if (isDesktopLaunchCancelled(error)) return false;
+      if (system.isDesktop &&
+          (restartTun || isPrivilegedLaunchFailure(error)) &&
+          !setupAction._authorizingTun) {
+        notices.failure(error, revision: noticeRevision);
+        if (!_restartSilence) return false;
+      }
       rethrow;
     } finally {
       _restartOperation = null;
       _restartSilence = false;
+      _restartingDesktopTun = false;
     }
   }
 }

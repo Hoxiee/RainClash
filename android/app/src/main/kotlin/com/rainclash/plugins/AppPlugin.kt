@@ -34,6 +34,7 @@ import androidx.core.net.toUri
 import androidx.core.view.OnApplyWindowInsetsListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.rainclash.NotificationPermissionState
 import com.rainclash.R
 import com.rainclash.updates.InvalidUpdateApkException
 import com.rainclash.updates.UpdateInstaller
@@ -120,8 +121,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             channel.invokeMethod("packagesChanged", null)
         }
     }
-
-    private var skipNotificationPermissionRequest = false
 
     @Suppress("DEPRECATION")
     private val isTelevision by lazy {
@@ -603,7 +602,9 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 GlobalState.application,
                 Manifest.permission.POST_NOTIFICATIONS,
             )
-            if (permission == PackageManager.PERMISSION_GRANTED || skipNotificationPermissionRequest) {
+            if (permission == PackageManager.PERMISSION_GRANTED ||
+                NotificationPermissionState.refused(GlobalState.application)
+            ) {
                 invokeRequestNotificationCallback(true)
                 return@onMainThread
             }
@@ -826,12 +827,18 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         grantResults: IntArray,
     ): Boolean = when (requestCode) {
         NOTIFICATION_SETTINGS_PERMISSION_REQUEST_CODE -> {
-            notificationSettingsCallback.resolve(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                NotificationPermissionState.recordRefusal(GlobalState.application)
+            }
+            notificationSettingsCallback.resolve(granted)
             true
         }
 
         NOTIFICATION_PERMISSION_REQUEST_CODE -> {
-            skipNotificationPermissionRequest = true
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                NotificationPermissionState.recordRefusal(GlobalState.application)
+            }
             invokeRequestNotificationCallback(true)
             true
         }

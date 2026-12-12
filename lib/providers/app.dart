@@ -6,6 +6,7 @@ import 'dart:ui' show Locale;
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/features/doctor/environment/tunnels.dart';
 import 'package:rainclash/features/doctor/recorder/provider.dart';
 import 'package:rainclash/features/proxy_chains/reports.dart';
 import 'package:rainclash/models/models.dart';
@@ -52,14 +53,38 @@ class NativeServiceReady extends _$NativeServiceReady with ServiceListener {
   void onServiceReady(bool ready) => state = ready;
 }
 
-/// The privileged launch failure the desktop Core fell back from to run
-/// without TUN, or null while the Core runs as chosen. It stays set while the
-/// unprivileged Core runs, so the app can carry the traffic through the system
-/// proxy and say why TUN is off.
 @Riverpod(keepAlive: true)
-class TunFallback extends _$TunFallback with AutoDisposeNotifierMixin {
+class DesktopTunNotices extends _$DesktopTunNotices {
+  int _intentRevision = 0;
+
+  int get intentRevision => _intentRevision;
+
   @override
-  Object? build() => null;
+  List<Object> build() => const [];
+
+  int beginIntent() {
+    _intentRevision++;
+    if (state.isNotEmpty) state = const [];
+    return _intentRevision;
+  }
+
+  void failure(Object error, {required int revision}) {
+    if (revision == _intentRevision && !isDesktopLaunchCancelled(error)) {
+      state = List.unmodifiable([...state, error]);
+    }
+  }
+
+  void conflict(TunnelConflict conflict, {required int revision}) {
+    if (revision == _intentRevision) {
+      state = List.unmodifiable([...state, conflict]);
+    }
+  }
+
+  List<Object> take() {
+    final notices = state;
+    state = const [];
+    return notices;
+  }
 }
 
 /// What the TUN setup prompt should offer, or null when it has nothing to ask.
@@ -67,13 +92,18 @@ class TunFallback extends _$TunFallback with AutoDisposeNotifierMixin {
 @Riverpod(keepAlive: true)
 class TunPrivilegeSetup extends _$TunPrivilegeSetup {
   bool _dismissed = false;
+  int _requestRevision = 0;
+
+  int get requestRevision => _requestRevision;
 
   @override
   DesktopPrivilegeSetup? build() => null;
 
   void request(DesktopPrivilegeSetup setup, {required bool explicit}) {
     if (explicit) _dismissed = false;
-    if (!_dismissed) state = setup;
+    if (_dismissed) return;
+    _requestRevision++;
+    state = setup;
   }
 
   void dismiss() {

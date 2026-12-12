@@ -3,6 +3,7 @@ import 'package:rainclash/common/exception.dart';
 import 'package:rainclash/common/network_error.dart';
 import 'package:rainclash/common/print.dart';
 import 'package:rainclash/common/url_scheme.dart';
+import 'package:rainclash/core/desktop/helper_client.dart';
 import 'package:rainclash/core/desktop/launch_policy.dart';
 import 'package:rainclash/core/desktop/privilege.dart';
 import 'package:rainclash/core/desktop/model.dart';
@@ -172,7 +173,14 @@ String? desktopPrivilegeErrorMessage(Object error, AppLocalizations l10n) {
   if (code.contains('authorization_required')) {
     return l10n.desktopAuthorizationRequired;
   }
-  if (code.contains('tun_not_ready')) return l10n.desktopTunNotReady;
+  if (code.contains('tun_not_ready')) {
+    final cause = error is DesktopCoreFailure ? error.cause : error;
+    final detail = switch (cause) {
+      DesktopPrivilegeException(:final detail) => detail?.trim(),
+      _ => null,
+    };
+    return detail == null || detail.isEmpty ? l10n.desktopTunNotReady : detail;
+  }
   if (code == 'linux_registrationconflict') {
     return l10n.desktopHelperRegistrationConflict;
   }
@@ -184,6 +192,19 @@ String? desktopPrivilegeErrorMessage(Object error, AppLocalizations l10n) {
     return l10n.desktopHelperSystemdRequired;
   }
   if (code == 'linux_installbusy') return l10n.desktopLaunchPending;
+  if (code.contains('bootstrap')) {
+    final cause = error is DesktopCoreFailure ? error.cause : error;
+    final detail = switch (cause) {
+      MacOSHelperException(:final detail) => detail,
+      DesktopPrivilegeException(:final detail) => detail,
+      HelperException(:final message) => message,
+      _ => null,
+    };
+    final message = l10n.desktopBootstrapFailed;
+    return detail == null || detail.trim().isEmpty
+        ? message
+        : '$message\n${detail.trim()}';
+  }
   if (code.contains('linux_') ||
       code.contains('notready') ||
       code.contains('notregistered') ||
@@ -193,7 +214,6 @@ String? desktopPrivilegeErrorMessage(Object error, AppLocalizations l10n) {
   }
   if (code.startsWith('windows_') ||
       code.startsWith('macos_') ||
-      code.contains('bootstrap') ||
       code.contains('helperresponseinvalid')) {
     return l10n.desktopBootstrapFailed;
   }
@@ -202,6 +222,8 @@ String? desktopPrivilegeErrorMessage(Object error, AppLocalizations l10n) {
 
 String? _desktopPrivilegeCode(Object error) => switch (error) {
   DesktopPrivilegeException(:final code) => code,
+  HelperException(:final code) when code.toLowerCase().contains('bootstrap') =>
+    code,
   WindowsLaunchException(:final detail) => detail,
   MacOSHelperException(:final code) => code,
   DesktopCoreFailure(:final cause) when cause != null => _desktopPrivilegeCode(

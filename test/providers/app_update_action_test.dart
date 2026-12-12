@@ -92,8 +92,12 @@ void main() {
       overrides: [
         appUpdateRuntimeProvider.overrideWithValue(runtime),
         providerHintsProvider.overrideWithValue(ProviderHints.empty),
-        if (coreAction != null)
+        if (coreAction != null) ...[
           coreActionProvider.overrideWith(() => coreAction),
+          patchClashConfigProvider.overrideWithBuild(
+            (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+          ),
+        ],
         if (runtime.desktopMode)
           systemActionProvider.overrideWith(_FakeSystemAction.new),
       ],

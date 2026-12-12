@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:rainclash/common/system.dart';
 import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
@@ -102,6 +103,9 @@ void main() {
       overrides: [
         coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
         profilesProvider.overrideWith(TestProfiles.new),
+        patchClashConfigProvider.overrideWithBuild(
+          (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
+        ),
         ...overrides,
       ],
     );
@@ -131,26 +135,33 @@ void main() {
       },
     );
 
-    test('starts a disconnected Core before an initialized run', () async {
-      final coreAction = _CoreStartRecorder();
-      final setupAction = _SetupRunRecorder();
-      final container = buildContainer(
-        overrides: [
-          coreActionProvider.overrideWith(() => coreAction),
-          setupActionProvider.overrideWith(() => setupAction),
-        ],
-      );
+    test(
+      'a newly launched desktop Core reapplies the profile after app init',
+      () async {
+        final coreAction = _CoreStartRecorder();
+        final setupAction = _SetupRunRecorder();
+        final container = buildContainer(
+          overrides: [
+            coreActionProvider.overrideWith(() => coreAction),
+            setupActionProvider.overrideWith(() => setupAction),
+          ],
+        );
+        container.read(initProvider.notifier).value = true;
 
-      unawaited(container.read(commonActionProvider.notifier).toggleRunning());
-      await coreAction.started.future;
-      for (var i = 0; i < 4 && setupAction.calls.isEmpty; i++) {
-        await Future<void>.delayed(Duration.zero);
-      }
+        unawaited(
+          container.read(commonActionProvider.notifier).toggleRunning(),
+        );
+        await coreAction.started.future;
+        for (var i = 0; i < 4 && setupAction.calls.isEmpty; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
 
-      expect(coreAction.starts, 1);
-      expect(setupAction.calls, [(running: true, initialize: true)]);
-      expect(container.read(initProvider), isTrue);
-    });
+        expect(coreAction.starts, 1);
+        expect(setupAction.calls, [(running: true, initialize: true)]);
+        expect(container.read(initProvider), isTrue);
+      },
+      skip: !system.isDesktop,
+    );
 
     test(
       'uses the existing connected Core without starting it again',

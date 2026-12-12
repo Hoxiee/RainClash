@@ -57,8 +57,7 @@ on Linux, and Windows Service Control Manager behavior need their real platform 
 
 - A `200` from Helper `/stop` means the Core is gone. When termination cannot be confirmed the Helper keeps the child
   and answers `coreStopFailed`, and `/start` reports the same code instead of spawning a replacement. Keep that code
-  out of the Dart pre-spawn fallback set in `helper_client.dart`, or the direct launch races a Core the Helper still
-  owns.
+  out of the Dart pre-spawn error set in `helper_client.dart` so lifecycle cleanup retains the Helper's unconfirmed lease.
 - The Helper owns executable integrity: Core SHA256 validation and the protocol stay identical across Flutter build
   modes, so a debug build is not exempt.
 - `plugins/setup/` is a build harness, not a Dart API plugin, and its hooks can trigger Go or Rust compilation
