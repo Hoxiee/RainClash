@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -100,7 +101,15 @@ func TestLinuxDesktopPeerHasCurrentOwnerIdentity(t *testing.T) {
 	}
 }
 
+func skipWithoutAllThreadsSyscall(t *testing.T) {
+	t.Helper()
+	if err := clearLinuxAmbientCapabilities(); errors.Is(err, syscall.ENOTSUP) {
+		t.Skip("AllThreadsSyscall is unavailable when cgo is linked; the Core builds with CGO_ENABLED=0")
+	}
+}
+
 func TestLinuxAmbientClearReachesEveryRuntimeThread(t *testing.T) {
+	skipWithoutAllThreadsSyscall(t)
 	var workers sync.WaitGroup
 	ready := make(chan struct{}, 8)
 	release := make(chan struct{})
@@ -169,6 +178,7 @@ func TestLinuxStartupUsesValidatedSocket(t *testing.T) {
 	if os.Getuid() == 0 || os.Getuid() != os.Geteuid() {
 		t.Skip("test process does not have ordinary owner credentials")
 	}
+	skipWithoutAllThreadsSyscall(t)
 	path := fmt.Sprintf("/tmp/RainClashSocket_%d.sock", uint32(syscall.Gettid()))
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {

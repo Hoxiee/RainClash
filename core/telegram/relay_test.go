@@ -602,7 +602,11 @@ func TestUnavailableClientIsHeldUntilARouteAppears(t *testing.T) {
 }
 
 func TestNoRouteIsUnavailableWithoutRetryCost(t *testing.T) {
-	relay := startRelay(t, Config{Endpoints: []string{closedAddress(t)}})
+	relay := startRelay(t, Config{
+		Endpoints: []string{closedAddress(t)},
+		// The public-resolver fallback waits 1.5 s before it can even fail; it is not part of this timing.
+		Resolve: func(context.Context, string) string { return "" },
+	})
 	for _, index := range []int16{1, -5, 3, 1, -5, 3} {
 		started := time.Now()
 		if err := selfTest(t, relay, index); err == nil {

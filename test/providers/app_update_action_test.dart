@@ -21,6 +21,7 @@ import 'package:rainclash/subscriptions/metadata/provider_config.dart';
 import 'package:riverpod/misc.dart' show Override;
 import 'package:riverpod/riverpod.dart';
 
+import '../helpers/test_profiles.dart';
 import '../helpers/test_update_runtime.dart';
 
 Future<void> settleUntil(bool Function() condition) async {
@@ -94,6 +95,7 @@ void main() {
         providerHintsProvider.overrideWithValue(ProviderHints.empty),
         if (coreAction != null) ...[
           coreActionProvider.overrideWith(() => coreAction),
+          profilesProvider.overrideWith(TestProfiles.new),
           patchClashConfigProvider.overrideWithBuild(
             (_, _) => const PatchClashConfig(tun: Tun(enable: false)),
           ),
