@@ -213,6 +213,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a spinner badge turns while a check runs', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        shape: ProviderPowerShape.cookie,
+        badge: const PowerBadge.spinner(PowerTone.attention),
+      ),
+    );
+    await tester.pump();
+    final rotation = find.ancestor(
+      of: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter.runtimeType.toString() == '_BadgeArcPainter',
+      ),
+      matching: find.byType(RotationTransition),
+    );
+    final first = tester.widget<RotationTransition>(rotation).turns.value;
+    await tester.pump(const Duration(milliseconds: 250));
+    final next = tester.widget<RotationTransition>(rotation).turns.value;
+    expect(next, isNot(first));
+  });
+
   testWidgets('the badge follows the body through a press', (tester) async {
     for (final shape in [
       ProviderPowerShape.circle,

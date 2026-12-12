@@ -233,25 +233,22 @@ bool _tunnelUp(Ref ref) =>
     ref.read(safeModeProvider) ||
     ref.read(sandboxProvider);
 
-/// The main group and the node it points at; either moving means what was
-/// verified no longer describes the path.
-final _mainSelectionProvider = Provider<(String?, String?)>((ref) {
+/// The main group with the selected node and the node the Core reports applied.
+typedef _MainSelection = ({String? group, String? node, String? applied});
+
+final _mainSelectionProvider = Provider<_MainSelection>((ref) {
   final group = ref.watch(mainGroupProvider);
-  if (group == null) return (null, null);
-  final node =
-      ref.watch(selectedMapProvider)[group] ??
-      ref.watch(groupsProvider).getGroup(group)?.now;
-  return (group, node);
+  if (group == null) return (group: null, node: null, applied: null);
+  final applied = ref.watch(groupsProvider).getGroup(group)?.now;
+  final selected = ref.watch(selectedMapProvider)[group];
+  final node = selected == null || selected.isEmpty ? applied : selected;
+  return (group: group, node: node, applied: applied);
 });
 
 final connectionSupervisorProvider = Provider<ConnectionSupervisor>((ref) {
   final supervisor = ConnectionSupervisor(
     kernel: ref.watch(diagnosticKernelProvider),
-    autoHeal: () {
-      final setting = ref.read(appSettingProvider);
-      return setting.autoHeal && setting.smartPowerButton;
-    },
-    selectedNode: () => ref.read(_mainSelectionProvider).$2,
+    selectedNode: () => ref.read(_mainSelectionProvider).node,
   )..start();
   void sync() => supervisor
     ..setTunnelUp(_tunnelUp(ref))
@@ -272,7 +269,19 @@ final connectionSupervisorProvider = Provider<ConnectionSupervisor>((ref) {
     ..listen(suspendProvider, (_, _) => sync())
     ..listen(nativeServiceReadyProvider, (_, _) => sync())
     ..listen(sandboxProvider, (_, _) => sync())
-    ..listen(_mainSelectionProvider, (_, _) => supervisor.selectionChanged())
+    ..listen(_mainSelectionProvider, (previous, next) {
+      if (previous == next) return;
+      final groupChanged = previous?.group != next.group;
+      if (groupChanged || previous?.node != next.node) {
+        supervisor.selectionPending(
+          requested: next.node,
+          applied: next.applied,
+        );
+      }
+      if (groupChanged || previous?.applied != next.applied) {
+        supervisor.selectionApplied();
+      }
+    })
     ..onDispose(supervisor.dispose);
   sync();
   return supervisor;

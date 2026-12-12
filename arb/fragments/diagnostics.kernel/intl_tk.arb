@@ -115,7 +115,7 @@
   "doctorProfileNoServersTitle": "Profilde serwer ýok",
   "doctorProfileNoServersDetail": "Abunalyk ýüklendi, emma onda serwer ýok. Soňrak täzeläň ýa-da üpjün edijiňiz bilen habarlaşyň.",
   "powerSmartButton": "Akylly güýç düwmesi",
-  "powerSmartButtonDescription": "Diňe birikme barlanyp düzedilenden soň «Goralýar» ýagdaýyny görkezýär. Tarif gutaranda tuneli duruzýar.",
+  "powerSmartButtonDescription": "Diňe birikme barlanandan soň «Goralýar» ýagdaýyny görkezýär. Tarif gutaranda tuneli duruzýar.",
   "doctorVpnLostTitle": "VPN-i başga programma aldy",
   "doctorVpnLostDetail": "VPN rugsady bolan başga programma tuneli talap edendigi sebäpli Android ony togtatdy; köplenç bu şu programmanyň ikinji nusgasy ýa-da diňe rugsadyny barlaýan başga müşderi. Muny edip biljek programmalar: {apps}. Olary ýapyň ýa-da VPN rugsadyny aýryň, soňra täzeden birikiň.",
   "connectionRecovery": "Birikmäni dikeltmek",

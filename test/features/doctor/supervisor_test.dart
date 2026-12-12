@@ -38,7 +38,7 @@ const _ladderIds = [
 ];
 
 class _Rig {
-  _Rig(this.async, {this.autoHeal = true}) {
+  _Rig(this.async) {
     DateTime clock() => _start.add(async.elapsed);
     kernel = DoctorKernel(
       engine: const RuleEngine(defaultRules),
@@ -75,7 +75,6 @@ class _Rig {
     );
     supervisor = ConnectionSupervisor(
       kernel: kernel,
-      autoHeal: () => autoHeal,
       selectedNode: () => 'Tokyo 2',
       clock: clock,
     )..start();
@@ -85,7 +84,6 @@ class _Rig {
   final FakeAsync async;
   late final DoctorKernel kernel;
   late final ConnectionSupervisor supervisor;
-  bool autoHeal;
   StepCheck answer = const StepCheck.pass();
   Completer<void>? gate;
   Duration remedyTime = Duration.zero;
@@ -122,10 +120,10 @@ class _Rig {
   }
 }
 
-void _test(String name, void Function(_Rig rig) body, {bool autoHeal = true}) {
+void _test(String name, void Function(_Rig rig) body) {
   test(name, () {
     fakeAsync((async) {
-      final rig = _Rig(async, autoHeal: autoHeal);
+      final rig = _Rig(async);
       body(rig);
       rig.dispose();
     });
@@ -142,29 +140,18 @@ void main() {
       expect(rig.applied, isEmpty);
     });
 
-    _test('a failed connect is confirmed and only resets connections', (rig) {
+    _test('a failed connect is confirmed and never heals by itself', (rig) {
       rig
         ..fail(FailureCause.authRejected)
         ..connect();
       expect(rig.health.phase, ConnectionPhase.connecting);
       rig.run(const Duration(seconds: 3));
       expect(rig.checks, greaterThanOrEqualTo(2));
-      expect(rig.applied, [ConnectionRemedy.resetConnections]);
+      expect(rig.applied, isEmpty);
       expect(rig.health.phase, ConnectionPhase.broken);
       expect(rig.health.cause, FailureCause.authRejected);
       expect(rig.health.repairFailed, isFalse);
     });
-
-    _test('without auto-heal a failed connect only offers repair', (rig) {
-      rig
-        ..fail(FailureCause.authRejected)
-        ..connect()
-        ..run(const Duration(seconds: 3));
-      expect(rig.checks, 2);
-      expect(rig.applied, isEmpty);
-      expect(rig.health.phase, ConnectionPhase.broken);
-      expect(rig.health.cause, FailureCause.authRejected);
-    }, autoHeal: false);
 
     _test('a connect that recovers on its own verifies', (rig) {
       rig
@@ -199,7 +186,7 @@ void main() {
       expect(rig.health.phase, ConnectionPhase.broken);
       expect(rig.health.cause, FailureCause.timeout);
       rig.gate!.complete();
-    }, autoHeal: false);
+    });
 
     _test('a first check that stalls is asked again at once', (rig) {
       rig
@@ -221,7 +208,7 @@ void main() {
       expect(rig.checks, 2);
       expect(rig.health.phase, ConnectionPhase.broken);
       expect(rig.health.cause, FailureCause.timeout);
-    }, autoHeal: false);
+    });
 
     _test('only a connect cuts its first check short', (rig) {
       rig.connect();
@@ -255,6 +242,22 @@ void main() {
       expect(rig.health.phase, ConnectionPhase.verified);
     });
 
+    _test('a tunnel that goes down drops the verified check', (rig) {
+      rig.connect();
+      expect(rig.health.phase, ConnectionPhase.verified);
+      final before = rig.checks;
+      rig.supervisor.setTunnelUp(false);
+      expect(rig.health.phase, ConnectionPhase.connecting);
+      rig.run(const Duration(seconds: 20));
+      expect(rig.checks, before);
+      expect(rig.health.phase, ConnectionPhase.connecting);
+      rig
+        ..supervisor.setTunnelUp(true)
+        ..settle();
+      expect(rig.checks, before + 1);
+      expect(rig.health.phase, ConnectionPhase.verified);
+    });
+
     _test('the budget counts from the tunnel coming up', (rig) {
       rig
         ..gate = Completer<void>()
@@ -267,27 +270,72 @@ void main() {
       rig.run(const Duration(seconds: 1));
       expect(rig.health.phase, ConnectionPhase.broken);
       rig.gate!.complete();
-    }, autoHeal: false);
+    });
 
     _test('a dead node picked while verified is not protected', (rig) {
       rig.connect();
       expect(rig.health.phase, ConnectionPhase.verified);
       rig
         ..fail()
-        ..supervisor.selectionChanged();
+        ..supervisor.selectionPending(requested: 'Dead', applied: 'Old');
       expect(rig.health.phase, ConnectionPhase.connecting);
-      rig.run(const Duration(seconds: 3));
-      expect(rig.applied, [ConnectionRemedy.resetConnections]);
+      rig
+        ..supervisor.selectionApplied()
+        ..run(const Duration(seconds: 3));
+      expect(rig.applied, isEmpty);
       expect(rig.health.phase, ConnectionPhase.broken);
     });
 
     _test('a live node picked while verified stays verified', (rig) {
       rig
         ..connect()
-        ..supervisor.selectionChanged();
+        ..supervisor.selectionPending(requested: 'Live', applied: 'Old')
+        ..supervisor.selectionApplied();
       rig.settle();
       expect(rig.health.phase, ConnectionPhase.verified);
       expect(rig.applied, isEmpty);
+    });
+
+    _test('a pending selection is not checked before the Core applies it', (
+      rig,
+    ) {
+      rig
+        ..fail()
+        ..connect()
+        ..supervisor.selectionPending(requested: 'Working', applied: 'Dead');
+      final before = rig.checks;
+      rig.run(const Duration(seconds: 2));
+      expect(rig.checks, before);
+      expect(rig.health.phase, ConnectionPhase.connecting);
+      rig
+        ..pass()
+        ..supervisor.selectionApplied()
+        ..settle();
+      expect(rig.checks, before + 1);
+      expect(rig.health.phase, ConnectionPhase.verified);
+    });
+
+    _test('a selection already applied is checked at once', (rig) {
+      rig.connect();
+      final before = rig.checks;
+      rig.supervisor.selectionPending(requested: 'Tokyo 2', applied: 'Tokyo 2');
+      rig.settle();
+      expect(rig.checks, before + 1);
+      expect(rig.health.phase, ConnectionPhase.verified);
+    });
+
+    _test('a selection replaces a check that is still running', (rig) {
+      rig
+        ..fail()
+        ..connect()
+        ..run(const Duration(seconds: 1))
+        ..supervisor.selectionPending(requested: 'Working', applied: 'Dead')
+        ..pass()
+        ..supervisor.selectionApplied()
+        ..settle();
+      expect(rig.health.phase, ConnectionPhase.verified);
+      rig.run(const Duration(seconds: 20));
+      expect(rig.health.phase, ConnectionPhase.verified);
     });
 
     _test('stopping returns to idle', (rig) {
@@ -322,7 +370,7 @@ void main() {
       expect(rig.health.phase, ConnectionPhase.broken);
       expect(rig.health.cause, FailureCause.reset);
       expect(rig.applied, isEmpty);
-    }, autoHeal: false);
+    });
 
     _test('a broken connection takes one pass to be verified', (rig) {
       rig
@@ -335,7 +383,7 @@ void main() {
       unawaited(rig.supervisor.recheck());
       rig.settle();
       expect(rig.health.phase, ConnectionPhase.verified);
-    }, autoHeal: false);
+    });
 
     _test('a broken connection is checked again while visible', (rig) {
       rig
@@ -356,7 +404,7 @@ void main() {
       expect(rig.health.phase, ConnectionPhase.verified);
       rig.run(const Duration(minutes: 10));
       expect(rig.checks, before + 3);
-    }, autoHeal: false);
+    });
 
     _test('a hidden app never rechecks a broken connection', (rig) {
       rig
@@ -368,7 +416,7 @@ void main() {
         ..supervisor.setVisible(false)
         ..run(const Duration(minutes: 10));
       expect(rig.checks, before);
-    }, autoHeal: false);
+    });
 
     _test('a check that cannot tell is never a problem', (rig) {
       rig
@@ -434,32 +482,37 @@ void main() {
   });
 
   group('healing', () {
-    _test('recovering shows only once a plan runs past 800 ms', (rig) {
+    _test('a broken connection is rechecked without healing', (rig) {
+      rig
+        ..fail(FailureCause.authRejected)
+        ..connect()
+        ..run(const Duration(seconds: 3));
+      expect(rig.health.phase, ConnectionPhase.broken);
+      expect(rig.applied, isEmpty);
+      final before = rig.checks;
+      rig.run(const Duration(seconds: 15));
+      expect(rig.checks, before + 1);
+      rig
+        ..pass()
+        ..run(const Duration(seconds: 60));
+      expect(rig.health.phase, ConnectionPhase.verified);
+      expect(rig.applied, isEmpty);
+    });
+
+    _test('recovering shows only once a tapped plan runs past 800 ms', (rig) {
       rig
         ..remedyTime = const Duration(seconds: 1)
         ..fail(FailureCause.authRejected)
         ..connect()
         ..run(const Duration(seconds: 3));
       expect(rig.health.phase, ConnectionPhase.broken);
+      unawaited(rig.supervisor.repair());
       rig.run(const Duration(milliseconds: 900));
       expect(rig.health.phase, ConnectionPhase.recovering);
       expect(rig.health.step, HealStep.resetConnections);
       rig.onRemedy[ConnectionRemedy.resetConnections] = rig.pass;
       rig.run(const Duration(seconds: 3));
       expect(rig.health.phase, ConnectionPhase.verified);
-    });
-
-    _test('a quick step never shows recovering', (rig) {
-      rig
-        ..fail(FailureCause.authRejected)
-        ..onRemedy[ConnectionRemedy.resetConnections] = rig.pass
-        ..connect()
-        ..run(const Duration(seconds: 4));
-      expect(rig.health.phase, ConnectionPhase.verified);
-      expect(
-        rig.phases.any((health) => health.phase == ConnectionPhase.recovering),
-        isFalse,
-      );
     });
 
     _test('repair climbs the whole ladder and reports its failure', (rig) {
@@ -486,7 +539,7 @@ void main() {
       rig.settle();
       expect(rig.health.phase, ConnectionPhase.verified);
       expect(rig.health.repairFailed, isFalse);
-    }, autoHeal: false);
+    });
 
     _test('repair skips a subscription fetched within the hour', (rig) {
       rig
@@ -504,7 +557,7 @@ void main() {
       rig.run(const Duration(seconds: 1));
       expect(rig.applied, isNot(contains('profile.update')));
       expect(rig.applied.last, ConnectionRemedy.reconnect);
-    }, autoHeal: false);
+    });
 
     _test('only a tap switches the server', (rig) {
       rig
@@ -519,7 +572,7 @@ void main() {
       expect(healed, isTrue);
       expect(rig.applied, [ConnectionRemedy.bestNode]);
       expect(rig.health.phase, ConnectionPhase.verified);
-    }, autoHeal: false);
+    });
 
     _test('a failed server switch keeps repair on offer', (rig) {
       rig
@@ -531,7 +584,7 @@ void main() {
       expect(rig.applied, [ConnectionRemedy.bestNode]);
       expect(rig.health.phase, ConnectionPhase.broken);
       expect(rig.health.repairFailed, isFalse);
-    }, autoHeal: false);
+    });
 
     _test('a restart rung keeps the plan through its own reconnect', (rig) {
       rig
@@ -549,7 +602,7 @@ void main() {
       expect(healed, isTrue);
       expect(rig.applied.last, ConnectionRemedy.restartCore);
       expect(rig.health.phase, ConnectionPhase.verified);
-    }, autoHeal: false);
+    });
 
     _test('a reconnect is verified only once its tunnel is back', (rig) {
       var checksAtReconnect = 0;
@@ -575,7 +628,7 @@ void main() {
       expect(healed, isTrue);
       expect(rig.health.phase, ConnectionPhase.verified);
       expect(rig.health.repairFailed, isFalse);
-    }, autoHeal: false);
+    });
 
     _test('a reconnect hidden as its tunnel returns is verified on return', (
       rig,
@@ -605,7 +658,7 @@ void main() {
         ..settle();
       expect(healed, isTrue);
       expect(rig.health.phase, ConnectionPhase.verified);
-    }, autoHeal: false);
+    });
 
     _test('a newer plan drops a check that waited for the tunnel', (rig) {
       var checksAtReconnect = 0;
@@ -633,7 +686,7 @@ void main() {
       expect(healed, isFalse);
       expect(switched, isTrue);
       expect(rig.checks, checksAtReconnect + 1);
-    }, autoHeal: false);
+    });
 
     _test('stopping ends a check that waits for the tunnel', (rig) {
       rig
@@ -658,7 +711,7 @@ void main() {
         ..supervisor.setTunnelUp(true)
         ..settle();
       expect(rig.health.phase, ConnectionPhase.verified);
-    }, autoHeal: false);
+    });
   });
 
   test('a verify run leaves the full path in place for the path card', () {

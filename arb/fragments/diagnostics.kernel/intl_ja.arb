@@ -115,7 +115,7 @@
   "doctorProfileNoServersTitle": "プロファイルにサーバーがありません",
   "doctorProfileNoServersDetail": "サブスクリプションは読み込まれましたが、サーバーが含まれていません。後で更新するか、プロバイダーに問い合わせてください。",
   "powerSmartButton": "スマート電源ボタン",
-  "powerSmartButtonDescription": "接続を確認して修復した後にのみ「保護中」と表示します。プランの終了時にトンネルを停止します。",
+  "powerSmartButtonDescription": "接続を確認した後にのみ「保護中」と表示します。プランの終了時にトンネルを停止します。",
   "doctorVpnLostTitle": "別のアプリがVPNを奪いました",
   "doctorVpnLostDetail": "VPNへのアクセス権を持つ別のアプリが要求したため、Androidがトンネルを停止しました。このアプリの別ビルドや、権限を確認しただけの別クライアントであることがよくあります。原因になり得るアプリ：{apps}。終了するかVPNへのアクセスを取り消してから、もう一度接続してください。",
   "connectionRecovery": "接続の復旧",

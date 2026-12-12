@@ -506,11 +506,8 @@ PowerFace _running(PowerInputs inputs) {
   }
   switch (health.phase) {
     case ConnectionPhase.connecting:
-      return face(
-        PowerFaceState.verifying,
-        PowerTone.normal,
-        link: PowerLink.connecting,
-      );
+      // The tunnel is already up; the check decides the badge, not the button.
+      return face(PowerFaceState.verifying, PowerTone.normal);
     case ConnectionPhase.recovering:
       return face(PowerFaceState.recovering, PowerTone.normal);
     case ConnectionPhase.broken:

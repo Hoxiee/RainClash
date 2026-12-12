@@ -632,7 +632,7 @@ void main() {
       }
     });
 
-    test('a connecting health verifies with a connecting link', () {
+    test('a connecting health keeps the running button and checks', () {
       _expectFace(
         resolvePowerFace(
           _inputs(
@@ -641,7 +641,7 @@ void main() {
           ),
         ),
         state: PowerFaceState.verifying,
-        link: PowerLink.connecting,
+        link: PowerLink.on,
         tone: PowerTone.normal,
         tap: PowerAction.stop,
         fix: null,
