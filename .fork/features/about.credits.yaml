@@ -6,8 +6,8 @@ must:
   attribution: About credits retain upstream project attribution and bundled license disclosures.
   localization: About messages are owned by feature fragments and remain translated.
   maintainer: About identifies Hoxiee as the project maintainer.
-  presentation: Acknowledgments show project avatars in compact adaptive cards after app links, with FlClash featured.
-  contributors: About lists the people who contributed directly to RainClash in one elongated card that scrolls horizontally between the maintainer and the app links, and each contributor opens their GitHub profile.
+  presentation: Acknowledgments follow the app links in one horizontally scrollable row with avatars, project names and authors, with FlClash featured.
+  contributors: Below the maintainer, a single contributor uses the same profile row. Multiple contributors share one horizontally scrollable row. Each opens their GitHub profile.
 watch: [assets/data/licenses/**, 'assets/images/avatar/**', lib/views/about.dart, lib/common/licenses.dart, lib/bootstrap.dart, lib/common/common.dart, arb/fragments/about.credits/**, arb/intl_*.arb, lib/l10n/**, test/views/about_test.dart, test/widgets/uncovered_views_test.dart]
 checks:
   identity: [attribution]
