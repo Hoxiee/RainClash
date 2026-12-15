@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:prism_ui/card.dart' as prism;
 import 'package:rainclash/common/app_update_state.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/enum/enum.dart';
@@ -14,10 +15,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 @immutable
 class _Credit {
   final String avatar;
-  final String project;
+  final String? project;
   final String name;
-  final String role;
+  final String? role;
   final String link;
+  final bool featured;
+
+  const _Credit.profile({required this.avatar, required this.name})
+    : project = null,
+      role = null,
+      featured = false,
+      link = 'https://github.com/$name';
 
   const _Credit({
     required this.avatar,
@@ -25,32 +33,34 @@ class _Credit {
     required this.name,
     required this.role,
     required this.link,
-  });
-}
-
-@immutable
-class _Contributor {
-  final String avatar;
-  final String name;
-  final String link;
-
-  const _Contributor({
-    required this.avatar,
-    required this.name,
-    required this.link,
+    this.featured = false,
   });
 }
 
 class AboutView extends ConsumerWidget {
   const AboutView({super.key});
 
+  static const _maintainer = _Credit.profile(
+    avatar: 'assets/images/avatar/hoxiee.jpg',
+    name: 'Hoxiee',
+  );
+
   static const _contributors = [
-    _Contributor(
+    _Credit.profile(
       avatar: 'assets/images/avatar/weazzy05.jpg',
       name: 'weazzy05',
-      link: 'https://github.com/weazzy05',
     ),
   ];
+
+  Widget _buildProfileRow(_Credit profile) {
+    return ListItem(
+      leading: CircleAvatar(foregroundImage: AssetImage(profile.avatar)),
+      title: Text(profile.name),
+      subtitle: Text('github.com/${profile.name}'),
+      trailing: const GlyphIcon(AppGlyphs.openExternal),
+      onTap: () => unawaited(dialogs.openUrl(profile.link)),
+    );
+  }
 
   Widget _buildLinkItem({
     required Glyph glyph,
@@ -81,16 +91,10 @@ class AboutView extends ConsumerWidget {
       _Credit(
         avatar: 'assets/images/avatar/chen08209.jpg',
         project: 'FlClash',
+        featured: true,
         name: 'chen08209',
         role: appLocalizations.creditFlClash,
         link: 'https://github.com/chen08209/FlClash',
-      ),
-      _Credit(
-        avatar: 'assets/images/avatar/pluralplay.jpg',
-        project: 'FlClashX',
-        name: 'pluralplay',
-        role: appLocalizations.creditFlClashX,
-        link: 'https://github.com/pluralplay/FlClashX',
       ),
       _Credit(
         avatar: 'assets/images/avatar/metacubex.jpg',
@@ -98,6 +102,13 @@ class AboutView extends ConsumerWidget {
         name: 'MetaCubeX',
         role: appLocalizations.creditMihomo,
         link: 'https://github.com/MetaCubeX/mihomo',
+      ),
+      _Credit(
+        avatar: 'assets/images/avatar/pluralplay.jpg',
+        project: 'FlClashX',
+        name: 'pluralplay',
+        role: appLocalizations.creditFlClashX,
+        link: 'https://github.com/pluralplay/FlClashX',
       ),
       _Credit(
         avatar: 'assets/images/avatar/legiz-ru.jpg',
@@ -158,9 +169,10 @@ class AboutView extends ConsumerWidget {
               );
             },
           ),
-          const SizedBox(height: 8),
-          if (showsDonations)
+          if (showsDonations) ...[
+            const SizedBox(height: 16),
             generateSection(
+              atTop: true,
               items: [
                 ListItem(
                   leading: _LinkBadge(
@@ -176,31 +188,21 @@ class AboutView extends ConsumerWidget {
                 ),
               ],
             ),
+          ],
           generateSection(
             title: appLocalizations.maintainer,
-            items: [
-              ListItem(
-                leading: const SizedBox.square(
-                  dimension: 40,
-                  child: CircleAvatar(
-                    foregroundImage: AssetImage(
-                      'assets/images/avatar/hoxiee.jpg',
-                    ),
-                  ),
-                ),
-                title: const Text('Hoxiee'),
-                subtitle: const Text('github.com/Hoxiee'),
-                trailing: const GlyphIcon(AppGlyphs.openExternal),
-                onTap: () {
-                  unawaited(dialogs.openUrl('https://github.com/Hoxiee'));
-                },
-              ),
-            ],
+            items: [_buildProfileRow(_maintainer)],
           ),
-          generateSection(
-            title: appLocalizations.contributors,
-            items: const [_ContributorRail(contributors: _contributors)],
-          ),
+          if (_contributors.length == 1)
+            generateSection(
+              title: appLocalizations.contributors,
+              items: [_buildProfileRow(_contributors.single)],
+            )
+          else
+            _CreditSection(
+              title: appLocalizations.contributors,
+              credits: _contributors,
+            ),
           generateSection(
             title: appLocalizations.more,
             items: [
@@ -257,10 +259,10 @@ class AboutView extends ConsumerWidget {
               ),
             ],
           ),
-          generateSection(
+          _CreditSection(
             title: appLocalizations.gratitude,
             footer: appLocalizations.gratitudeDesc,
-            items: [_Acknowledgments(credits: gratitude)],
+            credits: gratitude,
           ),
         ],
       ),
@@ -268,202 +270,147 @@ class AboutView extends ConsumerWidget {
   }
 }
 
-class _Acknowledgments extends StatelessWidget {
+class _CreditSection extends StatefulWidget {
+  const _CreditSection({
+    required this.title,
+    required this.credits,
+    this.footer,
+  });
+
+  final String title;
   final List<_Credit> credits;
+  final String? footer;
 
-  const _Acknowledgments({required this.credits});
+  @override
+  State<_CreditSection> createState() => _CreditSectionState();
+}
 
-  static const _gap = 12.0;
-  static const _tileWidth = 160.0;
+class _CreditSectionState extends State<_CreditSection> {
+  late final ScrollController _controller = sheetScrollController(context);
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  bool _updateArrows(ScrollMetrics metrics) {
+    final back = metrics.extentBefore > 0;
+    final forward = metrics.extentAfter > 0;
+    if (back != _canGoBack || forward != _canGoForward) {
+      setState(() {
+        _canGoBack = back;
+        _canGoForward = forward;
+      });
+    }
+    return false;
+  }
+
+  void _page(int direction) {
+    final position = _controller.position;
+    final offset =
+        position.pixels + direction * position.viewportDimension * 0.8;
+    unawaited(
+      position.moveTo(
+        offset,
+        duration: context.motionDuration(commonDuration),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        final minTileWidth = _tileWidth * textScale;
-        final columns = constraints.maxWidth >= minTileWidth * 4 + _gap * 3
-            ? 4
-            : constraints.maxWidth >= minTileWidth * 2 + _gap
-            ? 2
-            : 1;
-        final projects = credits.skip(1).toList();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: _gap,
-          children: [
-            _CreditCard(credit: credits.first, isFeatured: true),
-            for (var start = 0; start < projects.length; start += columns)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: _gap,
-                  children: [
-                    for (final credit in projects.skip(start).take(columns))
-                      Expanded(
-                        child: _CreditCard(
-                          credit: credit,
-                          isInline: columns == 1,
-                        ),
-                      ),
-                  ],
-                ),
+    final labels = MaterialLocalizations.of(context);
+    return generateSection(
+      title: widget.title,
+      footer: widget.footer,
+      actions: [
+        if (_canGoBack || _canGoForward) ...[
+          IconButtonData(
+            glyph: AppGlyphs.chevronBack,
+            tooltip: labels.previousPageTooltip,
+            onPressed: _canGoBack ? () => _page(-1) : null,
+          ),
+          IconButtonData(
+            glyph: AppGlyphs.chevronForward,
+            tooltip: labels.nextPageTooltip,
+            onPressed: _canGoForward ? () => _page(1) : null,
+          ),
+        ],
+      ],
+      items: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (event) => _updateArrows(event.metrics),
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (event) => _updateArrows(event.metrics),
+            child: SingleChildScrollView(
+              key: PageStorageKey(widget.title),
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final credit in widget.credits)
+                    _CreditCard(credit: credit),
+                ],
               ),
-          ],
-        );
-      },
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
 class _CreditCard extends StatelessWidget {
+  const _CreditCard({required this.credit});
+
   final _Credit credit;
-  final bool isFeatured;
-  final bool isInline;
-
-  const _CreditCard({
-    required this.credit,
-    this.isFeatured = false,
-    this.isInline = false,
-  });
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final avatar = SizedBox.square(
-      dimension: isFeatured ? 48 : 36,
-      child: CircleAvatar(foregroundImage: AssetImage(credit.avatar)),
-    );
-    final external = GlyphIcon(
-      AppGlyphs.openExternal,
-      size: 16,
-      fill: 1,
-      color: colorScheme.onSurfaceVariant,
-    );
-    final title = Text(
-      credit.project,
-      semanticsLabel: isFeatured ? null : '${credit.project}, ${credit.role}',
-      style: (isFeatured ? AppTextStyle.headline : AppTextStyle.subheadline)
-          .of(context, emphasized: true)
-          .copyWith(color: colorScheme.onSurface),
-    );
-    final name = Text(
-      credit.name,
-      style: AppTextStyle.caption1
-          .of(context)
-          .copyWith(color: colorScheme.onSurfaceVariant),
-    );
+    final colors = context.colorScheme;
+    final project = credit.project;
     return Tooltip(
-      message: '${credit.name}: ${credit.role}',
-      child: CommonCard(
-        shape: isFeatured || isInline ? AppShape.xl : AppShape.lg,
-        padding: EdgeInsets.all(isFeatured ? 16 : 12),
+      message: project == null
+          ? 'github.com/${credit.name}'
+          : '${credit.name}: ${credit.role}',
+      child: prism.Card(
+        shape: AppShape.md,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         onPressed: () => unawaited(dialogs.openUrl(credit.link)),
-        child: isFeatured || isInline
-            ? Row(
-                spacing: 14,
-                children: [
-                  avatar,
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: 4,
-                      children: [
-                        title,
-                        name,
-                        if (isFeatured)
-                          Text(
-                            credit.role,
-                            style: AppTextStyle.footnote
-                                .of(context)
-                                .copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
-                      ],
-                    ),
-                  ),
-                  external,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [avatar, external],
-                  ),
-                  const SizedBox(height: 10),
-                  title,
-                  const SizedBox(height: 2),
-                  name,
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-class _ContributorRail extends StatelessWidget {
-  final List<_Contributor> contributors;
-
-  const _ContributorRail({required this.contributors});
-
-  static const _gap = 16.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return CommonCard(
-      shape: AppShape.xl,
-      padding: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Row(
-            spacing: _gap,
-            children: [
-              for (final contributor in contributors)
-                _ContributorCard(contributor: contributor),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ContributorCard extends StatelessWidget {
-  final _Contributor contributor;
-
-  const _ContributorCard({required this.contributor});
-
-  @override
-  Widget build(BuildContext context) {
-    return CommonCard(
-      fill: Colors.transparent,
-      shape: AppShape.lg,
-      padding: const EdgeInsets.all(4),
-      onPressed: () => unawaited(dialogs.openUrl(contributor.link)),
-      child: IntrinsicWidth(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          spacing: 4,
+        child: Row(
+          spacing: 10,
           children: [
-            SizedBox.square(
-              dimension: 40,
-              child: CircleAvatar(
-                foregroundImage: AssetImage(contributor.avatar),
-              ),
+            CircleAvatar(
+              radius: 18,
+              foregroundImage: AssetImage(credit.avatar),
             ),
-            Text(
-              contributor.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: AppTextStyle.caption1
-                  .of(context, emphasized: true)
-                  .copyWith(color: context.colorScheme.onSurface),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  project ?? credit.name,
+                  style: AppTextStyle.subheadline
+                      .of(context, emphasized: true)
+                      .copyWith(color: colors.onSurface),
+                ),
+                if (project != null)
+                  Text(
+                    credit.name,
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: colors.onSurfaceVariant),
+                  ),
+              ],
+            ),
+            GlyphIcon(
+              credit.featured ? AppGlyphs.star : AppGlyphs.openExternal,
+              size: 15,
+              color: colors.onSurfaceVariant,
             ),
           ],
         ),
@@ -534,7 +481,7 @@ class _AboutHero extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Text(
@@ -542,10 +489,10 @@ class _AboutHero extends StatelessWidget {
               textAlign: TextAlign.center,
               style: AppTextStyle.subheadline
                   .of(context)
-                  .copyWith(color: colorScheme.onSurfaceVariant, height: 1.5),
+                  .copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           TonalButton(
             size: TonalButtonSize.bar,
             glyph: AppGlyphs.sync,

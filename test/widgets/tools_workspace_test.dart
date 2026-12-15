@@ -1713,7 +1713,14 @@ void main() {
                 .descendant(of: view, matching: find.byType(RichText))
                 .evaluate()) {
           if (text.findAncestorWidgetOfExactType<AppBar>() != null) continue;
-          final box = text.renderObject! as RenderBox;
+          final scroll = text.findAncestorStateOfType<ScrollableState>();
+          final clippedRow =
+              scroll != null &&
+              scroll.widget.axis == Axis.horizontal &&
+              scroll.widget.clipBehavior != Clip.none;
+          final box =
+              (clippedRow ? scroll.context : text).findRenderObject()!
+                  as RenderBox;
           final rect = box.localToGlobal(Offset.zero) & box.size;
           if (rect.left < column.left || rect.right > column.right) {
             failures.add('${page.name}: ${text.widget} at $rect');

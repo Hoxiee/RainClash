@@ -91,14 +91,16 @@ void main() {
     expect(find.text(l10n.licenses), findsOneWidget);
     final credits = {
       'FlClash': 'chen08209',
-      'FlClashX': 'pluralplay',
       'mihomo': 'MetaCubeX',
+      'FlClashX': 'pluralplay',
       'Prizrak-Core': 'legiz-ru',
       'Koala Clash': 'coolcoala',
       'ClashFest': 'Nemu-x',
       'Remnawave': 'remnawave',
     };
     for (final credit in credits.entries) {
+      await tester.ensureVisible(find.text(credit.key));
+      await tester.pumpAndSettle();
       expect(find.text(credit.key).hitTestable(), findsOneWidget);
       expect(find.text(credit.value).hitTestable(), findsOneWidget);
     }
@@ -109,8 +111,8 @@ void main() {
       containsAll([
         'assets/images/avatar/weazzy05.jpg',
         'assets/images/avatar/chen08209.jpg',
-        'assets/images/avatar/pluralplay.jpg',
         'assets/images/avatar/metacubex.jpg',
+        'assets/images/avatar/pluralplay.jpg',
         'assets/images/avatar/legiz-ru.jpg',
         'assets/images/avatar/coolcoala.jpg',
         'assets/images/avatar/nemu-x.jpg',
@@ -147,45 +149,50 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.scrollUntilVisible(
-      find.text('Remnawave'),
+      find.text('FlClash'),
       240,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     expect(find.text('Благодарности'), findsOneWidget);
+    expect(find.text('FlClash').hitTestable(), findsOneWidget);
+    expect(find.text('Remnawave').hitTestable(), findsNothing);
+
+    final rail = find.ancestor(
+      of: find.text('FlClash'),
+      matching: find.byType(SingleChildScrollView),
+    );
+    await tester.dragUntilVisible(
+      find.text('Remnawave').hitTestable(),
+      rail,
+      const Offset(-200, 0),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('FlClash').hitTestable(), findsNothing);
+    expect(find.text('Remnawave').hitTestable(), findsOneWidget);
     expect(find.text('remnawave').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('contributors sit in a horizontally scrollable card', (
+  testWidgets('arrows page through overflowing acknowledgments', (
     tester,
   ) async {
-    await _pumpAbout(tester, size: const Size(320, 900));
-
-    await tester.scrollUntilVisible(
-      find.text(AppLocalizations.current.contributors),
-      240,
-      scrollable: find.byType(Scrollable).first,
+    await _pumpAbout(tester, size: const Size(390, 1600));
+    final labels = MaterialLocalizations.of(
+      tester.element(find.byType(AboutView)),
     );
+    final first = find.text('FlClash');
+    expect(first.hitTestable(), findsOneWidget);
+
+    await tester.tap(find.byTooltip(labels.nextPageTooltip));
     await tester.pumpAndSettle();
+    expect(first.hitTestable(), findsNothing);
+    expect(find.text('mihomo').hitTestable(), findsOneWidget);
 
-    final contributor = find.text('weazzy05');
-    expect(contributor, findsOneWidget);
-    expect(
-      find.ancestor(
-        of: contributor,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is SingleChildScrollView &&
-              widget.scrollDirection == Axis.horizontal,
-        ),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.ancestor(of: contributor, matching: find.byType(CommonCard)),
-      findsNWidgets(2),
-    );
+    await tester.tap(find.byTooltip(labels.previousPageTooltip));
+    await tester.pumpAndSettle();
+    expect(first.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -199,6 +206,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    expect(find.text(l10n.contributors), findsOneWidget);
+    expect(find.text('github.com/weazzy05').hitTestable(), findsOneWidget);
     await tester.tap(find.text('weazzy05'));
     await tester.pumpAndSettle();
 
@@ -220,8 +229,8 @@ void main() {
       final destinations = {
         'Hoxiee': 'https://github.com/Hoxiee',
         'FlClash': 'https://github.com/chen08209/FlClash',
-        'FlClashX': 'https://github.com/pluralplay/FlClashX',
         'mihomo': 'https://github.com/MetaCubeX/mihomo',
+        'FlClashX': 'https://github.com/pluralplay/FlClashX',
         'Prizrak-Core': 'https://github.com/legiz-ru/Prizrak-Core',
         'Koala Clash': 'https://github.com/coolcoala/koala-clash',
         'ClashFest': 'https://github.com/Nemu-x/ClashFest',
@@ -229,6 +238,8 @@ void main() {
       };
 
       for (final entry in destinations.entries) {
+        await tester.ensureVisible(find.text(entry.key));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(entry.key));
         await tester.pumpAndSettle();
         expect(find.text(l10n.externalLink), findsOneWidget);
