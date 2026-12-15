@@ -254,8 +254,9 @@ candidate only within granted authority. Deferred tests must run after assembly.
 When the product layer is reassembled rather than replayed, add `--fresh` to preparation. The candidate starts at the
 prepared product base instead of the old development tip, the `.fork` policy directory, owned files and the
 `pubspec.yaml` version field are restored from the old line, and no rebase runs. Keep the previous line on a backup
-branch; the old `dev` commit still supplies ownership and policy checks. Verification is unchanged: a clean linear chain
-from the prepared base, the product review, and the checks the affected contracts name. `--fresh` cannot combine with
+branch; the old `dev` commit still supplies ownership, policy and scaffold checks, even when that older line contains
+merge commits because fresh assembly never replays it. Verification is unchanged: a clean linear chain from the prepared
+base, the product review, and the checks the affected contracts name. `--fresh` cannot combine with
 bootstrap or with an audit outside a recipe migration; a recipe migration may use it with its required `--audit` to
 record the normalization without replaying the product. It can be the child of a recipe migration through `--after`,
 even after development has moved past the predecessor's captured commit.

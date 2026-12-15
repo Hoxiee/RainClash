@@ -337,6 +337,7 @@ class VendorSync {
       );
     }
     if (!bootstrap &&
+        !fresh &&
         git
             .run(['rev-list', '--merges', '$oldProductBase..$dev'])
             .trim()
@@ -381,10 +382,11 @@ class VendorSync {
     if (!git.firstParentAncestor(base, replayTip)) {
       reject('Replay base must be on the development first-parent history');
     }
-    if (git
-        .run(['rev-list', '--merges', '$base..$replayTip'])
-        .trim()
-        .isNotEmpty) {
+    if (!fresh &&
+        git
+            .run(['rev-list', '--merges', '$base..$replayTip'])
+            .trim()
+            .isNotEmpty) {
       reject('Development history after replay base must be linear');
     }
     final rawRef = 'refs/rainclash/upstream/$id';

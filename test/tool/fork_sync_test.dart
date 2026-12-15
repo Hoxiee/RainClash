@@ -470,6 +470,33 @@ void main() {
     );
     expect(f.git.exists('refs/rainclash/prepared/nonlinear'), isFalse);
   });
+  test('fresh assembly accepts a merge-shaped downstream stack', () {
+    f.bootstrap();
+    final dev = f.git.oid('dev');
+    final side = f.git.commitTree(f.git.tree(dev), [dev], 'fix: side history');
+    f.git.run(['update-ref', 'refs/heads/side', side]);
+    f.git.run(['merge', '--no-ff', '--no-edit', 'side']);
+    final next = f.rewritten(
+      code: "import 'package:fl_clash/a.dart';\nconst upstream = 21;\n",
+    );
+    final result = f.service.prepare('fresh-merged', source: next, fresh: true);
+    expect(result['status'], 'fresh-candidate');
+    final receipt = f.service.receipt('fresh-merged');
+    final candidate = f.candidate('fresh-merged');
+    expect(
+      candidate.run([
+        'rev-list',
+        '--merges',
+        '${receipt['preparedBase']}..HEAD',
+      ]).trim(),
+      isEmpty,
+    );
+    expect(
+      File(p.join(candidate.root, '.fork', 'config.yaml')).existsSync(),
+      isTrue,
+    );
+    expect(candidate.rebaseInProgress, isFalse);
+  });
   test('normal sync requires an explicit accepted product base', () {
     f.bootstrap();
     f.git.run(['update-ref', '-d', f.service.productBaseRef]);
