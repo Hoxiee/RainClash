@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/connected_button.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/ui/ui.dart';
 import 'package:rainclash/views/dashboard/widgets/usage_today.dart';
 import 'package:rainclash/views/usage/usage.dart';
 import 'package:rainclash/views/usage/usage_detail.dart';
@@ -91,6 +92,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(UsageDetailSheet), findsOneWidget);
     expect(find.text('App details'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the usage sheet opens details as pages in the same sheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    await tester.runAsync(() => usageDatabase.ingest(1, [_sample(noon)]));
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUsageSheet(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await _until(tester, () => _shows(find.text('Today')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('browser'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(UsageView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.ensureVisible(find.text('browser'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('browser'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UsageDetailSheet), findsOneWidget);
+    expect(
+      ModalRoute.of(tester.element(find.byType(UsageDetailSheet))),
+      isA<PagedSheetRoute<void>>(),
+    );
+    expect(find.byType(NestedPagedSheet), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UsageDetailSheet), findsNothing);
+    expect(find.byType(UsageView), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NestedPagedSheet), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
