@@ -16,6 +16,7 @@ No ads, account or registration. Bring your own server or subscription.
 [![Release](https://img.shields.io/github/v/release/Hoxiee/RainClash?include_prereleases&style=flat-square&label=release)](https://github.com/Hoxiee/RainClash/releases)
 [![Downloads](https://img.shields.io/github/downloads/Hoxiee/RainClash/total?style=flat-square&logo=github)](https://github.com/Hoxiee/RainClash/releases)
 [![License](https://img.shields.io/github/license/Hoxiee/RainClash?style=flat-square)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/Hoxiee/RainClash?style=flat-square&logo=github)](https://github.com/Hoxiee/RainClash/stargazers)
 
 [Website](https://rainclash.app) · [Download](#download) · [Documentation](#documentation) · [Compatibility](docs/en/compatibility/README.md) · [Changelog](CHANGELOG.md) ·
 [Build from source](#build-from-source)
@@ -32,6 +33,10 @@ New releases land in the channel first. Questions, setups and ideas go to the ch
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
     <img alt="RainClash dashboard in a desktop window and on a phone" src="snapshots/preview.png" width="92%">
   </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hoxiee/RainClash/releases"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
 
 > [!NOTE]
@@ -144,10 +149,6 @@ Get the latest build from [GitHub Releases](https://github.com/Hoxiee/RainClash/
 | Windows 10 and later | Installer (`-setup.exe`) or portable `.zip`, for x64 and ARM64 | Pick ARM64 on Snapdragon and other ARM laptops. Builds are not code-signed, so SmartScreen or Smart App Control may warn or block: in SmartScreen choose More info → Run anyway. |
 | macOS 12 and later | DMG for Apple Silicon (`arm64`) and Intel (`amd64`) | Not from the App Store. Move RainClash to `/Applications` before enabling TUN; the installer refuses App Translocation. DMGs can be Developer ID signed; without that certificate the build is self-signed or ad-hoc. The first TUN toggle, and any update that changes the bundled Helper or Core (or the app executable in an ad-hoc build), asks for an administrator password once to install or refresh the local launchd Helper, so TUN does not need notarization. A downloaded build is still blocked by Gatekeeper until Open Anyway. On macOS 15 and later the context-menu Open no longer bypasses Gatekeeper: try to open the app once, then go to System Settings → Privacy & Security → Open Anyway. |
 | Linux | `.deb`, `.rpm` and Arch `.pkg.tar.xz` for x64 and ARM64; AppImage for x64 | See the tray note below. |
-
-<p>
-  <a href="https://github.com/Hoxiee/RainClash/releases"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
-</p>
 
 RainClash uses its own package name and data folder, so it installs next to FlClash without touching it.
 

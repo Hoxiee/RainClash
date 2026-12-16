@@ -16,6 +16,7 @@ RainClash — бесплатный прокси-клиент с открытым
 [![Release](https://img.shields.io/github/v/release/Hoxiee/RainClash?include_prereleases&style=flat-square&label=release)](https://github.com/Hoxiee/RainClash/releases)
 [![Downloads](https://img.shields.io/github/downloads/Hoxiee/RainClash/total?style=flat-square&logo=github)](https://github.com/Hoxiee/RainClash/releases)
 [![License](https://img.shields.io/github/license/Hoxiee/RainClash?style=flat-square)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/Hoxiee/RainClash?style=flat-square&logo=github)](https://github.com/Hoxiee/RainClash/stargazers)
 
 [Сайт](https://rainclash.app) · [Скачать](#скачать) · [Документация](#документация) · [Совместимость](docs/ru/compatibility/README.md) · [Список изменений](CHANGELOG.md) ·
 [Сборка из исходников](#сборка-из-исходников)
@@ -32,6 +33,10 @@ RainClash — бесплатный прокси-клиент с открытым
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
     <img alt="Главный экран RainClash в окне на компьютере и на телефоне" src="snapshots/preview.png" width="92%">
   </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hoxiee/RainClash/releases"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
 
 > [!NOTE]
@@ -145,10 +150,6 @@ Firefox 160 и Safari 26.3 — выбираемые через `client-fingerpri
 | Windows 10 и новее | Установщик (`-setup.exe`) или портативный `.zip`, для x64 и ARM64 | На Snapdragon и других ARM-ноутбуках берите ARM64. Сборки не подписаны, поэтому SmartScreen или Smart App Control могут предупредить или заблокировать запуск: в SmartScreen нажмите «Подробнее» → «Выполнить в любом случае». |
 | macOS 12 и новее | DMG для Apple Silicon (`arm64`) и Intel (`amd64`) | Сборка не из App Store. Перед включением TUN переместите RainClash в `/Applications`: установщик отказывается от App Translocation. DMG может быть подписан Developer ID; без этого сертификата сборка подписывается self-signed или ad-hoc. При первом включении TUN — а также после обновления, меняющего встроенные Helper или Core (или исполняемый файл ad-hoc-сборки), — macOS один раз запросит пароль администратора для установки или обновления локального launchd Helper, поэтому нотаризация для TUN не нужна. Скачанная сборка всё равно блокируется Gatekeeper до «Всё равно открыть». На macOS 15 и новее «Открыть» в контекстном меню больше не обходит Gatekeeper: попробуйте открыть приложение один раз, затем зайдите в Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть». |
 | Linux | `.deb`, `.rpm` и `.pkg.tar.xz` для Arch, для x64 и ARM64; AppImage для x64 | См. примечание про трей ниже. |
-
-<p>
-  <a href="https://github.com/Hoxiee/RainClash/releases"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
-</p>
 
 У RainClash своё имя пакета и своя папка данных, поэтому он ставится рядом с FlClash и не трогает его.
 
