@@ -35,8 +35,27 @@ typedef _Shown = ({
   List<UsageTop> tops,
 });
 
-void showUsageSheet(BuildContext context) {
-  showSheet<void>(context: context, builder: (_) => const UsageView());
+Future<void> showUsageSheet(BuildContext context) {
+  if (isSheetPage(context)) {
+    return Navigator.of(
+      context,
+    ).push(PagedSheetRoute<void>(builder: (_) => const UsageView()));
+  }
+  return showSheet<void>(
+    context: context,
+    props: nestedPagedSheetProps,
+    builder: (_) => NestedPagedSheet(builder: (_) => const UsageView()),
+  );
+}
+
+void _push(BuildContext context, Widget view) {
+  if (isSheetPage(context)) {
+    unawaited(
+      Navigator.of(context).push(PagedSheetRoute<void>(builder: (_) => view)),
+    );
+    return;
+  }
+  unawaited(BaseNavigator.push(context, view));
 }
 
 void turnOnUsage(WidgetRef ref) {
@@ -433,7 +452,7 @@ class _Ranking extends StatelessWidget {
           ),
         ],
       ),
-      onPressed: () => BaseNavigator.push(
+      onPressed: () => _push(
         context,
         UsageAllView(
           dimension: dimension,

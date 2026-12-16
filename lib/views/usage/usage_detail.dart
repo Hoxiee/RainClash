@@ -9,7 +9,7 @@ import 'package:rainclash/views/usage/usage_summary.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-void showUsageDetail(
+Future<void> showUsageDetail(
   BuildContext context, {
   required UsageDimension dimension,
   required String name,
@@ -18,8 +18,8 @@ void showUsageDetail(
   required int from,
   required int to,
 }) {
-  showSheet<void>(
-    context: context,
+  return showInSheet<void>(
+    context,
     builder: (_) => UsageDetailSheet(
       dimension: dimension,
       name: name,
