@@ -165,11 +165,11 @@ class _UserAgentsViewState extends ConsumerState<UserAgentsView> {
     return CommonScaffold(
       canSort: entries.length > 1,
       title: appLocalizations.userAgent,
-      actions: [
-        IconButton(
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.addCircle,
           tooltip: appLocalizations.add,
           onPressed: _handleAdd,
-          icon: const GlyphIcon(AppGlyphs.addCircle),
         ),
       ],
       body: ReorderableListView.builder(

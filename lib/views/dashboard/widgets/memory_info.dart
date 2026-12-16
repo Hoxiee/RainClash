@@ -413,14 +413,12 @@ class _MemoryDetailSheetState extends ConsumerState<MemoryDetailSheet>
     final appLocalizations = context.appLocalizations;
     return CommonScaffold(
       title: appLocalizations.memoryInfo,
-      actions: [
-        AppBarActionButton(
-          data: IconButtonData(
-            glyph: AppGlyphs.broom,
-            tooltip: appLocalizations.releaseMemory,
-            isLoading: _isReleasing,
-            onPressed: _handleRelease,
-          ),
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.broom,
+          tooltip: appLocalizations.releaseMemory,
+          isLoading: _isReleasing,
+          onPressed: _handleRelease,
         ),
       ],
       body: ListView(

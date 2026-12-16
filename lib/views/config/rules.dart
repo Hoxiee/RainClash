@@ -121,20 +121,18 @@ class _AddedRulesViewState extends ConsumerState<AddedRulesView> {
       child: CommonScaffold(
         title: appLocalizations.addedRules,
         searchState: AppBarSearchState(onSearch: _handleSearch),
-        actions: [
-          if (!isSelecting)
-            IconButton(
-              tooltip: appLocalizations.add,
-              onPressed: _handleAddOrUpdate,
-              icon: const GlyphIcon(AppGlyphs.addCircle),
-            ),
-        ],
         iconActions: [
           if (!isSelecting)
             IconButtonData(
               glyph: AppGlyphs.rulePresets,
               onPressed: _handleQuickActions,
               tooltip: appLocalizations.quickActions,
+            ),
+          if (!isSelecting)
+            IconButtonData(
+              glyph: AppGlyphs.addCircle,
+              tooltip: appLocalizations.add,
+              onPressed: _handleAddOrUpdate,
             ),
         ],
         selectionActions: isSelecting ? selectionActions : const [],

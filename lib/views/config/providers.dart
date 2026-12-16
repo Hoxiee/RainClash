@@ -389,13 +389,13 @@ class _ClashProvidersViewState extends ConsumerState<ClashProvidersView> {
       isLoading: ref.watch(loadingProvider(LoadingTag.ruleProviders)),
       actions: [
         CommonPopupBox(
-          targetBuilder: (open) {
-            return IconButton(
+          targetBuilder: (open) => AppBarActionButton(
+            data: IconButtonData(
+              glyph: AppGlyphs.addCircle,
               tooltip: appLocalizations.add,
               onPressed: open,
-              icon: const GlyphIcon(AppGlyphs.addCircle),
-            );
-          },
+            ),
+          ),
           popupBuilder: (_) => CommonPopupMenu(
             items: [
               CommonPopupMenuItem(
