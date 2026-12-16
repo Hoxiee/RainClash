@@ -76,9 +76,12 @@ class UsageCard extends StatelessWidget {
         color: DashboardColors.of(context).card,
         shape: AppShape.all(AppCorner.xl),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-        child: child,
+      child: SurfaceScope(
+        level: SurfaceLevel.card,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          child: child,
+        ),
       ),
     );
   }
