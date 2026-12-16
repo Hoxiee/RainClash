@@ -37,23 +37,19 @@ class _IpQualitySheet extends ConsumerWidget {
     );
     return CommonScaffold(
       title: localizations.outboundIp,
-      actions: [
-        AppBarActionButton(
-          data: IconButtonData(
-            glyph: AppGlyphs.sliders,
-            tooltip: localizations.ipSources,
-            onPressed: () => Navigator.of(
-              context,
-            ).push(PagedSheetRoute(builder: (_) => const IpSourceManageView())),
-          ),
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.sliders,
+          tooltip: localizations.ipSources,
+          onPressed: () => Navigator.of(
+            context,
+          ).push(PagedSheetRoute(builder: (_) => const IpSourceManageView())),
         ),
-        AppBarActionButton(
-          data: IconButtonData(
-            glyph: AppGlyphs.refresh,
-            tooltip: localizations.ipQualityRetry,
-            isLoading: isLoading,
-            onPressed: () => ref.invalidate(ipQualityProvider(ip)),
-          ),
+        IconButtonData(
+          glyph: AppGlyphs.refresh,
+          tooltip: localizations.ipQualityRetry,
+          isLoading: isLoading,
+          onPressed: () => ref.invalidate(ipQualityProvider(ip)),
         ),
       ],
       body: _IpQualityDetail(ip: ip),

@@ -12,7 +12,6 @@ import 'package:rainclash/views/profiles/extend/extend.dart';
 import 'package:rainclash/views/site_lock.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/common_button.dart' as prism;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -130,10 +129,12 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
               ? null
               : [
                   AddProfileMenu(
-                    builder: (open) => prism.IconButton(
-                      tooltip: appLocalizations.addProfile,
-                      onPressed: open,
-                      icon: const GlyphIcon(AppGlyphs.addCircle),
+                    builder: (open) => AppBarActionButton(
+                      data: IconButtonData(
+                        glyph: AppGlyphs.addCircle,
+                        tooltip: appLocalizations.addProfile,
+                        onPressed: open,
+                      ),
                     ),
                   ),
                 ],

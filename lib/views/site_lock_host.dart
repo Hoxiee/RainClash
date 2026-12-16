@@ -112,13 +112,11 @@ class _RulesSheet extends StatelessWidget {
     final mono = AppTextStyle.footnote.of(context).toJetBrainsMono;
     return CommonScaffold(
       title: l.siteLockHostRulesTitle,
-      actions: [
-        AppBarActionButton(
-          data: IconButtonData(
-            glyph: AppGlyphs.copy,
-            tooltip: l.copy,
-            onPressed: ruleset.isEmpty ? null : () => _copy(context, ruleset),
-          ),
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.copy,
+          tooltip: l.copy,
+          onPressed: ruleset.isEmpty ? null : () => _copy(context, ruleset),
         ),
       ],
       body: ListView(
