@@ -18,6 +18,7 @@ Xray 兼容能力，包括 VLESS REALITY、Vision 和 XHTTP。内置转换器可
 [![Release](https://img.shields.io/github/v/release/Hoxiee/RainClash?include_prereleases&style=flat-square&label=release)](https://github.com/Hoxiee/RainClash/releases)
 [![Downloads](https://img.shields.io/github/downloads/Hoxiee/RainClash/total?style=flat-square&logo=github)](https://github.com/Hoxiee/RainClash/releases)
 [![License](https://img.shields.io/github/license/Hoxiee/RainClash?style=flat-square)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/Hoxiee/RainClash?style=flat-square&logo=github)](https://github.com/Hoxiee/RainClash/stargazers)
 
 [网站](https://rainclash.app) · [下载](#下载) · [文档](#文档) · [兼容性](docs/zh-CN/compatibility/README.md) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
 
@@ -33,6 +34,10 @@ Xray 兼容能力，包括 VLESS REALITY、Vision 和 XHTTP。内置转换器可
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/preview-dark.png">
     <img alt="RainClash 仪表盘在桌面窗口与手机上的界面" src="snapshots/preview.png" width="92%">
   </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hoxiee/RainClash/releases"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
 
 > [!NOTE]
@@ -156,10 +161,6 @@ rain-core 还内置最新的浏览器 TLS ClientHello 模板：Chrome 155、Fire
 | Windows 10 及以上 | 安装程序（`-setup.exe`）或便携版 `.zip`，x64 与 ARM64 | 骁龙等 ARM 笔记本请选 ARM64。安装包未经代码签名，SmartScreen 或智能应用控制可能会警告或拦截：在 SmartScreen 中选择“更多信息”→“仍要运行”。 |
 | macOS 12 及以上 | Apple 芯片（`arm64`）与 Intel（`amd64`）的 DMG | 非 App Store 版本。开启 TUN 前请将 RainClash 移到 `/Applications`；安装器会拒绝 App Translocation。DMG 可使用 Developer ID 签名；没有该证书时使用自签名或 ad-hoc 签名。首次开启 TUN，以及更新更改内置 Helper/Core（或 ad-hoc 应用可执行文件）时，macOS 会要求输入一次管理员密码以安装或更新本地 launchd Helper，因此 TUN 无需公证。下载的版本仍会被 Gatekeeper 拦截，需在系统设置中“仍要打开”。macOS 15 及以上版本中，右键菜单“打开”不再能绕过 Gatekeeper：先尝试打开一次，然后前往系统设置 → 隐私与安全性 → “仍要打开”。 |
 | Linux | x64 与 ARM64 的 `.deb`、`.rpm`、Arch `.pkg.tar.xz`；x64 的 AppImage | 见下方托盘说明。 |
-
-<p>
-  <a href="https://github.com/Hoxiee/RainClash/releases"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
-</p>
 
 RainClash 使用独立的包名和数据目录，可以与 FlClash 并存安装，互不影响。
 
