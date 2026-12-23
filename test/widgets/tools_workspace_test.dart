@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:code_forge/code_forge.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -40,6 +41,7 @@ import 'package:rainclash/state.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:prism_ui/split_workspace.dart';
 import 'package:rainclash/views/tools.dart';
+import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/views/proxies/routing_scenario.dart';
 import 'package:rainclash/views/region.dart';
 import 'package:rainclash/views/tools/global_search.dart';
@@ -57,6 +59,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/app_paths.dart';
 import '../helpers/test_app.dart';
+import '../helpers/test_database.dart';
 import '../helpers/test_database_providers.dart';
 import '../helpers/test_profiles.dart';
 import '../plugins/code_forge/support.dart' show initEditorNative, settle;
@@ -158,6 +161,8 @@ Future<bool> _hasPaintOtherThan(
 
 void main() {
   late Directory root;
+  late TestDatabaseHandle db;
+  late UsageDatabase usage;
 
   setUpAll(initEditorNative);
 
@@ -167,9 +172,14 @@ void main() {
     await File(await appPath.configFilePath).writeAsString('mode: rule\n');
     SharedPreferences.setMockInitialValues({});
     await preferences.rebind();
+    db = useTestDatabase();
+    usage = UsageDatabase(NativeDatabase.memory());
+    usageDatabase = usage;
   });
 
   tearDown(() async {
+    await usage.close();
+    await restoreTestDatabase(db);
     await root.delete(recursive: true);
   });
 

@@ -1,17 +1,17 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/list.dart' show generateSliverSection;
+import 'package:prism_ui/list.dart' as prism_list;
+import 'package:rainclash/common/common.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/features/usage/usage_period.dart';
-import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/providers/usage.dart';
-import 'package:rainclash/ui/ui.dart';
 import 'package:rainclash/views/dashboard/style.dart';
-import 'package:rainclash/views/usage/usage_detail.dart';
-import 'package:rainclash/views/usage/usage_rows.dart';
 import 'package:rainclash/widgets/widgets.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'usage.dart';
+import 'usage_detail.dart';
 
 class UsageAllView extends ConsumerStatefulWidget {
   const UsageAllView({
@@ -53,11 +53,11 @@ class _UsageAllViewState extends ConsumerState<UsageAllView> {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
     final state = ref.watch(
       usageAllProvider(widget.dimension, widget.from, widget.to, _query),
     );
     final error = state.error;
+    // A new query's first read keeps the last list up until it lands.
     final all = _shown = error == null ? state.value ?? _shown : null;
     final total = ref.watch(usageTotalProvider(widget.from, widget.to)).value;
     return CommonScaffold(
@@ -68,12 +68,12 @@ class _UsageAllViewState extends ConsumerState<UsageAllView> {
         isEmpty: all != null && all.rows.isEmpty,
         isSearching: _query.isNotEmpty,
         nullStatus: NullStatus(
-          label: l.noData,
+          label: context.appLocalizations.noData,
           illustration: NullStatusIllustration.data,
         ),
         child: error != null
             ? NullStatus(
-                label: l.error,
+                label: context.appLocalizations.error,
                 description: '$error',
                 illustration: NullStatusIllustration.error,
               )
@@ -117,54 +117,42 @@ class _List extends StatelessWidget {
     final rows = all.rows;
     final largest = usageLargest(rows);
     final total = this.total;
-    final content = SliverPadding(
-      padding: context.listInsets.page(
-        top: context.contentTopPadding,
-        bottom: 20 + context.bottomInset,
-      ),
-      sliver: SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: ListHeader(
-              atTop: true,
-              title: scope,
-              trailing: total == null
-                  ? null
-                  : Text(
-                      dashboardTraffic(total.total),
-                      style: context.listCaptionStyle.toTabular,
-                    ),
-            ),
-          ),
-          generateSliverSection<UsageRank>(
-            atTop: true,
-            items: rows,
-            itemBuilder: (row) => UsageRankRow(
-              key: ValueKey(row.name),
+    final content = prism_list.SliverSections(
+      bottom: 20,
+      slivers: [
+        prism_list.generateSliverSection<UsageRank>(
+          title: scope,
+          trailing: total == null
+              ? null
+              : Text(
+                  dashboardTraffic(total.total),
+                  style: context.listCaptionStyle.toTabular,
+                ),
+          items: rows,
+          itemBuilder: (row) => UsageRankRow(
+            key: ValueKey(row.name),
+            dimension: dimension,
+            rank: row,
+            largest: largest,
+            onTap: () => showUsageDetail(
+              context,
               dimension: dimension,
-              rank: row,
-              largest: largest,
-              onTap: () => showUsageDetail(
-                context,
-                dimension: dimension,
-                name: row.name,
-                scope: scope,
-                range: range,
-                from: from,
-                to: to,
-              ),
+              name: row.name,
+              scope: scope,
+              range: range,
+              from: from,
+              to: to,
             ),
           ),
-          if (all.more)
-            SliverToBoxAdapter(
-              child: ListFooter(
-                text: AppLocalizations.of(
-                  context,
-                ).usageLargestShown(usageAllLimit),
-              ),
+        ),
+        if (all.more)
+          SliverToBoxAdapter(
+            child: prism_list.ListFooter(
+              text: context.appLocalizations.usageLargestShown(usageAllLimit),
+              last: true,
             ),
-        ],
-      ),
+          ),
+      ],
     );
     return CustomScrollView(slivers: [content]);
   }

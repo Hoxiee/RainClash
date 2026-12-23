@@ -95,6 +95,7 @@ class DashboardCardHeader extends StatelessWidget {
     this.leading = const [],
     this.trailing = const [],
     this.chevron = false,
+    this.scalesDown = false,
   });
 
   static const height = 24.0;
@@ -107,6 +108,10 @@ class DashboardCardHeader extends StatelessWidget {
   final List<Widget> leading;
   final List<Widget> trailing;
   final bool chevron;
+
+  /// A title and [leading] too wide for the row shrink together, where
+  /// otherwise the title alone is cut short.
+  final bool scalesDown;
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +131,8 @@ class DashboardCardHeader extends StatelessWidget {
           color: colorScheme.onSurfaceVariant,
         ),
     ];
-    final start = Row(
+    Widget start = Row(
+      mainAxisSize: scalesDown ? MainAxisSize.min : MainAxisSize.max,
       spacing: 8,
       children: [
         Flexible(
@@ -140,6 +146,13 @@ class DashboardCardHeader extends StatelessWidget {
         ...leading,
       ],
     );
+    if (scalesDown) {
+      start = FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: start,
+      );
+    }
     return SizedBox(
       height: (mobile ? 26 : height) * scale,
       child: Row(

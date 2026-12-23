@@ -5,7 +5,6 @@ import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/widgets/widgets.dart';
-import 'package:prism_ui/list.dart' show generateSliverSection;
 import 'package:prism_ui/metrics.dart' show listLeadingSlotWidth;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -56,7 +55,7 @@ class RelatedConnections extends StatelessWidget {
   );
 }
 
-/// [RelatedConnections] as slivers that build only the rows in view.
+/// [RelatedConnections] as a sliver.
 class SliverRelatedConnections extends StatelessWidget {
   final String title;
   final List<String> ids;
@@ -72,13 +71,14 @@ class SliverRelatedConnections extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => _opening(
-    onOpenConnection,
-    generateSliverSection(
-      title: title,
-      atTop: atTop,
-      items: ids,
-      itemBuilder: _relatedRow,
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: _opening(
+      onOpenConnection,
+      generateSection(
+        title: title,
+        atTop: atTop,
+        items: [for (final id in ids) _relatedRow(id)],
+      ),
     ),
   );
 }

@@ -9,7 +9,7 @@ import 'package:rainclash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:prism_ui/connected_button.dart';
+import 'package:prism_ui/segmented_control.dart' as prism;
 
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
@@ -375,13 +375,16 @@ void main() {
     await pumpRequests(tester);
     expect(find.text('Requests'), findsOneWidget);
     expect(find.text('Requests • '), findsNothing);
-    expect(find.byType(ConnectedButtonBar<RequestsSegment>), findsOneWidget);
+    expect(
+      find.byType(prism.SegmentedControl<RequestsSegment>),
+      findsOneWidget,
+    );
     expect(find.byType(GlyphSegmentedControl<RequestsSegment>), findsNothing);
     expect(find.text('Connections'), findsWidgets);
 
     await tester.tap(
       find.descendant(
-        of: find.byType(ConnectedButtonBar<RequestsSegment>),
+        of: find.byType(prism.SegmentedControl<RequestsSegment>),
         matching: find.text('DNS'),
       ),
     );
@@ -389,8 +392,8 @@ void main() {
     expect(find.text('resolved.test'), findsOneWidget);
     expect(
       tester
-          .widget<ConnectedButtonBar<RequestsSegment>>(
-            find.byType(ConnectedButtonBar<RequestsSegment>),
+          .widget<prism.SegmentedControl<RequestsSegment>>(
+            find.byType(prism.SegmentedControl<RequestsSegment>),
           )
           .value,
       RequestsSegment.dns,
@@ -416,8 +419,8 @@ void main() {
     expect(find.text('resolved.test'), findsOneWidget);
     expect(
       tester
-          .widget<ConnectedButtonBar<RequestsSegment>>(
-            find.byType(ConnectedButtonBar<RequestsSegment>),
+          .widget<prism.SegmentedControl<RequestsSegment>>(
+            find.byType(prism.SegmentedControl<RequestsSegment>),
           )
           .value,
       RequestsSegment.dns,
@@ -432,7 +435,7 @@ void main() {
 
     await pumpRequests(tester, size: _phone);
     expect(find.byType(GlyphSegmentedControl<RequestsSegment>), findsOneWidget);
-    expect(find.byType(ConnectedButtonBar<RequestsSegment>), findsNothing);
+    expect(find.byType(prism.SegmentedControl<RequestsSegment>), findsNothing);
     expect(tester.takeException(), isNull);
 
     await teardownView(tester);

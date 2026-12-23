@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -5,6 +7,7 @@ import 'package:prism_ui/segmented_control.dart' as prism;
 
 const _clearance = 20.0;
 const _phoneHeaderGap = _clearance - 4;
+const _maxTabWidth = 140.0;
 
 /// Starts a tab's content [_clearance] under the tabs, for a first section
 /// that passes `atTop` to add no gap of its own.
@@ -66,8 +69,6 @@ class _DetailTabsState extends State<DetailTabs> with TickerProviderStateMixin {
         : ViewScope.isMobileOf(context);
     final control = prism.SegmentedControl<int>(
       key: const ValueKey('detail-tabs'),
-      size: TonalButtonSize.section,
-      stretches: compact,
       segments: [
         for (final (index, (label, _)) in tabs.indexed) (index, label),
       ],
@@ -75,7 +76,14 @@ class _DetailTabsState extends State<DetailTabs> with TickerProviderStateMixin {
       onChanged: _select,
     );
     return Padding(
-      padding: EdgeInsets.only(top: context.contentTopPadding),
+      padding: EdgeInsets.only(
+        top: header == null
+            ? math.max(
+                context.contentTopPadding,
+                prism.segmentedControlOverhangY,
+              )
+            : context.contentTopPadding,
+      ),
       child: MediaQuery.removePadding(
         context: context,
         removeTop: true,
@@ -102,8 +110,10 @@ class _DetailTabsState extends State<DetailTabs> with TickerProviderStateMixin {
                       ? control
                       : Align(
                           alignment: AlignmentDirectional.centerStart,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: _maxTabWidth * tabs.length,
+                            ),
                             child: control,
                           ),
                         ),

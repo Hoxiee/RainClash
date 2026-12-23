@@ -1,5 +1,13 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:prism_ui/list_leading_space.dart'
+    show ListLeadingFit, ListLeadingSpace;
+import 'package:prism_ui/measure.dart' show ListRowHeightContext;
+import 'package:prism_ui/prism_list.dart' show PrismListView;
+import 'package:prism_ui/route_motion_hold.dart' show ArrivalCacheExtentBuilder;
+import 'package:prism_ui/segmented_control.dart' as prism;
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/enum/enum.dart';
@@ -8,15 +16,14 @@ import 'package:rainclash/providers/action.dart';
 import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/usage.dart';
 import 'package:rainclash/ui/icons/icons.dart';
+import 'package:rainclash/views/dashboard/style.dart';
 import 'package:rainclash/widgets/widgets.dart';
-import 'package:prism_ui/connected_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'usage_all.dart';
-import 'usage_rows.dart';
 import 'usage_detail.dart';
 import 'usage_summary.dart';
 
@@ -196,7 +203,7 @@ class _UsageViewState extends ConsumerState<UsageView>
         (selected == null
             ? usageRangeTitle(context, range)
             : usageBarName(context, range, selected));
-    final periods = ConnectedButtonBar<UsagePeriod>(
+    final periods = prism.SegmentedControl<UsagePeriod>(
       segments: [
         (UsagePeriod.day, l.usageDay),
         (UsagePeriod.week, l.usageWeek),
@@ -232,7 +239,11 @@ class _UsageViewState extends ConsumerState<UsageView>
         bars: bars,
         selected: selected,
         wide: wide,
-        onSelect: (index) => setState(() => _selected = index),
+        onSelect: (index) {
+          if (range == UsageRange(_period, _offset, _today)) {
+            setState(() => _selected = index);
+          }
+        },
         onOlder: () => _show(_period, _offset + 1),
         onNewer: _offset == 0 ? null : () => _show(_period, _offset - 1),
       ),
@@ -259,6 +270,7 @@ class _UsageViewState extends ConsumerState<UsageView>
     final loading = recorded == null || (recorded && shown == null && !_error);
     return CommonScaffold(
       title: l.trafficUsage,
+      isLoading: loading,
       body: loading
           ? const SizedBox.expand()
           : recorded && shown == null
@@ -285,6 +297,12 @@ class _UsageViewState extends ConsumerState<UsageView>
                   recording: recording,
                   wide: constraints.maxWidth >= _columnsFrom,
                 );
+                final padding =
+                    context.listInsets.page(
+                      top: context.contentTopPadding,
+                      bottom: 20 + context.bottomInset,
+                    ) +
+                    context.bodyInsets;
                 return RawGestureDetector(
                   behavior: HitTestBehavior.translucent,
                   gestures: {
@@ -300,26 +318,22 @@ class _UsageViewState extends ConsumerState<UsageView>
                                 : 1,
                           ),
                           (recognizer) {
-                            recognizer.onStart = (_) {
-                              _swipe = 0;
-                            };
+                            recognizer.onStart = (_) => _swipe = 0;
                             recognizer.onUpdate = (details) {
                               _swipe += details.delta.dx;
                             };
                             recognizer.onEnd = _swipeEnd;
-                            recognizer.onCancel = () {
-                              _swipe = 0;
-                            };
+                            recognizer.onCancel = () => _swipe = 0;
                           },
                         ),
                   },
-                  child: ListView.builder(
-                    controller: _controller,
-                    itemCount: items.length,
-                    itemBuilder: (_, index) => items[index],
-                    padding: context.listInsets.page(
-                      top: context.contentTopPadding,
-                      bottom: 20 + context.bottomInset,
+                  child: ArrivalCacheExtentBuilder(
+                    builder: (cacheExtent) => PrismListView(
+                      controller: _controller,
+                      scrollCacheExtent: cacheExtent,
+                      itemCount: items.length,
+                      itemBuilder: (_, index) => items[index],
+                      padding: padding,
                     ),
                   ),
                 );
@@ -329,8 +343,6 @@ class _UsageViewState extends ConsumerState<UsageView>
   }
 }
 
-/// A period swipe that lets a swipe toward the previous page win at the first
-/// period, so the route's drag back can follow the finger instead.
 class _PeriodSwipeRecognizer extends HorizontalDragGestureRecognizer {
   _PeriodSwipeRecognizer({required this.canGoBack, required this.backSign});
 
@@ -461,6 +473,158 @@ class _Ranking extends StatelessWidget {
           from: from,
           to: to,
         ),
+      ),
+    );
+  }
+}
+
+int usageLargest(List<UsageRank> rows) => rows.fold(
+  1,
+  (value, row) => value > row.up + row.down ? value : row.up + row.down,
+);
+
+String usageItemName(
+  BuildContext context,
+  WidgetRef ref,
+  UsageDimension dimension,
+  String name,
+) {
+  return usageShownName(
+    context.appLocalizations,
+    dimension,
+    name,
+    label: dimension == UsageDimension.app && name.isNotEmpty
+        ? ref.watch(appLabelProvider(name)).value
+        : null,
+  );
+}
+
+class UsageRankRow extends ConsumerWidget {
+  const UsageRankRow({
+    super.key,
+    required this.dimension,
+    required this.rank,
+    required this.largest,
+    this.onTap,
+  });
+
+  final UsageDimension dimension;
+  final UsageRank rank;
+  final int largest;
+  final VoidCallback? onTap;
+
+  static const _verticalPadding = 11.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final total = rank.up + rank.down;
+    final name = usageItemName(context, ref, dimension, rank.name);
+    // The names folded together have no one item to open.
+    final folded = rank.name.isEmpty && dimension != UsageDimension.app;
+    final mark = dimension == UsageDimension.app
+        ? UsageAppMark(name: rank.name, shown: name)
+        : null;
+    return DecorationListItem(
+      minVerticalPadding: _verticalPadding,
+      minHeight: mark == null
+          ? null
+          : math.max(
+              context.listRowHeight,
+              mark.visibleSize(context) + 2 * _verticalPadding,
+            ),
+      leading: mark,
+      onPressed: folded ? null : onTap,
+      title: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: folded
+                  ? TextStyle(color: context.colorScheme.onSurfaceVariant)
+                  : null,
+            ),
+          ),
+          Text(
+            dashboardTraffic(total),
+            style: context.listValueStyle.toTabular,
+          ),
+        ],
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: ClipRSuperellipse(
+          borderRadius: AppRadius.full,
+          child: SizedBox(
+            height: 4,
+            child: ColoredBox(
+              color: SurfaceLevel.inset.colorOf(context.colorScheme),
+              child: FractionallySizedBox(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: (total / largest).clamp(0.02, 1),
+                child: ColoredBox(color: context.colorScheme.primary),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class UsageAppMark extends StatelessWidget implements ListLeadingSpace {
+  const UsageAppMark({
+    super.key,
+    required this.name,
+    required this.shown,
+    this.size = 40,
+  });
+
+  final String name;
+  final String shown;
+  final double size;
+
+  static double _bodyOf(double size) =>
+      (size * _hostAppIconBody).roundToDouble();
+
+  static double get _hostAppIconBody => switch (Platform.operatingSystem) {
+    'macos' => 0.805,
+    'android' || 'windows' => 1.0,
+    _ => 0.875,
+  };
+
+  @override
+  ListLeadingFit leadingFitIn(BuildContext context) =>
+      ListLeadingFit.ink((size - _bodyOf(size)) / 2);
+
+  /// What the icon draws of its [size], without the margin it declares.
+  double visibleSize(BuildContext context) =>
+      size - 2 * leadingFitIn(context).ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = _bodyOf(size);
+    final fallback = Center(
+      child: InsetWell(
+        size: body,
+        label: shown.characters.firstOrNull?.toUpperCase() ?? '',
+        style: AppTextStyle.body.of(context, emphasized: true),
+      ),
+    );
+    if (name.isEmpty) {
+      return SizedBox.square(dimension: size, child: fallback);
+    }
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        fit: StackFit.passthrough,
+        alignment: Alignment.center,
+        children: [
+          fallback,
+          PackageIcon(packageName: name, size: body),
+        ],
       ),
     );
   }

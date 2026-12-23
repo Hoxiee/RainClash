@@ -30,5 +30,6 @@
   "usageOffDesc": "켜면 앱, 도메인, 노드별 사용량을 기록합니다. 데이터는 이 기기에만 저장됩니다",
   "usageNotRecording": "새 트래픽 기록 안 함",
   "usageNoTraffic": "아직 트래픽 없음",
-  "usageTodayNarrow": "오늘"
+  "usageTodayNarrow": "오늘",
+  "weeksAgo": "{count, plural, other{{count}주 전}}"
 }

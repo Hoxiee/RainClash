@@ -12,7 +12,7 @@ import 'package:rainclash/state.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/connected_button.dart';
+import 'package:prism_ui/segmented_control.dart' as prism;
 
 import 'connection_poller.dart';
 import 'requests_detail_pane.dart';
@@ -626,7 +626,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
               padding: EdgeInsets.symmetric(
                 horizontal: context.listInsets.margin,
               ),
-              child: ConnectedButtonBar<RequestsSegment>(
+              child: prism.SegmentedControl<RequestsSegment>(
                 segments: [
                   (RequestsSegment.connections, l.connections),
                   const (RequestsSegment.dns, 'DNS'),

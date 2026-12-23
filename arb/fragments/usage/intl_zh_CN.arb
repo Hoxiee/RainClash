@@ -30,5 +30,6 @@
   "usageOffDesc": "开启后记录应用、域名和节点的用量，数据只保存在本机",
   "usageNotRecording": "不记录新流量",
   "usageNoTraffic": "暂无流量",
-  "usageTodayNarrow": "今"
+  "usageTodayNarrow": "今",
+  "weeksAgo": "{count} 周前"
 }

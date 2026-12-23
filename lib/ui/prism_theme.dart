@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' as material;
+import 'package:prism_ui/color.dart' as prism_color;
 import 'package:prism_ui/measure.dart' as prism;
 import 'package:prism_ui/page_background.dart';
 import 'package:prism_ui/surface.dart' as prism;
 import 'package:prism_ui/theme_data.dart' as prism;
+import 'package:rainclash/ui/color.dart';
 import 'package:rainclash/ui/surface.dart' show ElevatedColorScheme;
 import 'package:rainclash/ui/tooltip.dart' show appTooltipTheme;
 
@@ -24,56 +26,61 @@ class PrismFont extends material.ThemeExtension<PrismFont> {
   PrismFont lerp(PrismFont? other, double t) => other ?? this;
 }
 
-prism.ColorScheme _prismScheme(material.ColorScheme scheme) =>
-    prism.ColorScheme(
-      brightness: scheme.brightness,
-      primary: scheme.primary,
-      onPrimary: scheme.onPrimary,
-      primaryContainer: scheme.primaryContainer,
-      onPrimaryContainer: scheme.onPrimaryContainer,
-      primaryFixed: scheme.primaryFixed,
-      primaryFixedDim: scheme.primaryFixedDim,
-      onPrimaryFixed: scheme.onPrimaryFixed,
-      onPrimaryFixedVariant: scheme.onPrimaryFixedVariant,
-      secondary: scheme.secondary,
-      onSecondary: scheme.onSecondary,
-      secondaryContainer: scheme.secondaryContainer,
-      onSecondaryContainer: scheme.onSecondaryContainer,
-      secondaryFixed: scheme.secondaryFixed,
-      secondaryFixedDim: scheme.secondaryFixedDim,
-      onSecondaryFixed: scheme.onSecondaryFixed,
-      onSecondaryFixedVariant: scheme.onSecondaryFixedVariant,
-      tertiary: scheme.tertiary,
-      onTertiary: scheme.onTertiary,
-      tertiaryContainer: scheme.tertiaryContainer,
-      onTertiaryContainer: scheme.onTertiaryContainer,
-      tertiaryFixed: scheme.tertiaryFixed,
-      tertiaryFixedDim: scheme.tertiaryFixedDim,
-      onTertiaryFixed: scheme.onTertiaryFixed,
-      onTertiaryFixedVariant: scheme.onTertiaryFixedVariant,
-      error: scheme.error,
-      onError: scheme.onError,
-      errorContainer: scheme.errorContainer,
-      onErrorContainer: scheme.onErrorContainer,
-      surface: scheme.surface,
-      onSurface: scheme.onSurface,
-      surfaceDim: scheme.surfaceDim,
-      surfaceBright: scheme.surfaceBright,
-      surfaceContainerLowest: scheme.surfaceContainerLowest,
-      surfaceContainerLow: scheme.surfaceContainerLow,
-      surfaceContainer: scheme.surfaceContainer,
-      surfaceContainerHigh: scheme.surfaceContainerHigh,
-      surfaceContainerHighest: scheme.surfaceContainerHighest,
-      onSurfaceVariant: scheme.onSurfaceVariant,
-      outline: scheme.outline,
-      outlineVariant: scheme.outlineVariant,
-      shadow: scheme.shadow,
-      scrim: scheme.scrim,
-      inverseSurface: scheme.inverseSurface,
-      onInverseSurface: scheme.onInverseSurface,
-      inversePrimary: scheme.inversePrimary,
-      surfaceTint: scheme.surfaceTint,
-    );
+prism.ColorScheme _prismScheme(
+  material.ColorScheme scheme,
+) => prism.ColorScheme(
+  brightness: scheme.brightness,
+  primary: scheme.primary,
+  onPrimary: scheme.onPrimary,
+  primaryContainer: scheme.primaryContainer,
+  onPrimaryContainer: scheme.onPrimaryContainer,
+  primaryFixed: scheme.primaryFixed,
+  secondary: scheme.secondary,
+  secondaryContainer: scheme.secondaryContainer,
+  onSecondaryContainer: scheme.onSecondaryContainer,
+  tertiary: scheme.tertiary,
+  tertiaryContainer: scheme.tertiaryContainer,
+  onTertiaryContainer: scheme.onTertiaryContainer,
+  error: scheme.error,
+  onError: scheme.onError,
+  errorContainer: scheme.errorContainer,
+  onErrorContainer: scheme.onErrorContainer,
+  surface: scheme.surface,
+  onSurface: scheme.onSurface,
+  surfaceBright: scheme.surfaceBright,
+  surfaceContainerLowest: scheme.surfaceContainerLowest,
+  surfaceContainerLow: scheme.surfaceContainerLow,
+  surfaceContainer: scheme.surfaceContainer,
+  surfaceContainerHigh: scheme.surfaceContainerHigh,
+  surfaceContainerHighest: scheme.surfaceContainerHighest,
+  onSurfaceVariant: scheme.onSurfaceVariant,
+  outline: scheme.outline,
+  outlineVariant: scheme.outlineVariant,
+  shadow: scheme.shadow,
+  scrim: scheme.scrim,
+  inverseSurface: scheme.inverseSurface,
+  onInverseSurface: scheme.onInverseSurface,
+  inversePrimary: scheme.inversePrimary,
+  glyphFills: prism_color.GlyphFills(
+    (tone) => switch (tone) {
+      prism_color.GlyphTone.connection => (scheme.primary, scheme.onPrimary),
+      prism_color.GlyphTone.data => (scheme.tertiary, scheme.onTertiary),
+      prism_color.GlyphTone.settings => (scheme.secondary, scheme.onSecondary),
+      prism_color.GlyphTone.system => (
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+      ),
+    },
+  ),
+  statusFills: prism_color.StatusFills(
+    success: scheme.success,
+    onSuccess: scheme.onSuccess,
+    warning: scheme.warning,
+    onWarning: scheme.onWarning,
+    error: scheme.error,
+    onError: scheme.onError,
+  ),
+);
 
 prism.TooltipThemeData _prismTooltipTheme(material.ThemeData theme) {
   final tooltip = appTooltipTheme(theme);

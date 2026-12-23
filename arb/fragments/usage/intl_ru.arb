@@ -30,5 +30,6 @@
   "usageOffDesc": "Включите, чтобы учитывать трафик по приложениям, доменам и узлам. Данные хранятся только на этом устройстве.",
   "usageNotRecording": "Не записывается",
   "usageNoTraffic": "Трафика пока нет",
-  "usageTodayNarrow": "Сег."
+  "usageTodayNarrow": "Сег.",
+  "weeksAgo": "{count, plural, one{{count} неделю назад} few{{count} недели назад} many{{count} недель назад} other{{count} недели назад}}"
 }

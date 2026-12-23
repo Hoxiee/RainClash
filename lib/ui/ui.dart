@@ -23,6 +23,7 @@ export 'foot_bar.dart';
 export 'form_sheet.dart';
 export 'goo.dart';
 export 'inherited.dart';
+export 'info_header.dart';
 export 'input.dart';
 export 'item_position.dart';
 export 'keep_scope.dart';

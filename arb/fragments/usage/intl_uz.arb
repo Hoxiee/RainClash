@@ -30,5 +30,6 @@
   "usageOffDesc": "Turn on to record usage by app, domain and node. The data stays on this device.",
   "usageNotRecording": "Not recording",
   "usageNoTraffic": "No traffic yet",
-  "usageTodayNarrow": "Now"
+  "usageTodayNarrow": "Now",
+  "weeksAgo": "{count, plural, =1{1 hafta oldin} other{{count} hafta oldin}}"
 }

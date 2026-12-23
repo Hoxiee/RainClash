@@ -30,5 +30,6 @@
   "usageOffDesc": "Actívalas para registrar el uso por aplicación, dominio y nodo. Los datos se quedan en este dispositivo.",
   "usageNotRecording": "Sin registrar",
   "usageNoTraffic": "Aún no hay tráfico",
-  "usageTodayNarrow": "Hoy"
+  "usageTodayNarrow": "Hoy",
+  "weeksAgo": "{count, plural, =1{hace 1 semana} other{hace {count} semanas}}"
 }

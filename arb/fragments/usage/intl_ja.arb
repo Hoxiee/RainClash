@@ -30,5 +30,6 @@
   "usageOffDesc": "オンにするとアプリ、ドメイン、ノードごとの使用量を記録します。データはこの端末にのみ保存されます",
   "usageNotRecording": "新しい通信は記録しません",
   "usageNoTraffic": "通信はまだありません",
-  "usageTodayNarrow": "今"
+  "usageTodayNarrow": "今",
+  "weeksAgo": "{count} 週間前"
 }

@@ -570,12 +570,12 @@ class ListHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final headerPadding = padding ?? listHeaderPaddingOf(context);
     return prism.ListHeader(
       title: title,
       caption: caption,
-      padding: padding ?? listHeaderPaddingOf(context),
+      padding: atTop ? headerPadding.copyWith(top: 0) : headerPadding,
       trailing: trailing,
-      atTop: atTop,
       actions: [for (final data in actions) _action(data)],
     );
   }

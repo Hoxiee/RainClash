@@ -359,11 +359,15 @@ extension ColorSchemeExtension on ColorScheme {
 
   Color get success => _toneOf(_successPalette, 40, 80);
 
+  Color get onSuccess => _toneOf(_successPalette, 100, 20);
+
   Color get successContainer => _toneOf(_successPalette, 90, 30);
 
   Color get onSuccessContainer => _toneOf(_successPalette, 30, 90);
 
   Color get warning => _toneOf(_warningPalette, 40, 80);
+
+  Color get onWarning => _toneOf(_warningPalette, 100, 20);
 
   Color get warningContainer => _toneOf(_warningPalette, 90, 30);
 

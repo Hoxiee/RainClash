@@ -1,13 +1,18 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/list.dart' show generateSliverSection;
+import 'package:prism_ui/route_motion_hold.dart'
+    show ArrivalCacheExtentBuilder, NextFrame;
+import 'package:rainclash/common/common.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/features/usage/usage_period.dart';
-import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/providers/usage.dart';
-import 'package:rainclash/views/usage/usage_rows.dart';
-import 'package:rainclash/views/usage/usage_summary.dart';
+import 'package:rainclash/views/dashboard/style.dart';
 import 'package:rainclash/widgets/widgets.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'usage.dart';
+import 'usage_bars.dart';
+import 'usage_summary.dart';
 
 Future<void> showUsageDetail(
   BuildContext context, {
@@ -32,7 +37,7 @@ Future<void> showUsageDetail(
 }
 
 String usageDimensionTitle(BuildContext context, UsageDimension dimension) {
-  final l = AppLocalizations.of(context);
+  final l = context.appLocalizations;
   return switch (dimension) {
     UsageDimension.app => l.usageApps,
     UsageDimension.domain => l.usageDomains,
@@ -61,7 +66,7 @@ class UsageDetailSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
+    final l = context.appLocalizations;
     final state = ref.watch(
       usageDetailProvider(dimension, name, range, from, to),
     );
@@ -111,12 +116,23 @@ class UsageDetailSheet extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        for (final (other, rows) in detail.parts)
-                          _part(context, other, rows),
+                        NextFrame.sliver(
+                          child: SliverMainAxisGroup(
+                            slivers: [
+                              for (final (other, rows) in detail.parts)
+                                _part(context, other, rows),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   );
-                  return CustomScrollView(slivers: [content]);
+                  return ArrivalCacheExtentBuilder(
+                    builder: (cacheExtent) => CustomScrollView(
+                      scrollCacheExtent: cacheExtent,
+                      slivers: [content],
+                    ),
+                  );
                 },
               ),
       ),
@@ -156,18 +172,14 @@ class _Head extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = usageItemName(context, ref, dimension, name);
     return DetailHeader(
-      well: (size) => dimension == UsageDimension.app
-          ? UsageAppMark(name: name, shown: shown, size: size)
-          : InsetWell(
-              size: (size * 0.72).roundToDouble(),
-              label: shown.characters.firstOrNull?.toUpperCase() ?? '',
-              style: AppTextStyle.body.of(context, emphasized: true),
-            ),
+      well: dimension == UsageDimension.app
+          ? (size) => UsageAppMark(name: name, shown: shown, size: size)
+          : null,
       title: shown,
       subtitle: RecordLabelLine(
         text: dimension == UsageDimension.app && shown != name ? name : '',
         labels: [
-          RecordLabel(label: AppLocalizations.of(context).usageShare(share)),
+          RecordLabel(label: context.appLocalizations.usageShare(share)),
         ],
       ),
     );
@@ -204,6 +216,7 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return UsageCard(
+      padding: LargeCardInsets.narrow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
@@ -212,7 +225,7 @@ class _Card extends StatelessWidget {
             sum: detail.sum,
             caption: scope,
             style: AppTextStyle.title1,
-            ringSize: 60,
+            ringSize: 70,
           ),
           if (detail.bars.isNotEmpty)
             UsageBars(

@@ -1,12 +1,13 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/connected_button.dart';
+import 'package:prism_ui/segmented_control.dart' as prism;
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/ui/ui.dart';
 import 'package:rainclash/views/dashboard/widgets/usage_today.dart';
 import 'package:rainclash/views/usage/usage.dart';
+import 'package:rainclash/views/usage/usage_all.dart';
 import 'package:rainclash/views/usage/usage_detail.dart';
 import 'package:rainclash/views/usage/usage_summary.dart';
 
@@ -65,7 +66,7 @@ void main() {
       ),
     );
     await _until(tester, () => _shows(find.text('4 KB')));
-    expect(find.text('Proxy 2 KB'), findsOneWidget);
+    expect(find.text('Today'), findsWidgets);
     expect(find.byType(UsageBar), findsNWidgets(7));
     expect(tester.takeException(), isNull);
   });
@@ -152,6 +153,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the full ranking opens as a page in the traffic sheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    await tester.runAsync(
+      () => usageDatabase.ingest(1, [
+        for (var index = 0; index < 6; index++)
+          UsageSample(
+            slot: noon.toUtc(),
+            app: 'app$index',
+            domain: 'app$index.example',
+            host: '',
+            node: 'HK',
+            direct: false,
+            up: 1024,
+            down: 1024,
+          ),
+      ]),
+    );
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showUsageSheet(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await _until(tester, () => _shows(find.text('Today')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('All apps'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(UsageView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.ensureVisible(find.text('All apps'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All apps'));
+    await _until(tester, () => _shows(find.text('app0')));
+    await tester.pumpAndSettle();
+    expect(find.byType(UsageAllView), findsOneWidget);
+    expect(
+      ModalRoute.of(tester.element(find.byType(UsageAllView))),
+      isA<PagedSheetRoute<void>>(),
+    );
+    expect(find.byType(NestedPagedSheet), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UsageAllView), findsNothing);
+    expect(find.byType(UsageView), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NestedPagedSheet), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a sideways swipe moves between periods', (tester) async {
     final now = DateTime.now();
     final noon = DateTime(now.year, now.month, now.day, 12);
@@ -160,9 +230,9 @@ void main() {
       const TestApp(wrapInProviderScope: true, child: UsageView()),
     );
     await _until(tester, () => _shows(find.text('Apps')));
-    ConnectedButtonBar<UsagePeriod> bar() =>
-        tester.widget<ConnectedButtonBar<UsagePeriod>>(
-          find.byType(ConnectedButtonBar<UsagePeriod>),
+    prism.SegmentedControl<UsagePeriod> bar() =>
+        tester.widget<prism.SegmentedControl<UsagePeriod>>(
+          find.byType(prism.SegmentedControl<UsagePeriod>),
         );
     expect(bar().value, UsagePeriod.day);
 

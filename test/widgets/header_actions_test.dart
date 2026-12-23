@@ -1,3 +1,4 @@
+import 'package:prism_ui/metrics.dart' show listLeadingGlyphInkInset;
 import 'package:rainclash/state.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/widgets/widgets.dart';
@@ -46,7 +47,9 @@ Future<void> _pumpHeader(WidgetTester tester, Widget header) async {
       child: Builder(
         builder: (context) {
           globalState.measure = Measure.of(context, 1);
-          return Material(child: header);
+          return Material(
+            child: Align(alignment: Alignment.topCenter, child: header),
+          );
         },
       ),
     ),
@@ -55,17 +58,28 @@ Future<void> _pumpHeader(WidgetTester tester, Widget header) async {
 }
 
 void main() {
-  testWidgets('a list header ends its actions at its own inset', (
+  testWidgets('a list header ends its last glyph ink at its inner inset', (
     tester,
   ) async {
     await _pumpHeader(
       tester,
       const ListHeader(title: 'Exclude SSIDs', actions: _data),
     );
-    final list = tester.getRect(find.byTooltip('Select all'));
     final context = tester.element(find.byType(ListHeader));
+    final glyph = tester.getRect(
+      find.byWidgetPredicate(
+        (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.selectAll,
+      ),
+    );
+    final ink = listLeadingGlyphInkInset * glyph.width / Glyph.size;
+    final first = tester.getRect(find.byTooltip('Delete'));
+    final second = tester.getRect(find.byTooltip('Select all'));
 
-    expect(_width - list.right, listHeaderPaddingOf(context).right);
+    expect(
+      _width - (glyph.right - ink),
+      closeTo(listHeaderPaddingOf(context).right, 0.001),
+    );
+    expect(second.left, first.right);
   });
 
   testWidgets('a header spaces its actions like an app bar', (tester) async {
@@ -82,23 +96,25 @@ void main() {
     expect(second.left - first.right, appBarActionSpace);
   });
 
-  testWidgets('a list header centers its title against its actions', (
-    tester,
-  ) async {
+  testWidgets('actions stand bare beside a list header title', (tester) async {
+    Offset titleInHeader() =>
+        tester.getTopLeft(find.text('Rules')) -
+        tester.getTopLeft(find.byType(ListHeader));
     await _pumpHeader(tester, const ListHeader(title: 'Rules'));
-    final bare = tester.getRect(find.text('Rules'));
+    final bare = titleInHeader();
+    final bareSize = tester.getSize(find.byType(ListHeader));
     await _pumpHeader(tester, const ListHeader(title: 'Rules', actions: _data));
-    final withActions = tester.getRect(find.text('Rules'));
-    final button = tester.getRect(find.byTooltip('Select all'));
-
-    // Prism trims the header's top by the actions' overhang, lifting the
-    // title so it centers against them.
-    expect(withActions.top, lessThan(bare.top));
-    expect(button.height, TonalButtonSize.section.button);
-    expect(button.center.dy, closeTo(withActions.center.dy, 1));
-    expect(
-      tester.getBottomLeft(find.byType(ListHeader)).dy - button.bottom,
-      greaterThanOrEqualTo(6),
+    final title = tester.getRect(find.text('Rules'));
+    final glyphFinder = find.byWidgetPredicate(
+      (widget) => widget is GlyphIcon && widget.glyph == AppGlyphs.delete,
     );
+    final glyph = tester.getRect(glyphFinder);
+    final context = tester.element(glyphFinder);
+
+    expect(titleInHeader(), bare);
+    expect(tester.getSize(find.byType(ListHeader)), bareSize);
+    expect(glyph.center.dy, closeTo(title.center.dy, 0.5));
+    expect(tester.widget<GlyphIcon>(glyphFinder).fill, 0);
+    expect(IconTheme.of(context).color, context.colorScheme.primary);
   });
 }

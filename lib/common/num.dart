@@ -18,6 +18,9 @@ extension NumExt on num {
 }
 
 extension DoubleExt on double {
+  /// Rounded to the nearest whole percent, not truncated.
+  String get percentText => '${(this * 100).round()}%';
+
   bool moreOrEqual(double value) {
     return this > value || (value - this).abs() < precisionErrorTolerance;
   }

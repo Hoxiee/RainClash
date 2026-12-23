@@ -1,22 +1,28 @@
 import 'dart:math' as math;
 
-import 'package:intl/intl.dart' show DateFormat;
-import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/card.dart' as prism_card;
+import 'package:prism_ui/divider.dart' show Divider;
+import 'package:prism_ui/metrics.dart' show footnoteGlyphSize;
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/enum/enum.dart';
-import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/features/usage/usage_period.dart';
 import 'package:rainclash/providers/usage.dart';
 import 'package:rainclash/ui/icons/icons.dart';
-import 'package:rainclash/ui/ui.dart';
+import 'package:rainclash/ui/percent_ring.dart';
 import 'package:rainclash/views/dashboard/style.dart';
+import 'package:rainclash/widgets/widgets.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart' show DateFormat;
+
+import 'usage_bars.dart';
 
 String usageRangeTitle(BuildContext context, UsageRange range) =>
     _usageRangeName(context, range) ?? usageRangeDates(context, range);
 
 String? _usageRangeName(BuildContext context, UsageRange range) {
-  final l = AppLocalizations.of(context);
+  final l = context.appLocalizations;
   return switch ((range.period, range.offset)) {
     (UsagePeriod.day, 0) => l.usageToday,
     (UsagePeriod.day, 1) => l.usageYesterday,
@@ -29,10 +35,10 @@ String? _usageRangeName(BuildContext context, UsageRange range) {
 }
 
 String _usageRangeAge(BuildContext context, UsageRange range) {
-  final l = AppLocalizations.of(context);
+  final l = context.appLocalizations;
   return switch (range.period) {
     UsagePeriod.day => l.daysAgo(range.offset),
-    UsagePeriod.week => l.daysAgo(range.offset * 7),
+    UsagePeriod.week => l.weeksAgo(range.offset),
     UsagePeriod.month => l.monthsAgo(range.offset),
   };
 }
@@ -42,7 +48,8 @@ String usageRangeDates(BuildContext context, UsageRange range) {
   final day = DateFormat.MMMd(locale);
   return switch (range.period) {
     UsagePeriod.day =>
-      '${day.format(range.first)} ${DateFormat.E(locale).format(range.first)}',
+      '${day.format(range.first)} '
+          '${DateFormat.E(locale).format(range.first)}',
     UsagePeriod.week =>
       '${day.format(range.first)} – ${day.format(range.last)}',
     UsagePeriod.month => DateFormat.yMMM(locale).format(range.first),
@@ -65,24 +72,17 @@ TextStyle _secondary(BuildContext context) => AppTextStyle.footnote
 
 /// A card of figures, cornered as the grouped lists under it.
 class UsageCard extends StatelessWidget {
-  const UsageCard({super.key, required this.child});
+  const UsageCard({super.key, required this.padding, required this.child});
 
+  final EdgeInsets padding;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: DashboardColors.of(context).card,
-        shape: AppShape.all(AppCorner.xl),
-      ),
-      child: SurfaceScope(
-        level: SurfaceLevel.card,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-          child: child,
-        ),
-      ),
+    return prism_card.Card(
+      shape: AppShape.all(AppCorner.listGroup),
+      padding: padding,
+      child: child,
     );
   }
 }
@@ -93,7 +93,7 @@ class UsageFigures extends StatelessWidget {
     required this.sum,
     this.caption,
     this.style = AppTextStyle.largeTitle,
-    this.ringSize = 68,
+    this.ringSize = 76,
   });
 
   final UsageSum sum;
@@ -103,7 +103,7 @@ class UsageFigures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
+    final l = context.appLocalizations;
     final total = sum.total.traffic;
     final secondary = _secondary(context);
     final caption = this.caption;
@@ -154,7 +154,7 @@ class UsageFigures extends StatelessWidget {
                         children: [
                           GlyphIcon(
                             glyph,
-                            size: AppTextStyle.footnote.size,
+                            size: footnoteGlyphSize,
                             color: secondary.color,
                           ),
                           Text(dashboardTraffic(value), style: secondary),
@@ -166,27 +166,7 @@ class UsageFigures extends StatelessWidget {
             ],
           ),
         ),
-        Semantics(
-          label: l.usageProxyShare(sum.proxyPercent),
-          child: SizedBox.square(
-            dimension: ringSize,
-            child: CustomPaint(
-              painter: UsageRingPainter(
-                share: sum.proxyPercent / 100,
-                active: context.colorScheme.primary,
-                track: DashboardColors.of(context).series2,
-              ),
-              child: Center(
-                child: Text(
-                  '${sum.proxyPercent}%',
-                  style: AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .toTabular,
-                ),
-              ),
-            ),
-          ),
-        ),
+        _UsageRing(sum: sum, size: ringSize),
       ],
     );
   }
@@ -199,128 +179,22 @@ class UsageSplit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final secondary = _secondary(context);
-    Widget tile(String label, int value, Color dot) => Expanded(
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: DashboardColors.of(context).tone,
-          shape: AppShape.all(AppCorner.md),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            spacing: 8,
-            children: [
-              DecoratedBox(
-                decoration: ShapeDecoration(color: dot, shape: AppShape.circle),
-                child: const SizedBox.square(dimension: 8),
-              ),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: secondary,
-                ),
-              ),
-              Text(
-                dashboardTraffic(value),
-                maxLines: 1,
-                style: AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .toTabular,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final l = context.appLocalizations;
     return Row(
       spacing: 10,
       children: [
-        tile(l.usageProxy, sum.proxy, context.colorScheme.primary),
-        tile(l.direct, sum.direct, DashboardColors.of(context).series2),
-      ],
-    );
-  }
-}
-
-class UsageBars extends StatelessWidget {
-  const UsageBars({
-    super.key,
-    required this.range,
-    required this.bars,
-    required this.selected,
-    required this.height,
-    this.onSelect,
-    this.wide = false,
-  });
-
-  final UsageRange range;
-  final List<UsageSum> bars;
-  final int? selected;
-  final double height;
-  final ValueChanged<int?>? onSelect;
-  final bool wide;
-
-  static double spacingOf(UsageRange range, {required bool wide}) =>
-      switch ((range.period, wide)) {
-        (UsagePeriod.week, false) => 14,
-        (UsagePeriod.week, true) => 28,
-        (_, false) => 3,
-        (_, true) => 6,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final peak = bars.fold(0, (value, bar) => math.max(value, bar.total));
-    final primary = context.colorScheme.primary;
-    final direct = DashboardColors.of(context).series2;
-    final onSelect = this.onSelect;
-    return SizedBox(
-      height: height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: spacingOf(range, wide: wide),
-        children: [
-          for (final (index, bar) in bars.indexed)
-            Expanded(
-              child: Builder(
-                builder: (context) {
-                  final alpha = selected == null || selected == index
-                      ? 1.0
-                      : 0.35;
-                  final drawn = UsageBar(
-                    sum: bar,
-                    peak: peak,
-                    height: height,
-                    maxWidth: wide ? 44 : 28,
-                    proxy: primary.withValues(alpha: alpha),
-                    direct: direct.withValues(alpha: alpha),
-                  );
-                  if (onSelect == null) {
-                    return drawn;
-                  }
-                  return Semantics(
-                    button: bar.total > 0,
-                    selected: index == selected,
-                    label:
-                        '${usageBarName(context, range, index)}, '
-                        '${dashboardTraffic(bar.total)}',
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: bar.total == 0
-                          ? null
-                          : () => onSelect(index == selected ? null : index),
-                      child: drawn,
-                    ),
-                  );
-                },
-              ),
+        for (final (label, value, color) in [
+          (l.usageProxy, sum.proxy, context.colorScheme.primary),
+          (l.direct, sum.direct, DashboardColors.of(context).series2),
+        ])
+          Expanded(
+            child: FigureCard(
+              dot: color,
+              label: label,
+              figure: dashboardTraffic(value),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -343,10 +217,13 @@ class UsageBar extends StatelessWidget {
   final double maxWidth;
   final Color proxy;
   final Color direct;
+
+  /// How much of an hour or day with no traffic is still drawn.
   final double emptyHeight;
 
   @override
   Widget build(BuildContext context) {
+    final track = DashboardColors.of(context).track;
     final total = sum.total == 0
         ? emptyHeight
         : math.max(3.0, height * sum.total / peak);
@@ -358,13 +235,13 @@ class UsageBar extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: ClipRSuperellipse(
-          borderRadius: AppRadius.full,
+          clipper: const _BarClipper(),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ColoredBox(
-                color: direct,
+                color: sum.total == 0 ? track : direct,
                 child: SizedBox(height: total - lower),
               ),
               ColoredBox(
@@ -377,6 +254,23 @@ class UsageBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A bar's corner by its width, so a thin one and a wide one keep one shape.
+double usageBarRadius(double width) =>
+    math.min(AppCorner.sm, (width / 4).roundToDouble());
+
+RSuperellipse usageBarShape(Rect rect) =>
+    AppRadius.all(usageBarRadius(rect.width)).toRSuperellipse(rect);
+
+class _BarClipper extends CustomClipper<RSuperellipse> {
+  const _BarClipper();
+
+  @override
+  RSuperellipse getClip(Size size) => usageBarShape(Offset.zero & size);
+
+  @override
+  bool shouldReclip(_BarClipper oldClipper) => false;
 }
 
 class UsageSummary extends StatelessWidget {
@@ -392,6 +286,7 @@ class UsageSummary extends StatelessWidget {
   });
 
   static const _sideWidth = 280.0;
+  static const _blockSpacing = 14.0;
 
   final UsageRange range;
   final List<UsageSum> bars;
@@ -421,29 +316,33 @@ class UsageSummary extends StatelessWidget {
       wide: wide,
     );
     return UsageCard(
+      padding: wide ? LargeCardInsets.wide : LargeCardInsets.narrow,
       child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 32,
-              children: [
-                SizedBox(
-                  width: _sideWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 20,
-                    children: [
-                      header,
-                      UsageFigures(sum: sum),
-                      UsageSplit(sum: sum),
-                    ],
+          ? IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 32,
+                children: [
+                  SizedBox(
+                    width: _sideWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        header,
+                        const SizedBox(height: _blockSpacing),
+                        UsageFigures(sum: sum),
+                        const Expanded(child: SizedBox(height: _blockSpacing)),
+                        UsageSplit(sum: sum),
+                      ],
+                    ),
                   ),
-                ),
-                Expanded(child: chart),
-              ],
+                  Expanded(child: chart),
+                ],
+              ),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
+              spacing: _blockSpacing,
               children: [
                 header,
                 UsageFigures(sum: sum),
@@ -470,7 +369,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
+    final l = context.appLocalizations;
     final selected = this.selected;
     final title = usageRangeTitle(context, range);
     final subtitle = selected != null
@@ -544,31 +443,37 @@ class _Chart extends StatelessWidget {
   final ValueChanged<int?> onSelect;
   final bool wide;
 
+  static const _peakClearance = 8.0;
+
+  static const _wideBarsHeight = 202.0;
+
   @override
   Widget build(BuildContext context) {
-    final peak = bars.fold(0, (value, bar) => math.max(value, bar.total));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          spacing: 8,
-          children: [
-            Text(
-              dashboardTraffic(peak),
-              style: AppTextStyle.caption2
-                  .of(context)
-                  .copyWith(color: context.colorScheme.onSurfaceVariant),
+        RepaintBoundary(
+          child: UsageBars(
+            range: range,
+            bars: bars,
+            selected: selected,
+            onSelect: onSelect,
+            height: wide ? _wideBarsHeight : 132,
+            wide: wide,
+            peakLabelHeight: 2 * _peakClearance,
+            peakLabel: (context, peak) => Row(
+              spacing: 8,
+              children: [
+                DefaultTextStyle(
+                  style: AppTextStyle.caption2
+                      .of(context)
+                      .copyWith(color: context.colorScheme.onSurfaceVariant),
+                  child: peak,
+                ),
+                const Expanded(child: Divider(height: 1)),
+              ],
             ),
-            const Expanded(child: Divider(height: 1)),
-          ],
-        ),
-        UsageBars(
-          range: range,
-          bars: bars,
-          selected: selected,
-          onSelect: onSelect,
-          height: wide ? 188 : 132,
-          wide: wide,
+          ),
         ),
         const SizedBox(height: 6),
         Row(
@@ -602,12 +507,13 @@ class _AxisLabel extends StatelessWidget {
       UsagePeriod.day => index % (wide ? 3 : 6) == 0 ? '$index' : '',
       UsagePeriod.week =>
         usageDay(range.dateOfBar(index)) == usageDay(DateTime.now())
-            ? AppLocalizations.of(context).usageToday
+            ? context.appLocalizations.usageToday
             : DateFormat.E(
                 Localizations.localeOf(context).toString(),
               ).format(range.dateOfBar(index)),
       UsagePeriod.month => index % (wide ? 5 : 7) == 0 ? '${index + 1}' : '',
     };
+    // Wider than its bar on purpose: only every few bars carry one.
     return SizedBox(
       height: 14,
       child: OverflowBox(
@@ -626,47 +532,153 @@ class _AxisLabel extends StatelessWidget {
   }
 }
 
-class UsageRingPainter extends CustomPainter {
-  const UsageRingPainter({
-    required this.share,
-    required this.active,
-    required this.track,
-  });
+class _UsageRing extends StatefulWidget {
+  const _UsageRing({required this.sum, required this.size});
 
-  static const _stroke = 7.0;
-
-  final double share;
-  final Color active;
-  final Color track;
+  final UsageSum sum;
+  final double size;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final radius = (size.shortestSide - _stroke) / 2;
-    final circle = Rect.fromCircle(
-      center: size.center(Offset.zero),
-      radius: radius,
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke
-      ..strokeCap = StrokeCap.round;
-    final full = share >= 1;
-    canvas.drawOval(circle, paint..color = full ? active : track);
-    if (!full && share > 0) {
-      final cap = _stroke / 2 / radius;
-      canvas.drawArc(
-        circle,
-        cap - math.pi / 2,
-        math.max(0.001, 2 * math.pi * share - 2 * cap),
-        false,
-        paint..color = active,
-      );
+  State<_UsageRing> createState() => _UsageRingState();
+}
+
+class _UsageRingState extends State<_UsageRing>
+    with SingleTickerProviderStateMixin {
+  static final _blendSpring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 576,
+    ratio: 1,
+  );
+
+  late final Ticker _ticker = createTicker(_tick);
+  final _time = ValueNotifier<double>(0);
+  late final UsageSpring _value = UsageSpring(_targetValue, clamp01: true);
+  late final UsageSpring _emptyBlend = UsageSpring(_targetEmpty, clamp01: true);
+  double _origin = 0;
+
+  bool get _isEmpty => widget.sum.total == 0;
+  double get _targetValue => _isEmpty ? 0 : widget.sum.proxyPercent / 100;
+  double get _targetEmpty => _isEmpty ? 1 : 0;
+
+  void _tick(Duration elapsed) {
+    final t = _origin + elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final done =
+        _value.isDone(t, tolerance: 0.001) &&
+        _emptyBlend.isDone(t, tolerance: 0.005);
+    if (done) {
+      _ticker.stop();
+      _value.snap(_value.target, t);
+      _emptyBlend.snap(_emptyBlend.target, t);
+    }
+    _time.value = t;
+  }
+
+  void _snap() {
+    _ticker.stop();
+    final t = _time.value;
+    _value.snap(_targetValue, t);
+    _emptyBlend.snap(_targetEmpty, t);
+  }
+
+  void _retarget() {
+    final target = _targetValue;
+    final targetEmpty = _targetEmpty;
+    if ((_value.target - target).abs() <= 1e-6 &&
+        (_emptyBlend.target - targetEmpty).abs() <= 1e-6) {
+      return;
+    }
+    final t = _time.value;
+    final delay = !_ticker.isActive
+        ? usageRingStagger.inMicroseconds / Duration.microsecondsPerSecond
+        : 0.0;
+    _value.retarget(target, t, usageSpring, delay: delay);
+    _emptyBlend.retarget(targetEmpty, t, _blendSpring, delay: delay);
+    if (!_ticker.isActive) {
+      _origin = t;
+      _ticker.start();
     }
   }
 
   @override
-  bool shouldRepaint(UsageRingPainter oldDelegate) =>
-      oldDelegate.share != share ||
-      oldDelegate.active != active ||
-      oldDelegate.track != track;
+  void didUpdateWidget(_UsageRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sum == widget.sum) return;
+    if (context.disableAnimations) {
+      _snap();
+    } else {
+      _retarget();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    final colors = DashboardColors.of(context);
+    final on = context.colorScheme.primary;
+    final emptyTarget = _isEmpty;
+    if (context.disableAnimations && _ticker.isActive) {
+      _snap();
+    }
+    return Semantics(
+      label: emptyTarget
+          ? l.usageNoTraffic
+          : l.usageProxyShare(widget.sum.proxyPercent),
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: RepaintBoundary(
+          child: ValueListenableBuilder<double>(
+            valueListenable: _time,
+            builder: (context, t, _) {
+              final value = _value.valueAt(t).clamp(0.0, 1.0);
+              final emptyMix = _emptyBlend.valueAt(t).clamp(0.0, 1.0);
+              final off = Color.lerp(colors.series2, colors.track, emptyMix)!;
+              final showDash = emptyTarget && value < 0.005;
+              return CustomPaint(
+                painter: PercentRingPainter(
+                  value: value,
+                  strokeScale: 1.12,
+                  on: on,
+                  off: off,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(widget.size * 0.22),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          showDash ? '—' : value.percentText,
+                          style: AppTextStyle.headline
+                              .of(context, emphasized: true)
+                              .toTabular,
+                        ),
+                        if (!showDash)
+                          Text(
+                            l.usageProxy,
+                            style: AppTextStyle.caption2
+                                .of(context)
+                                .copyWith(
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
 }

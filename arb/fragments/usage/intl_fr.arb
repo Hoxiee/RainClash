@@ -30,5 +30,6 @@
   "usageOffDesc": "Activez-les pour suivre l’utilisation par application, domaine et nœud. Les données restent sur cet appareil.",
   "usageNotRecording": "Aucun enregistrement",
   "usageNoTraffic": "Pas encore de trafic",
-  "usageTodayNarrow": "Auj."
+  "usageTodayNarrow": "Auj.",
+  "weeksAgo": "{count, plural, =1{il y a 1 semaine} other{il y a {count} semaines}}"
 }
