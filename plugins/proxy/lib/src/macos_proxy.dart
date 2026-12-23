@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'proxy_command.dart';
+import 'proxy_failure.dart';
 
 class MacosProxy {
   final ProxyCommandRunner _commandRunner;
@@ -9,8 +11,15 @@ class MacosProxy {
     : _commandRunner = commandRunner;
 
   Future<bool> start(int port, List<String> bypassDomain) async {
+    return await startDetailed(port, bypassDomain) == null;
+  }
+
+  Future<ProxyFailure?> startDetailed(
+    int port,
+    List<String> bypassDomain,
+  ) async {
     final services = await _networkServices();
-    return _commandRunner.run(
+    return _commandRunner.runDetailed(
       services.expand(
         (service) => MacosProxyCommands.buildStart(service, port, bypassDomain),
       ),
@@ -18,8 +27,14 @@ class MacosProxy {
   }
 
   Future<bool> stop() async {
+    return await stopDetailed() == null;
+  }
+
+  Future<ProxyFailure?> stopDetailed() async {
     final services = await _networkServices();
-    return _commandRunner.run(services.expand(MacosProxyCommands.buildStop));
+    return _commandRunner.runDetailed(
+      services.expand(MacosProxyCommands.buildStop),
+    );
   }
 
   Future<List<String>> _networkServices() async {
@@ -30,10 +45,22 @@ class MacosProxy {
       if (result.exitCode != 0) {
         return [];
       }
-      return MacosProxyCommands.parseNetworkServices(result.stdout.toString());
+      return MacosProxyCommands.parseNetworkServices(
+        _stdoutText(result.stdout),
+      );
     } on ProcessException {
       return [];
     }
+  }
+
+  static String _stdoutText(Object? stdout) {
+    if (stdout is String) {
+      return stdout;
+    }
+    if (stdout is List<int>) {
+      return utf8.decode(stdout, allowMalformed: true);
+    }
+    return '$stdout';
   }
 }
 

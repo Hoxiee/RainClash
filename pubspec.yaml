@@ -136,6 +136,7 @@ flutter:
       platforms: [ windows ]
   shaders:
     - shaders/liquid_glass.frag
+    - shaders/flag_globe.frag
   fonts:
     - family: JetBrainsMono
       fonts:

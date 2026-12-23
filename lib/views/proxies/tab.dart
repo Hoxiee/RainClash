@@ -8,8 +8,11 @@ import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/views/chains/band.dart';
 import 'package:rainclash/views/chains/state.dart';
+import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/sliver_refresh.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
@@ -291,6 +294,15 @@ class ProxyGroupView extends ConsumerWidget {
     );
     final labelled = proxyBandsLabelled(bands);
     final showHint = ref.watch(chainHintGroupProvider) == group.name;
+    final mobile = ViewScope.isMobileOf(context);
+    final busy =
+        mobile &&
+        ref.watch(
+          delayTestingGroupsProvider.select(
+            (busy) => busy.contains(group.name),
+          ),
+        );
+    final appLocalizations = context.appLocalizations;
     final delegate = SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: columns,
       mainAxisSpacing: proxyGridSpacing,
@@ -325,39 +337,48 @@ class ProxyGroupView extends ConsumerWidget {
     return CommonScrollBar(
       controller: controller,
       thumbVisibility: true,
-      child: CustomScrollView(
+      child: RefreshScrollView(
+        glyph: AppGlyphs.bolt,
+        label: appLocalizations.delayTest,
+        refreshingLabel: appLocalizations.testingDelay,
+        refreshing: busy,
+        onRefresh: mobile
+            ? () {
+                HapticFeedback.selectionClick();
+                return ref
+                    .read(proxiesActionProvider.notifier)
+                    .delayTestPageGroup(group.name);
+              }
+            : null,
+        semanticChildCount: group.all.length,
         key: _getPageStorageKey(ref),
         controller: controller,
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              bottom: 16 + context.bottomInset,
-            ),
-            sliver: SliverMainAxisGroup(
-              slivers: [
-                if (showHint) const SliverToBoxAdapter(child: ChainHintCard()),
-                for (final (index, (:band, :proxies)) in bands.indexed) ...[
-                  if (labelled)
-                    SliverPadding(
-                      padding: EdgeInsets.only(
-                        top: index == 0 ? 0 : proxyGridSpacing,
-                      ),
-                      sliver: SliverToBoxAdapter(
-                        child: ProxyBandLabel(
-                          band: band,
-                          proxies: proxies,
-                          testUrl: group.testUrl,
-                        ),
-                      ),
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          bottom: 16 + context.bottomInset,
+        ),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            if (showHint) const SliverToBoxAdapter(child: ChainHintCard()),
+            for (final (index, (:band, :proxies)) in bands.indexed) ...[
+              if (labelled)
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    top: index == 0 ? 0 : proxyGridSpacing,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: ProxyBandLabel(
+                      band: band,
+                      proxies: proxies,
+                      testUrl: group.testUrl,
                     ),
-                  grid(proxies),
-                ],
-              ],
-            ),
-          ),
-        ],
+                  ),
+                ),
+              grid(proxies),
+            ],
+          ],
+        ),
       ),
     );
   }

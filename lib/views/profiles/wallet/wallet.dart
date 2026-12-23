@@ -5,6 +5,8 @@ import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/sliver_refresh.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'pass.dart';
@@ -16,11 +18,17 @@ class ProfilesWallet extends ConsumerStatefulWidget {
     required this.profiles,
     required this.currentProfileId,
     required this.spacing,
+    this.onRefresh,
+    this.refreshing = false,
+    this.bounces = false,
   });
 
   final List<Profile> profiles;
   final int? currentProfileId;
   final double spacing;
+  final Future<void> Function()? onRefresh;
+  final bool refreshing;
+  final bool bounces;
 
   @override
   ConsumerState<ProfilesWallet> createState() => _ProfilesWalletState();
@@ -107,13 +115,23 @@ class _ProfilesWalletState extends ConsumerState<ProfilesWallet> {
         final wide =
             width - _horizontalPadding * 2 >=
             _passWidth + widget.spacing * 2 + cardsMinWidth;
-        return SingleChildScrollView(
+        final appLocalizations = context.appLocalizations;
+        return RefreshScrollView(
           key: profilesStoreKey,
           controller: _controller,
           padding: _padding,
-          child: wide
-              ? _wideBody(pass, others)
-              : _narrowBody(context, pass, others),
+          semanticChildCount: widget.profiles.length,
+          bounces: widget.bounces,
+          label: appLocalizations.update,
+          refreshingLabel: appLocalizations.updatingProfiles,
+          onArmed: HapticFeedback.selectionClick,
+          onRefresh: widget.onRefresh,
+          refreshing: widget.refreshing,
+          sliver: SliverToBoxAdapter(
+            child: wide
+                ? _wideBody(pass, others)
+                : _narrowBody(context, pass, others),
+          ),
         );
       },
     );

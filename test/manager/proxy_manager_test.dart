@@ -13,6 +13,10 @@ import 'package:proxy/proxy.dart' as proxy_plugin;
 import '../helpers/test_app.dart';
 
 class _RecordingProxy implements proxy_plugin.Proxy {
+  static const _failure = proxy_plugin.ProxyFailure(
+    'native could not apply it',
+  );
+
   final calls = <String>[];
 
   @override
@@ -20,14 +24,25 @@ class _RecordingProxy implements proxy_plugin.Proxy {
     int port, [
     List<String> bypassDomain = const [],
   ]) async {
-    calls.add('start $port');
-    return false;
+    return await startProxyDetailed(port, bypassDomain) == null;
   }
 
   @override
-  Future<bool> stopProxy() async {
+  Future<proxy_plugin.ProxyFailure?> startProxyDetailed(
+    int port, [
+    List<String> bypassDomain = const [],
+  ]) async {
+    calls.add('start $port');
+    return _failure;
+  }
+
+  @override
+  Future<bool> stopProxy() async => await stopProxyDetailed() == null;
+
+  @override
+  Future<proxy_plugin.ProxyFailure?> stopProxyDetailed() async {
     calls.add('stop');
-    return false;
+    return _failure;
   }
 }
 

@@ -53,14 +53,25 @@ class _FakeProxy implements Proxy {
     int port, [
     List<String> bypassDomain = const [],
   ]) async {
-    calls.add('start $port');
-    return true;
+    return await startProxyDetailed(port, bypassDomain) == null;
   }
 
   @override
-  Future<bool> stopProxy() async {
+  Future<ProxyFailure?> startProxyDetailed(
+    int port, [
+    List<String> bypassDomain = const [],
+  ]) async {
+    calls.add('start $port');
+    return null;
+  }
+
+  @override
+  Future<bool> stopProxy() async => await stopProxyDetailed() == null;
+
+  @override
+  Future<ProxyFailure?> stopProxyDetailed() async {
     calls.add('stop');
-    return true;
+    return null;
   }
 }
 

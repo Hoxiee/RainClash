@@ -30,7 +30,7 @@ import 'package:rainclash/subscriptions/metadata/provider_power_labels.dart';
 import 'package:rainclash/providers/service_status.dart';
 import 'package:rainclash/subscriptions/provider_settings.dart';
 import 'package:rainclash/views/dashboard/dashboard.dart';
-import 'package:rainclash/views/dashboard/simple/flag.dart';
+import 'package:rainclash/views/dashboard/widgets/exit_flag_globe.dart';
 import 'package:rainclash/views/dashboard/simple/home.dart';
 import 'package:rainclash/views/dashboard/simple/location_card.dart';
 import 'package:rainclash/views/dashboard/simple/mode_card.dart';
@@ -54,11 +54,15 @@ import '../doctor/doctor_fakes.dart';
 class _MockCore extends Mock implements CoreHandlerInterface {}
 
 class _FixedIps extends OutboundIpProbe {
+  _FixedIps([this._countryCode = 'DE']);
+
+  String _countryCode;
+
   @override
-  RoutedProbeState<String, IpInfo> build() => const RoutedProbeState({
+  RoutedProbeState<String, IpInfo> build() => RoutedProbeState({
     routedOutbound: ProbeEntry(
       phase: ProbePhase.fresh,
-      value: IpInfo(ip: _exitIp, countryCode: 'DE'),
+      value: IpInfo(ip: _exitIp, countryCode: _countryCode),
     ),
   });
 
@@ -67,6 +71,16 @@ class _FixedIps extends OutboundIpProbe {
 
   @override
   void unwatch(String target) {}
+
+  void moveTo(String countryCode) {
+    _countryCode = countryCode;
+    state = RoutedProbeState({
+      routedOutbound: ProbeEntry(
+        phase: ProbePhase.fresh,
+        value: IpInfo(ip: _exitIp, countryCode: countryCode),
+      ),
+    });
+  }
 }
 
 const _exitIp = '198.51.100.7';
@@ -1103,13 +1117,88 @@ void main() {
       find.descendant(
         of: card,
         matching: find.byWidgetPredicate(
-          (widget) => widget is ShapeFlag && widget.code == 'de',
+          (widget) => widget is CountryFlagGlobe && widget.code == 'de',
         ),
       ),
       findsOneWidget,
     );
     expect(find.descendant(of: card, matching: find.text('Germany')), findsOne);
     expect(find.descendant(of: card, matching: find.text('+1')), findsOne);
+  });
+
+  testWidgets('turns the location flag when the exit country changes', (
+    tester,
+  ) async {
+    const group = Group(
+      type: GroupType.Selector,
+      name: 'Proxy',
+      now: '🇩🇪 Germany ⚡',
+      all: [
+        Proxy(name: '🇩🇪 Germany ⚡', type: 'vless'),
+        Proxy(name: '🇳🇱 Netherlands', type: 'vless'),
+      ],
+    );
+    useContainer(
+      overrides: [
+        groupsProvider.overrideWithBuild((_, _) => [group]),
+        visibleGroupsStateProvider.overrideWithValue(
+          const GroupsState(value: [group]),
+        ),
+        outboundIpProbeProvider.overrideWith(_FixedIps.new),
+      ],
+    );
+    container.read(runTimeProvider.notifier).value = 1;
+    chooseSimple();
+    await pumpPage(tester);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+
+    final card = find.byType(LocationCard);
+    final ips = container.read(outboundIpProbeProvider.notifier) as _FixedIps;
+    Finder flag(String code) => find.descendant(
+      of: card,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CountryFlagGlobe && widget.code?.toLowerCase() == code,
+      ),
+    );
+    Finder globe() => find.descendant(
+      of: card,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is FlagGlobePainter,
+      ),
+    );
+    double turned() =>
+        (tester.widget<CustomPaint>(globe()).painter! as FlagGlobePainter)
+            .progress
+            .value;
+
+    expect(flag('de'), findsOneWidget);
+    expect(globe(), findsNothing);
+
+    ips.moveTo('FR');
+    await tester.pump();
+    for (var i = 0; i < 100 && globe().evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(globe(), findsOneWidget);
+    expect(flag('fr'), findsOneWidget);
+    expect(turned(), 0);
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(turned(), inExclusiveRange(0, 1));
+
+    await tester.pump(GlobeMotion.duration);
+    await tester.pump();
+    expect(globe(), findsNothing);
+    expect(flag('fr'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the location card masks the exit IP when IP hiding is on', (

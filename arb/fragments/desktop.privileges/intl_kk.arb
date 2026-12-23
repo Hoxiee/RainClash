@@ -40,5 +40,6 @@
   "desktopTunDefaultRouteConflict": "Басқа туннельдің ({adapter}) әдепкі маршруты ({route}) TUN жұмысына кедергі келтіруі мүмкін.",
   "desktopTunSplitDefaultConflict": "Басқа туннельдің ({adapter}) бөлінген әдепкі маршруты ({route}) TUN жұмысына кедергі келтіруі мүмкін.",
   "desktopTunFakeIpConflict": "Басқа туннельдің ({adapter}) маршруты ({route}) профильдің fake-IP ауқымымен қабаттасады.",
-  "tunSetupOpenNetworkSettings": "Желі параметрлерін ашу"
+  "tunSetupOpenNetworkSettings": "Желі параметрлерін ашу",
+  "systemProxyFailed": "Жүйелік проксиді орнату сәтсіз аяқталды: {reason}"
 }

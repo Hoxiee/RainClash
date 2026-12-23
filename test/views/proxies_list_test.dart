@@ -1,17 +1,33 @@
+import 'dart:async';
+
+import 'package:rainclash/common/common.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/state.dart';
 import 'package:rainclash/ui/context.dart';
+import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/views/proxies/card.dart';
 import 'package:rainclash/views/proxies/list.dart';
 import 'package:rainclash/views/views.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/sliver_refresh.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
+
+class _RecordingProxiesAction extends ProxiesAction {
+  final testedGroups = <List<String>>[];
+  final Completer<void> pending = Completer<void>();
+
+  @override
+  Future<void> delayTestGroups(List<Group> groups) async {
+    testedGroups.add([for (final group in groups) group.name]);
+    await pending.future;
+  }
+}
 
 void main() {
   testWidgets('the list scrolls its rows under the bar, pinning the header '
@@ -153,6 +169,94 @@ void main() {
     );
     expect(tester.getRect(far).top, tester.element(far).contentTopPadding);
     expect(find.text('G0', skipOffstage: false), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the default list style tests groups by pulling on mobile', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final profile = Profile.normal().copyWith(
+      currentGroupName: 'Selector',
+      selectedMap: {'Selector': 'Proxy 1'},
+      unfoldSet: {'Selector'},
+    );
+    final group = Group(
+      name: 'Selector',
+      type: GroupType.Selector,
+      hidden: false,
+      now: 'Proxy 1',
+      all: List.generate(
+        40,
+        (index) => Proxy(name: 'Proxy $index', type: 'Direct'),
+      ),
+    );
+    final action = _RecordingProxiesAction();
+    final container = ProviderContainer(
+      overrides: [
+        profilesProvider.overrideWith(() => TestProfiles([profile])),
+        currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
+        currentGroupsStateProvider.overrideWithValue(
+          GroupsState(value: [group]),
+        ),
+        groupsProvider.overrideWithValue([group]),
+        proxiesActionProvider.overrideWith(() => action),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+    container
+        .read(viewSizeProvider.notifier)
+        .update((_) => const Size(500, 1000));
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ProxiesView()),
+      ),
+    );
+    await tester.pump();
+
+    expect(container.read(proxiesStyleSettingProvider).type, ProxiesType.list);
+    final refresh = find.byKey(proxiesListStoreKey);
+    expect(refresh, findsOneWidget);
+    final widget = tester.widget<RefreshScrollView>(refresh);
+    expect(widget.glyph, AppGlyphs.bolt);
+    expect(widget.label, 'Delay test');
+    expect(widget.refreshingLabel, 'Testing latency');
+    expect(widget.onRefresh, isNotNull);
+    final sliverRefresh = find.byType(SliverRefresh, skipOffstage: false);
+    expect(sliverRefresh, findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(ProxyCard).first),
+    );
+    for (var i = 0; i < 40; i++) {
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(action.testedGroups, [
+      ['Selector'],
+    ]);
+    final indicator = find.descendant(
+      of: sliverRefresh,
+      matching: find.byType(CustomPaint),
+    );
+    expect(indicator, findsOneWidget);
+
+    action.pending.complete();
+    await tester.pumpAndSettle();
+
+    expect(indicator, findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

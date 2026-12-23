@@ -23,6 +23,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'card.dart';
+import 'exit_flag_globe.dart';
 
 const _builtinOutbounds = {'DIRECT', 'REJECT', 'REJECT-DROP', 'PASS'};
 
@@ -458,10 +459,8 @@ class _IpChips extends StatelessWidget {
   }
 }
 
-const _spinPeriod = Duration(milliseconds: 1500);
-
-/// The exit's country on a clover that checks the exit again when tapped and
-/// turns while it is being checked.
+/// The exit's country flag, which checks the exit again when tapped and
+/// turns on a sphere when the country changes.
 class _CountryBadge extends StatefulWidget {
   const _CountryBadge({
     required this.countryCode,
@@ -481,46 +480,9 @@ class _CountryBadge extends StatefulWidget {
   State<_CountryBadge> createState() => _CountryBadgeState();
 }
 
-class _CountryBadgeState extends State<_CountryBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _turns = AnimationController(
-    vsync: this,
-    duration: _spinPeriod,
-  );
+class _CountryBadgeState extends State<_CountryBadge> {
   var _hovered = false;
   var _focused = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _spin();
-  }
-
-  @override
-  void didUpdateWidget(_CountryBadge oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.checking != widget.checking) {
-      _spin();
-    }
-  }
-
-  @override
-  void dispose() {
-    _turns.dispose();
-    super.dispose();
-  }
-
-  void _spin() {
-    if (context.disableAnimations) {
-      _turns.value = 0;
-    } else if (widget.checking) {
-      _turns.repeat();
-    } else {
-      // A clover looks the same every quarter turn, so it stops on the next.
-      final rest = (_turns.value * 4).ceil() / 4;
-      _turns.animateTo(rest, duration: _spinPeriod * (rest - _turns.value));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -530,12 +492,10 @@ class _CountryBadgeState extends State<_CountryBadge>
         : colorScheme.onSurfaceVariant;
     final enabled = !widget.checking;
     final size = widget.size;
-    final code = widget.countryCode;
     final tooltip = context.appLocalizations.retry;
-    final color = Color.alphaBlend(
-      foreground.withValues(alpha: enabled && _hovered ? 0.08 : 0),
-      DashboardColors.of(context).tone2,
-    );
+    final unknown = _UnknownCountry(size: size, color: foreground);
+    // ActivityIndicator's 4 wide ring fills 20/24 of it; the 2 clears the flag.
+    final ringSize = (size / 2 + 2 + 4) * 2 * 24 / 20;
     return Tooltip(
       message: tooltip,
       child: Semantics(
@@ -550,34 +510,68 @@ class _CountryBadgeState extends State<_CountryBadge>
           splashFactory: NoSplash.splashFactory,
           child: ElasticPress(
             enabled: enabled,
-            child: AnimatedBuilder(
-              animation: _turns,
-              builder: (_, child) => ShapeBadge(
-                shape: MaterialShapes.clover4Leaf,
-                color: color,
-                size: size,
-                rotation: _turns.value * 2 * math.pi,
-                ring: _focused ? focusRingSide(colorScheme) : null,
-                child: child,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: ShapeDecoration(
+                color: foreground.withValues(
+                  alpha: enabled && _hovered ? 0.08 : 0,
+                ),
+                shape: AppShape.circle.copyWith(
+                  side: _focused ? focusRingSide(colorScheme) : BorderSide.none,
+                ),
               ),
-              child: code == null || code.isEmpty
-                  ? GlyphIcon(
-                      AppGlyphs.proxies,
-                      size: size * 0.42,
-                      color: foreground,
-                    )
-                  : Text(
-                      code.toUpperCase(),
-                      maxLines: 1,
-                      style: AppTextStyle.footnote
-                          .of(context, emphasized: true)
-                          .copyWith(
-                            color: foreground,
-                            letterSpacing: 0.04 * AppTextStyle.footnote.size,
-                          ),
+              child: SizedBox.square(
+                dimension: size,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: CountryFlagGlobe(
+                        code: widget.countryCode,
+                        size: size,
+                        fallback: unknown,
+                        placeholder: SkeletonPill(width: size, height: size),
+                      ),
                     ),
+                    Positioned.fill(
+                      child: OverflowBox(
+                        maxWidth: ringSize,
+                        maxHeight: ringSize,
+                        child: FadeBox(
+                          child: widget.checking
+                              ? CommonCircleLoading(size: ringSize)
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnknownCountry extends StatelessWidget {
+  const _UnknownCountry({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: DashboardColors.of(context).tone2,
+        shape: AppShape.circle,
+      ),
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: GlyphIcon(AppGlyphs.proxies, size: size * 0.42, color: color),
         ),
       ),
     );

@@ -1,9 +1,8 @@
+import 'dart:async';
+
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
-import 'package:rainclash/providers/app.dart';
-import 'package:rainclash/providers/config.dart';
-import 'package:rainclash/providers/database.dart';
-import 'package:rainclash/providers/state.dart';
+import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/state.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
@@ -13,12 +12,34 @@ import 'package:rainclash/views/proxies/group_tabs.dart';
 import 'package:rainclash/views/proxies/proxies.dart';
 import 'package:rainclash/views/proxies/tab.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/sliver_refresh.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/glyph_finders.dart';
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
+
+class _RecordingProxiesAction extends ProxiesAction {
+  final tested = <String>[];
+  Completer<void>? pending;
+
+  @override
+  Future<void> delayTestPageGroup(
+    String groupName, {
+    bool matchSearch = true,
+  }) async {
+    tested.add(groupName);
+    final testing = ref.read(delayTestingGroupsProvider.notifier);
+    testing.start(groupName);
+    try {
+      await pending?.future;
+    } finally {
+      testing.stop(groupName);
+    }
+  }
+}
 
 final _tabStateProvider = NotifierProvider<_TabStateNotifier, ProxiesTabState>(
   _TabStateNotifier.new,
@@ -34,9 +55,11 @@ class _TabStateNotifier extends Notifier<ProxiesTabState> {
 void main() {
   late ProviderContainer globalContainer;
   late ProviderSubscription<Profile?> currentProfileSubscription;
+  late _RecordingProxiesAction proxiesAction;
 
   setUp(() {
     final profile = Profile.normal().copyWith(currentGroupName: 'B');
+    proxiesAction = _RecordingProxiesAction();
     globalContainer = ProviderContainer(
       overrides: [
         currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
@@ -47,6 +70,7 @@ void main() {
         proxiesTabStateProvider.overrideWith(
           (ref) => ref.watch(_tabStateProvider),
         ),
+        proxiesActionProvider.overrideWith(() => proxiesAction),
       ],
     );
     globalState.container = globalContainer;
@@ -522,6 +546,105 @@ void main() {
     }
     expect(key.currentState?.currentGroup?.name, 'B');
     expect(isTabSelected(tester, 'B'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop tabs do not pull', (tester) async {
+    tester.view.physicalSize = const Size(1400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    globalContainer.read(viewSizeProvider.notifier).value = const Size(
+      1400,
+      800,
+    );
+    await pumpTabView(tester);
+    await tester.pump();
+
+    final refresh = find
+        .descendant(
+          of: find.byType(ProxyGroupView),
+          matching: find.byType(RefreshScrollView),
+        )
+        .first;
+    final widget = tester.widget<RefreshScrollView>(refresh);
+    expect(widget.onRefresh, isNull);
+    expect(widget.glyph, AppGlyphs.bolt);
+    expect(find.byType(SliverRefresh, skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('mobile pull tests the current group and holds the bolt', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    globalContainer.read(viewSizeProvider.notifier).value = const Size(
+      390,
+      800,
+    );
+    final pending = Completer<void>();
+    proxiesAction.pending = pending;
+    await pumpTabView(tester);
+    await tester.pump();
+
+    final refresh = find
+        .descendant(
+          of: find.byType(ProxyGroupView),
+          matching: find.byType(RefreshScrollView),
+        )
+        .hitTestable()
+        .first;
+    final widget = tester.widget<RefreshScrollView>(refresh);
+    expect(widget.glyph, AppGlyphs.bolt);
+    expect(widget.label, 'Delay test');
+    expect(widget.refreshingLabel, 'Testing latency');
+    expect(widget.onRefresh, isNotNull);
+    final sliverRefresh = find.byType(SliverRefresh, skipOffstage: false);
+    expect(sliverRefresh, findsOneWidget);
+
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var clicks = 0;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate' &&
+          call.arguments == 'HapticFeedbackType.selectionClick') {
+        clicks++;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final gesture = await tester.startGesture(tester.getCenter(refresh));
+    for (var i = 0; i < 40; i++) {
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(proxiesAction.tested, ['B']);
+    expect(clicks, 1);
+    final indicator = find.descendant(
+      of: sliverRefresh,
+      matching: find.byType(CustomPaint),
+    );
+    expect(indicator, findsOneWidget);
+    expect(
+      tester.getSemantics(indicator),
+      isSemantics(label: 'Testing latency', isLiveRegion: true),
+    );
+    expect(globalContainer.read(delayTestingGroupsProvider), {'B'});
+
+    pending.complete();
+    await tester.pumpAndSettle();
+
+    expect(globalContainer.read(delayTestingGroupsProvider), isEmpty);
+    expect(indicator, findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -13,9 +13,11 @@ import 'package:rainclash/views/chains/state.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/common_button.dart' as prism;
+import 'package:prism_ui/sliver_refresh.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card.dart';
@@ -178,6 +180,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final mobile = ViewScope.isMobileOf(context);
     return Consumer(
       builder: (_, ref, _) {
         final groups = ref.watch(
@@ -248,57 +251,65 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
                 onChange: _handleChange,
                 onScrollToSelected: _scrollToGroupSelected,
               );
+              final content = groupColumns == 1
+                  ? SliverMainAxisGroup(
+                      slivers: groups.map(buildGroup).toList(),
+                    )
+                  : SliverCrossAxisGroup(
+                      slivers: [
+                        for (
+                          var column = 0;
+                          column < groupColumns;
+                          column++
+                        ) ...[
+                          if (column > 0)
+                            SliverConstrainedCrossAxis(
+                              maxExtent: gap,
+                              sliver: const SliverToBoxAdapter(),
+                            ),
+                          SliverCrossAxisExpanded(
+                            flex: 1,
+                            sliver: SliverMainAxisGroup(
+                              slivers: [
+                                for (
+                                  var index = column;
+                                  index < groups.length;
+                                  index += groupColumns
+                                )
+                                  buildGroup(groups[index]),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
               return CommonScrollBar(
                 controller: _controller,
                 thumbVisibility: true,
-                child: CustomScrollView(
-                  key: proxiesListStoreKey,
-                  controller: _controller,
-                  slivers: [
-                    PinnedHeaderSliver(
-                      child: SizedBox(height: context.contentTopPadding),
+                child: Padding(
+                  padding: EdgeInsets.only(top: context.contentTopPadding),
+                  child: RefreshScrollView(
+                    key: proxiesListStoreKey,
+                    controller: _controller,
+                    glyph: AppGlyphs.bolt,
+                    label: appLocalizations.delayTest,
+                    refreshingLabel: appLocalizations.testingDelay,
+                    onRefresh: mobile && groups.isNotEmpty
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            return ref
+                                .read(proxiesActionProvider.notifier)
+                                .delayTestGroups(groups);
+                          }
+                        : null,
+                    padding: EdgeInsets.only(
+                      left: _groupInset,
+                      right: _groupInset,
+                      bottom: 16 + context.bottomInset,
                     ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _groupInset,
-                      ),
-                      sliver: groupColumns == 1
-                          ? SliverMainAxisGroup(
-                              slivers: groups.map(buildGroup).toList(),
-                            )
-                          : SliverCrossAxisGroup(
-                              slivers: [
-                                for (
-                                  var column = 0;
-                                  column < groupColumns;
-                                  column++
-                                ) ...[
-                                  if (column > 0)
-                                    SliverConstrainedCrossAxis(
-                                      maxExtent: gap,
-                                      sliver: const SliverToBoxAdapter(),
-                                    ),
-                                  SliverCrossAxisExpanded(
-                                    flex: 1,
-                                    sliver: SliverMainAxisGroup(
-                                      slivers: [
-                                        for (
-                                          var index = column;
-                                          index < groups.length;
-                                          index += groupColumns
-                                        )
-                                          buildGroup(groups[index]),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: 16 + context.bottomInset),
-                    ),
-                  ],
+                    semanticChildCount: groups.length,
+                    sliver: content,
+                  ),
                 ),
               );
             },

@@ -40,5 +40,6 @@
   "desktopTunDefaultRouteConflict": "Otro túnel ({adapter}) tiene una ruta predeterminada ({route}) que puede interferir con TUN.",
   "desktopTunSplitDefaultConflict": "Otro túnel ({adapter}) tiene una ruta predeterminada dividida ({route}) que puede interferir con TUN.",
   "desktopTunFakeIpConflict": "Una ruta ({route}) de otro túnel ({adapter}) se solapa con el rango fake-IP del perfil.",
-  "tunSetupOpenNetworkSettings": "Abrir los ajustes de red"
+  "tunSetupOpenNetworkSettings": "Abrir los ajustes de red",
+  "systemProxyFailed": "No se pudo configurar el proxy del sistema: {reason}"
 }

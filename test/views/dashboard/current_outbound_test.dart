@@ -16,13 +16,14 @@ import 'package:rainclash/state.dart';
 import 'package:rainclash/views/dashboard/layout.dart';
 import 'package:rainclash/views/dashboard/widgets/card.dart';
 import 'package:rainclash/views/dashboard/widgets/current_outbound.dart';
+import 'package:rainclash/views/dashboard/widgets/exit_flag_globe.dart';
 import 'package:rainclash/widgets/widgets.dart';
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -83,6 +84,13 @@ class _Ips extends OutboundIpProbe {
 
   @override
   void unwatch(String target) {}
+
+  void moveTo(String countryCode) => state = RoutedProbeState({
+    routedOutbound: ProbeEntry(
+      phase: ProbePhase.fresh,
+      value: IpInfo(ip: _ip, countryCode: countryCode),
+    ),
+  });
 }
 
 OutboundIpResult _address({int coreEpoch = 1}) => OutboundIpResult(
@@ -111,6 +119,7 @@ Widget _card({DashboardDensity density = DashboardDensity.standard}) =>
 Widget _app(
   Future<IpQuality> Function(Ref ref, String ip) quality, {
   DashboardDensity density = DashboardDensity.standard,
+  String countryCode = 'GB',
 }) {
   return TestApp(
     locale: const Locale('en'),
@@ -118,10 +127,10 @@ Widget _app(
       profilesProvider.overrideWithValue(const [_profile]),
       suspendProvider.overrideWithValue(false),
       outboundIpProbeProvider.overrideWithBuild(
-        (_, _) => const RoutedProbeState({
+        (_, _) => RoutedProbeState({
           routedOutbound: ProbeEntry(
             phase: ProbePhase.fresh,
-            value: IpInfo(ip: _ip, countryCode: 'GB'),
+            value: IpInfo(ip: _ip, countryCode: countryCode),
           ),
         }),
       ),
@@ -163,18 +172,18 @@ void _useTallView(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Finder _clover() => find.ancestor(
-  of: find.byType(ShapeBadge),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is InkResponse && widget.runtimeType == InkResponse,
-  ),
+Finder _badge() => find.descendant(
+  of: find.byTooltip('Retry'),
+  matching: find.byType(InkResponse),
 );
 
-double _cloverTurn(WidgetTester tester) => tester
-    .widget<ShapeBadge>(
-      find.descendant(of: _clover(), matching: find.byType(ShapeBadge)),
-    )
-    .rotation;
+Finder _flag(String code) => find.byWidgetPredicate(
+  (widget) => widget is SvgPicture && widget.semanticsLabel == code,
+);
+
+Finder _globe() => find.byWidgetPredicate(
+  (widget) => widget is CustomPaint && widget.painter is FlagGlobePainter,
+);
 
 DashboardChip _chip(WidgetTester tester, String label) =>
     tester.widget<DashboardChip>(
@@ -192,7 +201,7 @@ void main() {
       await tester.pump();
 
       expect(find.text(_ip), findsOneWidget);
-      expect(find.text('GB'), findsOneWidget);
+      expect(_flag('GB'), findsOneWidget);
       expect(find.text('Residential'), findsOneWidget);
       expect(_chip(tester, 'Quality Good').tone, DashboardChipTone.ok);
       expect(find.text('Example Broadband'), findsOneWidget);
@@ -249,7 +258,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('GB'), findsOneWidget);
+      expect(_flag('GB'), findsOneWidget);
       expect(find.text('Not running'), findsOneWidget);
       expect(_chip(tester, 'Unknown type').tone, DashboardChipTone.idle);
       expect(find.byType(DashboardChip), findsNWidgets(2));
@@ -276,23 +285,40 @@ void main() {
 
       expect(find.byType(SkeletonPill), findsNWidgets(3));
       expect(find.byType(SkeletonText), findsOneWidget);
-      expect(tester.widget<InkResponse>(_clover()).onTap, isNull);
-      final turn = _cloverTurn(tester);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(_cloverTurn(tester), isNot(turn));
+      expect(tester.widget<InkResponse>(_badge()).onTap, isNull);
+      expect(find.byType(CommonCircleLoading), findsOneWidget);
 
       quality.complete(_residential);
       await tester.pumpAndSettle();
 
       expect(find.byType(SkeletonPill), findsNothing);
       expect(find.text('Residential'), findsOneWidget);
-      expect(_cloverTurn(tester) % (math.pi / 2), closeTo(0, 1e-9));
-      expect(tester.widget<InkResponse>(_clover()).onTap, isNotNull);
+      expect(find.byType(CommonCircleLoading), findsNothing);
+      expect(tester.widget<InkResponse>(_badge()).onTap, isNotNull);
     });
 
-    testWidgets('checks a failed quality again from its clover', (
+    testWidgets('shows a proxies glyph for an exit without a country', (
       tester,
     ) async {
+      await tester.pumpWidget(
+        _app((_, _) async => _residential, countryCode: ''),
+      );
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: _badge(),
+          matching: find.byGlyph(AppGlyphs.proxies),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _badge(), matching: find.byType(SvgPicture)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('checks a failed quality again from its flag', (tester) async {
       final core = _MockCore();
       when(() => core.outboundIp(any())).thenAnswer((_) async => _address());
       var calls = 0;
@@ -325,6 +351,55 @@ void main() {
       await tester.pump();
 
       expect(find.text('AS64500'), findsOneWidget);
+    });
+
+    testWidgets('turns its flag when the exit country changes', (tester) async {
+      await tester.pumpWidget(
+        TestApp(
+          locale: const Locale('en'),
+          overrides: [
+            profilesProvider.overrideWithValue(const [_profile]),
+            suspendProvider.overrideWithValue(false),
+            outboundIpProbeProvider.overrideWith(_Ips.new),
+            ipQualityProvider.overrideWith((_, _) async => _residential),
+          ],
+          child: _card(),
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(_flag('GB'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CurrentOutboundCard)),
+      );
+      final ips = container.read(outboundIpProbeProvider.notifier) as _Ips;
+      ips.moveTo('KR');
+      await tester.pump();
+      for (var i = 0; i < 100 && _globe().evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(_globe(), findsOneWidget);
+      expect(_flag('KR'), findsOneWidget);
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final turned =
+          (tester.widget<CustomPaint>(_globe()).painter! as FlagGlobePainter)
+              .progress
+              .value;
+      expect(turned, inExclusiveRange(0, 1));
+
+      await tester.pumpAndSettle();
+      expect(_globe(), findsNothing);
+      expect(_flag('KR'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('fits a phone', (tester) async {

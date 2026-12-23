@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/state.dart';
+import 'package:rainclash/subscriptions/compatibility/import_policy.dart';
 import 'package:rainclash/views/profiles/profiles.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/loading.dart';
+import 'package:prism_ui/sliver_refresh.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +48,44 @@ class _RecordingProfilesAction extends ProfilesAction {
   }
 }
 
+class _PendingProfilesAction extends ProfilesAction {
+  final pending = Completer<void>();
+  final updated = <int>[];
+
+  @override
+  Future<Profile?> updateProfile(
+    Profile profile, {
+    bool showLoading = false,
+    bool allowLossReview = false,
+    bool persistProfileSettings = false,
+    PreparedSubscriptionUpdate? preparedUpdate,
+    SubscriptionImportPolicy? importPolicy,
+    bool acceptLosses = false,
+    BuildContext? reviewContext,
+  }) async {
+    updated.add(profile.id);
+    await pending.future;
+    return profile;
+  }
+}
+
+Future<void> pullToRefresh(WidgetTester tester, Finder target) async {
+  final gesture = await tester.startGesture(tester.getCenter(target));
+  for (var i = 0; i < 40; i++) {
+    await gesture.moveBy(const Offset(0, 8));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await gesture.up();
+  for (var i = 0; i < 60; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+Finder refreshIndicator() => find.descendant(
+  of: find.byType(SliverRefresh, skipOffstage: false),
+  matching: find.byType(ActivityIndicator),
+);
+
 Future<ProviderContainer> pumpProfiles(
   WidgetTester tester, {
   required List<Profile> profiles,
@@ -50,9 +93,10 @@ Future<ProviderContainer> pumpProfiles(
   ValueListenable<bool>? isActive,
   bool picker = false,
   ProfilesStyle profilesStyle = ProfilesStyle.list,
+  Size size = const Size(900, 800),
   List<Override> overrides = const [],
 }) async {
-  tester.view.physicalSize = const Size(900, 800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -71,7 +115,7 @@ Future<ProviderContainer> pumpProfiles(
   );
   addTearDown(container.dispose);
   globalState.container = container;
-  container.read(viewSizeProvider.notifier).value = const Size(900, 800);
+  container.read(viewSizeProvider.notifier).value = size;
 
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -428,6 +472,97 @@ void main() {
 
       expect(scrollable.position.pixels, 0);
       expect(find.text(selected.label), findsNothing);
+    });
+  });
+
+  group('pull to refresh', () {
+    testWidgets('a phone updates the list by pulling and holds until done', (
+      tester,
+    ) async {
+      final action = _PendingProfilesAction();
+      final profile = urlProfile('Main');
+      await pumpProfiles(
+        tester,
+        profiles: [profile],
+        size: const Size(390, 800),
+        overrides: [profilesActionProvider.overrideWith(() => action)],
+      );
+
+      expect(find.byType(SliverRefresh, skipOffstage: false), findsOneWidget);
+      await pullToRefresh(tester, find.byType(ProfileItem).first);
+
+      expect(action.updated, [profile.id]);
+      expect(refreshIndicator(), findsOneWidget);
+
+      action.pending.complete();
+      await tester.pumpAndSettle();
+
+      expect(refreshIndicator(), findsNothing);
+    });
+
+    testWidgets('a phone updates the wallet by pulling', (tester) async {
+      final action = _PendingProfilesAction();
+      final profile = urlProfile('Main');
+      await pumpProfiles(
+        tester,
+        profiles: [profile],
+        profilesStyle: ProfilesStyle.wallet,
+        size: const Size(390, 800),
+        overrides: [profilesActionProvider.overrideWith(() => action)],
+      );
+
+      expect(find.byType(SliverRefresh, skipOffstage: false), findsOneWidget);
+      await pullToRefresh(tester, find.byType(RefreshScrollView));
+
+      expect(action.updated, [profile.id]);
+      expect(refreshIndicator(), findsOneWidget);
+
+      action.pending.complete();
+      await tester.pumpAndSettle();
+
+      expect(refreshIndicator(), findsNothing);
+    });
+
+    testWidgets('a picker cannot pull', (tester) async {
+      await pumpProfiles(
+        tester,
+        profiles: [urlProfile('Main')],
+        picker: true,
+        size: const Size(390, 800),
+      );
+
+      expect(find.byType(SliverRefresh, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('an empty list cannot pull', (tester) async {
+      await pumpProfiles(
+        tester,
+        profiles: [],
+        currentProfileId: 0,
+        size: const Size(390, 800),
+      );
+
+      expect(find.byType(SliverRefresh, skipOffstage: false), findsNothing);
+    });
+
+    testWidgets('a desktop list keeps the sync action and cannot pull', (
+      tester,
+    ) async {
+      final action = _PendingProfilesAction();
+      final profile = urlProfile('Main');
+      await pumpProfiles(
+        tester,
+        profiles: [profile],
+        overrides: [profilesActionProvider.overrideWith(() => action)],
+      );
+
+      expect(find.byType(SliverRefresh, skipOffstage: false), findsNothing);
+      await tester.tap(find.byTooltip(currentAppLocalizations.update));
+      await tester.pump();
+      expect(action.updated, [profile.id]);
+
+      action.pending.complete();
+      await tester.pumpAndSettle();
     });
   });
 }

@@ -40,5 +40,6 @@
   "desktopTunDefaultRouteConflict": "Başga tunneliň ({adapter}) deslapky marşruty ({route}) TUN-yň işine päsgel berip biler.",
   "desktopTunSplitDefaultConflict": "Başga tunneliň ({adapter}) böleklere bölünen deslapky marşruty ({route}) TUN-yň işine päsgel berip biler.",
   "desktopTunFakeIpConflict": "Başga tunneliň ({adapter}) marşruty ({route}) profiliň fake-IP aralygy bilen gabat gelýär.",
-  "tunSetupOpenNetworkSettings": "Tor sazlamalaryny aç"
+  "tunSetupOpenNetworkSettings": "Tor sazlamalaryny aç",
+  "systemProxyFailed": "Ulgam proksisini sazlamak başartmady: {reason}"
 }

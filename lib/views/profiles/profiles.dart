@@ -12,6 +12,7 @@ import 'package:rainclash/views/profiles/extend/extend.dart';
 import 'package:rainclash/views/site_lock.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/sliver_refresh.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,35 +45,42 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
   bool _isUpdating = false;
 
   Future<void> _updateProfiles(List<Profile> profiles) async {
-    if (_isUpdating == true) {
+    if (_isUpdating) {
       return;
     }
-    _isUpdating = true;
-    final appLocalizations = context.appLocalizations;
-    final profilesAction = ref.read(profilesActionProvider.notifier);
-    final reviewContext = Navigator.of(context).context;
-    final List<UpdatingMessage> messages = [];
-    final updateProfiles = profiles.map<Future>((profile) async {
-      if (profile.type != ProfileType.url) return;
-      try {
-        await profilesAction.updateProfile(
-          profile,
-          showLoading: true,
-          allowLossReview: true,
-          reviewContext: reviewContext,
-        );
-      } catch (e) {
-        messages.add(
-          UpdatingMessage(
-            label: profile.realLabel,
-            message: userFacingErrorMessage(e, appLocalizations),
-          ),
-        );
+    setState(() => _isUpdating = true);
+    try {
+      final appLocalizations = context.appLocalizations;
+      final profilesAction = ref.read(profilesActionProvider.notifier);
+      final reviewContext = Navigator.of(context).context;
+      final List<UpdatingMessage> messages = [];
+      final updateProfiles = profiles.map<Future>((profile) async {
+        if (profile.type != ProfileType.url) return;
+        try {
+          await profilesAction.updateProfile(
+            profile,
+            showLoading: true,
+            allowLossReview: true,
+            reviewContext: reviewContext,
+          );
+        } catch (e) {
+          messages.add(
+            UpdatingMessage(
+              label: profile.realLabel,
+              message: userFacingErrorMessage(e, appLocalizations),
+            ),
+          );
+        }
+      });
+      await Future.wait(updateProfiles);
+      if (mounted) {
+        dialogs.showFailures(messages);
       }
-    });
-    await Future.wait(updateProfiles);
-    dialogs.showFailures(messages);
-    _isUpdating = false;
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdating = false);
+      }
+    }
   }
 
   List<IconButtonData> _buildActions(List<Profile> profiles) {
@@ -80,6 +88,7 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         ? [
             IconButtonData(
               glyph: AppGlyphs.sync,
+              isLoading: _isUpdating,
               onPressed: () {
                 _updateProfiles(profiles);
               },
@@ -110,6 +119,11 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
         final state = ref.watch(profilesStateProvider);
         final spacing = cardSpacingOf(context, ref.watch(viewModeProvider));
         final picker = widget.picker;
+        final mobile = ViewScope.isMobileOf(context);
+        final canRefresh = !picker && state.profiles.isNotEmpty;
+        final onRefresh = mobile && canRefresh
+            ? () => _updateProfiles(state.profiles)
+            : null;
         return CommonScaffold(
           isLoading: isLoading,
           title: appLocalizations.profiles,
@@ -160,12 +174,17 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
                 profiles: state.profiles,
                 currentProfileId: state.currentProfileId,
                 spacing: spacing,
+                onRefresh: onRefresh,
+                refreshing: _isUpdating,
+                bounces: !picker,
               ),
               ProfilesStyle.list => _ProfilesGrid(
                 profiles: state.profiles,
                 currentProfileId: state.currentProfileId,
                 spacing: spacing,
-                revealsSelected: !picker,
+                picker: picker,
+                onRefresh: onRefresh,
+                refreshing: _isUpdating,
               ),
             },
           ),
@@ -180,13 +199,17 @@ class _ProfilesGrid extends ConsumerStatefulWidget {
     required this.profiles,
     required this.currentProfileId,
     required this.spacing,
-    required this.revealsSelected,
+    required this.picker,
+    required this.onRefresh,
+    required this.refreshing,
   });
 
   final List<Profile> profiles;
   final int? currentProfileId;
   final double spacing;
-  final bool revealsSelected;
+  final bool picker;
+  final Future<void> Function()? onRefresh;
+  final bool refreshing;
 
   @override
   ConsumerState<_ProfilesGrid> createState() => _ProfilesGridState();
@@ -207,9 +230,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_revealed ||
-        !widget.revealsSelected ||
-        !PageActivityScope.isActiveOf(context)) {
+    if (_revealed || widget.picker || !PageActivityScope.isActiveOf(context)) {
       return;
     }
     _revealed = true;
@@ -266,30 +287,39 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   @override
   Widget build(BuildContext context) {
     final profiles = widget.profiles;
+    final appLocalizations = context.appLocalizations;
     return WidthBuilder(
       builder: (_, width) {
-        return GridView.builder(
+        return RefreshScrollView(
           key: profilesStoreKey,
           controller: _controller,
           padding: _padding,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: _columnsFor(width),
-            mainAxisSpacing: widget.spacing,
-            crossAxisSpacing: widget.spacing,
-            mainAxisExtent: _profileItemHeight,
+          semanticChildCount: profiles.length,
+          bounces: !widget.picker,
+          label: appLocalizations.update,
+          refreshingLabel: appLocalizations.updatingProfiles,
+          onArmed: HapticFeedback.selectionClick,
+          onRefresh: widget.onRefresh,
+          refreshing: widget.refreshing,
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: _columnsFor(width),
+              mainAxisSpacing: widget.spacing,
+              crossAxisSpacing: widget.spacing,
+              mainAxisExtent: _profileItemHeight,
+            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final profile = profiles[index];
+              return ProfileItem(
+                key: ValueKey(profile.id),
+                profile: profile,
+                groupValue: widget.currentProfileId,
+                onChanged: (profileId) {
+                  ref.read(currentProfileIdProvider.notifier).value = profileId;
+                },
+              );
+            }, childCount: profiles.length),
           ),
-          itemCount: profiles.length,
-          itemBuilder: (context, index) {
-            final profile = profiles[index];
-            return ProfileItem(
-              key: ValueKey(profile.id),
-              profile: profile,
-              groupValue: widget.currentProfileId,
-              onChanged: (profileId) {
-                ref.read(currentProfileIdProvider.notifier).value = profileId;
-              },
-            );
-          },
         );
       },
     );

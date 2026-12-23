@@ -1,6 +1,7 @@
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/widgets/widgets.dart';
+import 'package:prism_ui/segmented_control.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
@@ -14,11 +15,15 @@ final _grouped = NumberFormat.decimalPattern('en');
 class ConditionFilterRow<T extends Object, S extends Enum>
     extends StatelessWidget {
   final ConditionFilterController<T, S> controller;
+  final bool statusTabs;
+  final bool addsConditions;
   final IconButtonData? contextAction;
 
   const ConditionFilterRow({
     super.key,
     required this.controller,
+    this.statusTabs = false,
+    this.addsConditions = true,
     this.contextAction,
   });
 
@@ -36,32 +41,70 @@ class ConditionFilterRow<T extends Object, S extends Enum>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               spacing: 8,
               children: [
-                Flexible(child: _StatusMenuButton(controller: controller)),
-                SizedBox(
-                  height: TonalButtonSize.section.button,
-                  child: TonalButtonGroup(
-                    size: TonalButtonSize.section,
-                    children: [
-                      AppBarActionButton(
-                        data: IconButtonData(
-                          glyph: AppGlyphs.add,
-                          tooltip: context.appLocalizations.addCondition,
-                          onPressed: () => showConditionDialog<T>(
-                            context,
-                            controller: controller,
-                          ),
-                        ),
-                      ),
-                      if (contextAction case final action?)
-                        AppBarActionButton(data: action),
-                    ],
-                  ),
+                Flexible(
+                  child: statusTabs
+                      ? _StatusTabs<T, S>(controller: controller)
+                      : _StatusMenuButton<T, S>(controller: controller),
                 ),
+                if (addsConditions || contextAction != null)
+                  SizedBox(
+                    height: TonalButtonSize.section.button,
+                    child: TonalButtonGroup(
+                      size: TonalButtonSize.section,
+                      children: [
+                        if (addsConditions)
+                          AppBarActionButton(
+                            data: IconButtonData(
+                              glyph: AppGlyphs.add,
+                              tooltip: context.appLocalizations.addCondition,
+                              onPressed: () => showConditionDialog<T>(
+                                context,
+                                controller: controller,
+                              ),
+                            ),
+                          ),
+                        if (contextAction case final action?)
+                          AppBarActionButton(data: action),
+                      ],
+                    ),
+                  ),
               ],
             ),
-            if (ConditionBlock.showsFor(controller))
+            if (addsConditions && ConditionBlock.showsFor(controller))
               ConditionBlock<T>(controller: controller),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusTabs<T extends Object, S extends Enum> extends StatelessWidget {
+  static const _tabWidth = 104.0;
+
+  final ConditionFilterController<T, S> controller;
+
+  const _StatusTabs({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: controller.statuses.length * _tabWidth,
+      ),
+      child: ListenableBuilder(
+        listenable: controller.counted,
+        builder: (context, _) => SegmentedControl<S>(
+          segments: [
+            for (final status in controller.statuses)
+              (
+                status,
+                '${controller.labelOf(status)} '
+                    '${_grouped.format(controller.countOf(status))}',
+              ),
+          ],
+          value: controller.status,
+          onChanged: (status) => controller.status = status,
         ),
       ),
     );

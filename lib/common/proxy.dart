@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:rainclash/common/app_localizations.dart';
 import 'package:rainclash/common/constant.dart';
+import 'package:rainclash/common/dialog.dart';
 import 'package:rainclash/common/preferences.dart';
 import 'package:rainclash/common/print.dart';
 import 'package:rainclash/common/system.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart' show ProxyState;
+import 'package:rainclash/ui/navigator.dart' show rootNavigatorKey;
 import 'package:proxy/proxy.dart';
 
 final proxy = system.isDesktop && !safeModeBuild ? Proxy() : null;
@@ -62,11 +65,15 @@ class SystemProxyQueue {
       }
       if (state.isStart && state.systemProxy) {
         _applied = true;
-        if (await _proxy.startProxy(state.port, state.bassDomain)) {
+        final failure = await _proxy.startProxyDetailed(
+          state.port,
+          state.bassDomain,
+        );
+        if (failure == null) {
           await _remember(state.port);
         } else {
           ok = false;
-          _logFailure();
+          _logFailure(failure);
         }
       } else {
         await _stop();
@@ -88,8 +95,9 @@ class SystemProxyQueue {
       if (ownPort != null && await _record?.read() != ownPort) {
         return;
       }
-      if (!await _proxy.stopProxy()) {
-        _logFailure();
+      final failure = await _proxy.stopProxyDetailed();
+      if (failure != null) {
+        _logFailure(failure);
         return;
       }
       _applied = false;
@@ -114,8 +122,9 @@ class SystemProxyQueue {
         return;
       }
       if (stale) {
-        if (!await _proxy.stopProxy()) {
-          _logFailure();
+        final failure = await _proxy.stopProxyDetailed();
+        if (failure != null) {
+          _logFailure(failure);
           return;
         }
         released = true;
@@ -129,8 +138,9 @@ class SystemProxyQueue {
     if (!_applied) {
       return;
     }
-    if (!await _proxy.stopProxy()) {
-      _logFailure();
+    final failure = await _proxy.stopProxyDetailed();
+    if (failure != null) {
+      _logFailure(failure);
       return;
     }
     _applied = false;
@@ -144,8 +154,18 @@ class SystemProxyQueue {
     }
   }
 
-  void _logFailure() {
-    commonPrint.log('update system proxy failed', logLevel: LogLevel.warning);
+  void _logFailure(ProxyFailure failure) {
+    commonPrint.log(
+      'update system proxy failed: $failure',
+      logLevel: LogLevel.warning,
+    );
+    if (rootNavigatorKey.currentContext == null) {
+      return;
+    }
+    dialogs.showNotifier(
+      currentAppLocalizations.systemProxyFailed(failure.reason),
+      level: MessageLevel.error,
+    );
   }
 
   Future<void> _enqueue(Future<void> Function() task) {

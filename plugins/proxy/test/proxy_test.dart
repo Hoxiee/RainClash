@@ -22,6 +22,8 @@ void main() {
 
       expect(await proxy.startProxy(0), isFalse);
       expect(await proxy.startProxy(65536), isFalse);
+      expect((await proxy.startProxyDetailed(0))?.reason, contains('port'));
+      expect((await proxy.startProxyDetailed(65536))?.reason, contains('port'));
     });
   });
 
@@ -93,6 +95,54 @@ void main() {
       expect(result, isTrue);
       expect(started, ['missing', 'refused', 'last']);
     });
+
+    test('reports an empty command set with a reason', () async {
+      final runner = ProxyCommandRunner((
+        executable,
+        arguments, {
+        runInShell = false,
+      }) async {
+        fail('empty command sets must not start a process');
+      });
+
+      final failure = await runner.runDetailed(const []);
+      expect(failure?.reason, 'no proxy commands for this desktop');
+    });
+
+    test('reports the command, exit code, and stderr', () async {
+      final runner = ProxyCommandRunner((
+        executable,
+        arguments, {
+        runInShell = false,
+      }) async {
+        return ProcessResult(1, 7, '', 'permission denied\n');
+      });
+
+      final failure = await runner.runDetailed([
+        ProxyCommand('gsettings', const ['set', 'mode', 'manual']),
+      ]);
+
+      expect(
+        failure?.reason,
+        'gsettings set mode manual exited with 7: permission denied',
+      );
+    });
+
+    test('reports why a command could not start', () async {
+      final runner = ProxyCommandRunner((
+        executable,
+        arguments, {
+        runInShell = false,
+      }) async {
+        throw ProcessException(executable, arguments, 'No such file');
+      });
+
+      final failure = await runner.runDetailed([
+        ProxyCommand('missing', const ['set']),
+      ]);
+
+      expect(failure?.reason, 'missing set could not start: No such file');
+    });
   });
 
   group('Linux proxy command builders', () {
@@ -132,6 +182,62 @@ void main() {
         expect(executedCommands.toSet(), {'kwriteconfig5', 'dbus-send'});
       },
     );
+
+    test('reports a missing home directory or backend', () async {
+      final proxy = LinuxProxy(
+        commandRunner: ProxyCommandRunner((
+          executable,
+          arguments, {
+          runInShell = false,
+        }) async {
+          fail('unavailable proxies must not execute commands');
+        }),
+        executableChecker: (_) async => false,
+      );
+
+      expect(
+        (await proxy.startDetailed(
+          7890,
+          const [],
+          desktop: 'GNOME',
+          homeDir: null,
+        ))?.reason,
+        contains('home directory'),
+      );
+      expect(
+        (await proxy.stopDetailed(
+          desktop: 'KDE',
+          homeDir: '/home/user',
+        ))?.reason,
+        contains('backend'),
+      );
+      expect(
+        await proxy.start(7890, const [], desktop: 'GNOME', homeDir: null),
+        isFalse,
+      );
+    });
+
+    test('reports the failing command reason', () async {
+      final proxy = LinuxProxy(
+        commandRunner: ProxyCommandRunner((
+          executable,
+          arguments, {
+          runInShell = false,
+        }) async {
+          return ProcessResult(1, 1, '', 'dconf is read-only');
+        }),
+        executableChecker: (_) async => true,
+      );
+
+      final failure = await proxy.startDetailed(
+        7890,
+        const [],
+        desktop: 'GNOME',
+        homeDir: '/home/user',
+      );
+
+      expect(failure?.reason, contains('exited with 1: dconf is read-only'));
+    });
 
     test('builds GNOME commands without duplicate port writes', () {
       final commands = LinuxProxyCommands.buildStart(
@@ -427,6 +533,38 @@ USB 10/100/1000 LAN
 
       expect(await proxy.start(7890, const []), isFalse);
       expect(callCount, 1);
+    });
+
+    test('reports why no proxy commands could run', () async {
+      final proxy = MacosProxy(
+        commandRunner: ProxyCommandRunner((
+          executable,
+          arguments, {
+          runInShell = false,
+        }) async {
+          return ProcessResult(0, 0, <int>[], '');
+        }),
+      );
+
+      final failure = await proxy.startDetailed(7890, const []);
+      expect(failure?.reason, 'no proxy commands for this desktop');
+    });
+
+    test('decodes network services from raw stdout bytes', () async {
+      final proxy = MacosProxy(
+        commandRunner: ProxyCommandRunner((
+          executable,
+          arguments, {
+          runInShell = false,
+        }) async {
+          if (arguments.contains('-listallnetworkservices')) {
+            return ProcessResult(0, 0, 'Wi-Fi\n'.codeUnits, '');
+          }
+          return ProcessResult(0, 0, <int>[], '');
+        }),
+      );
+
+      expect(await proxy.start(7890, const []), isTrue);
     });
   });
 

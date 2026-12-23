@@ -32,6 +32,7 @@ Future<RealProfile> _profileOf({
   Dns dns = _dns,
   Set<DnsOverrideKey> keys = _keys,
   bool keepEmpty = false,
+  bool appendSystemDns = false,
 }) async {
   final result = await makeRealProfileTask(
     MakeRealProfileState(
@@ -41,7 +42,7 @@ Future<RealProfile> _profileOf({
       realPatchConfig: const PatchClashConfig(),
       overrides: ProfileOverrides(dns: dns, dnsOverrideKeys: keys),
       keepEmptyDnsOverrides: keepEmpty,
-      appendSystemDns: false,
+      appendSystemDns: appendSystemDns,
       proxyGroups: const [],
       rules: const [],
       addedRules: const [],
@@ -56,12 +57,14 @@ Future<YamlMap> _dnsOf({
   Dns dns = _dns,
   Set<DnsOverrideKey> keys = _keys,
   bool keepEmpty = false,
+  bool appendSystemDns = false,
 }) async {
   final result = await _profileOf(
     rawConfig: rawConfig,
     dns: dns,
     keys: keys,
     keepEmpty: keepEmpty,
+    appendSystemDns: appendSystemDns,
   );
   final config = loadYaml(result.yaml) as YamlMap;
   return config['dns'] as YamlMap;
@@ -137,6 +140,64 @@ void main() {
     expect(dns['nameserver'], ['9.9.9.9']);
     expect(dns['listen'], '');
     expect(dns['fallback-filter'], {'geoip': false, 'domain': []});
+  });
+
+  group('append system DNS', () {
+    test(
+      'appends after the core defaults when nameserver is omitted',
+      () async {
+        final dns = await _dnsOf(
+          rawConfig: {
+            'dns': {'enable': true},
+          },
+          keys: const {},
+          appendSystemDns: true,
+        );
+
+        expect(dns['nameserver'], [...defaultDns.nameserver, 'system://']);
+      },
+    );
+
+    test('appends after an explicitly empty nameserver', () async {
+      for (final nameserver in [null, const <String>[]]) {
+        final dns = await _dnsOf(
+          rawConfig: {
+            'dns': {'enable': true, 'nameserver': nameserver},
+          },
+          keys: const {},
+          appendSystemDns: true,
+        );
+
+        expect(dns['nameserver'], ['system://']);
+      }
+    });
+
+    test('keeps a nonempty list and appends system DNS only once', () async {
+      for (final (nameserver, expected) in [
+        (['9.9.9.9'], ['9.9.9.9', 'system://']),
+        (['9.9.9.9', 'system://'], ['9.9.9.9', 'system://']),
+      ]) {
+        final dns = await _dnsOf(
+          rawConfig: {
+            'dns': {'enable': true, 'nameserver': nameserver},
+          },
+          keys: const {},
+          appendSystemDns: true,
+        );
+
+        expect(dns['nameserver'], expected);
+      }
+    });
+
+    test('keeps baseline nameservers for a profile without DNS', () async {
+      final dns = await _dnsOf(
+        rawConfig: {},
+        keys: const {},
+        appendSystemDns: true,
+      );
+
+      expect(dns['nameserver'], [...baselineDns.nameserver, 'system://']);
+    });
   });
 
   group('effective use-system-hosts', () {

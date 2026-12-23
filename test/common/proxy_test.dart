@@ -2,33 +2,61 @@ import 'dart:async';
 
 import 'package:rainclash/common/proxy.dart';
 import 'package:rainclash/models/models.dart' show ProxyState;
+import 'package:rainclash/state.dart';
+import 'package:flutter/widgets.dart' show Locale, SizedBox;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proxy/proxy.dart';
+
+import '../helpers/test_app.dart';
 
 class _FakeProxy implements Proxy {
   final List<String> calls = [];
   Future<bool>? held;
   Error? failure;
+  ProxyFailure? failureResult;
 
-  Future<bool> _call(String name) async {
+  Future<ProxyFailure?> _call(String name) async {
     calls.add(name);
     final error = failure;
     failure = null;
     if (error != null) {
       throw error;
     }
-    final result = held ?? Future.value(true);
+    final result = failureResult;
+    failureResult = null;
+    if (result != null) {
+      return result;
+    }
+    final heldResult = held;
     held = null;
-    return result;
+    if (heldResult != null && !await heldResult) {
+      return const ProxyFailure('fake failure');
+    }
+    return null;
   }
 
   @override
-  Future<bool> startProxy(int port, [List<String> bypassDomain = const []]) {
+  Future<bool> startProxy(
+    int port, [
+    List<String> bypassDomain = const [],
+  ]) async {
+    return await startProxyDetailed(port, bypassDomain) == null;
+  }
+
+  @override
+  Future<ProxyFailure?> startProxyDetailed(
+    int port, [
+    List<String> bypassDomain = const [],
+  ]) {
     return _call('start $port');
   }
 
   @override
-  Future<bool> stopProxy() => _call('stop');
+  Future<bool> stopProxy() async => await stopProxyDetailed() == null;
+
+  @override
+  Future<ProxyFailure?> stopProxyDetailed() => _call('stop');
 }
 
 ProxyState _state({required bool isStart}) {
@@ -55,6 +83,8 @@ class _FakeOwnProxyRecord implements OwnProxyRecord {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('applies changes in the order they come', () async {
     final proxy = _FakeProxy();
     final queue = SystemProxyQueue(proxy);
@@ -126,6 +156,71 @@ void main() {
     await queue.close();
 
     expect(proxy.calls, ['start 7890', 'stop', 'stop']);
+  });
+
+  testWidgets('shows the proxy failure reason in a banner', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    globalState.container = container;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          locale: Locale('en'),
+          withStatusManager: true,
+          child: SizedBox(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final proxy = _FakeProxy();
+    final queue = SystemProxyQueue(proxy);
+    proxy.failureResult = const ProxyFailure('gsettings exited with 1');
+
+    expect(await queue.apply(_state(isStart: true)), isFalse);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('Failed to set the system proxy: gsettings exited with 1'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('shows the failure reason when clearing the proxy fails', (
+    tester,
+  ) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    globalState.container = container;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(
+          locale: Locale('en'),
+          withStatusManager: true,
+          child: SizedBox(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final proxy = _FakeProxy();
+    final queue = SystemProxyQueue(proxy);
+    await queue.apply(_state(isStart: true));
+    proxy.failureResult = const ProxyFailure('networksetup exited with 1');
+
+    expect(await queue.clear(), isFalse);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('Failed to set the system proxy: networksetup exited with 1'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   group('releaseStale', () {

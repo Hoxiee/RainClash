@@ -18,6 +18,7 @@ import 'package:rainclash/views/dashboard/simple/flag.dart';
 import 'package:rainclash/state.dart';
 import 'package:rainclash/views/dashboard/style.dart';
 import 'package:rainclash/views/dashboard/widgets/card.dart';
+import 'package:rainclash/views/dashboard/widgets/exit_flag_globe.dart';
 import 'package:rainclash/views/dashboard/widgets/proxy_groups.dart';
 import 'package:rainclash/views/proxies/routing_country.dart';
 
@@ -110,7 +111,12 @@ class _LocationCardState extends ConsumerState<LocationCard> {
       onTap: () => showProxiesSheet(context, groupName: group.name),
       padding: const EdgeInsets.all(16),
       child: _Headline(
-        flag: ShapeFlag(code: code, size: _flagSize, dimmed: !live),
+        flag: CountryFlagGlobe(
+          code: code,
+          size: _flagSize,
+          dimmed: !live,
+          fallback: const ShapeFlag(code: null, size: _flagSize),
+        ),
         count: group.all.length - 1,
         title: serverTitle(selected),
         subtitle: exitIp == null

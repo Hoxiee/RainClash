@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import 'proxy_command.dart';
+import 'proxy_failure.dart';
 
 enum LinuxProxyBackend { gnome, mate, kde }
 
@@ -26,14 +27,29 @@ class LinuxProxy {
     required String? desktop,
     required String? homeDir,
   }) async {
+    return await startDetailed(
+          port,
+          bypassDomain,
+          desktop: desktop,
+          homeDir: homeDir,
+        ) ==
+        null;
+  }
+
+  Future<ProxyFailure?> startDetailed(
+    int port,
+    List<String> bypassDomain, {
+    required String? desktop,
+    required String? homeDir,
+  }) async {
     if (homeDir == null || homeDir.isEmpty) {
-      return false;
+      return const ProxyFailure('no home directory for the system proxy');
     }
     final selection = await _resolveBackend(desktop);
     if (selection == null) {
-      return false;
+      return const ProxyFailure('no system proxy backend for this desktop');
     }
-    return _commandRunner.run(
+    return _commandRunner.runDetailed(
       LinuxProxyCommands.buildStartForBackend(
         port: port,
         bypassDomain: bypassDomain,
@@ -48,14 +64,21 @@ class LinuxProxy {
     required String? desktop,
     required String? homeDir,
   }) async {
+    return await stopDetailed(desktop: desktop, homeDir: homeDir) == null;
+  }
+
+  Future<ProxyFailure?> stopDetailed({
+    required String? desktop,
+    required String? homeDir,
+  }) async {
     if (homeDir == null || homeDir.isEmpty) {
-      return false;
+      return const ProxyFailure('no home directory for the system proxy');
     }
     final selection = await _resolveBackend(desktop);
     if (selection == null) {
-      return false;
+      return const ProxyFailure('no system proxy backend for this desktop');
     }
-    return _commandRunner.run(
+    return _commandRunner.runDetailed(
       LinuxProxyCommands.buildStopForBackend(
         homeDir: homeDir,
         backend: selection.backend,

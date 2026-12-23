@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:drift/native.dart';
@@ -7,6 +8,7 @@ import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/state.dart';
+import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/views/chains/band.dart';
 import 'package:rainclash/views/proxies/card.dart';
 import 'package:rainclash/views/proxies/list.dart';
@@ -16,12 +18,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/sliver_refresh.dart';
 
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 
 class _RecordingProxiesAction extends ProxiesAction {
   static final List<String> tested = [];
+  static final List<List<String>> testedGroups = [];
+  static Completer<void>? pendingGroups;
 
   @override
   Future<void> delayTestPageGroup(
@@ -29,6 +34,12 @@ class _RecordingProxiesAction extends ProxiesAction {
     bool matchSearch = true,
   }) async {
     tested.add(groupName);
+  }
+
+  @override
+  Future<void> delayTestGroups(List<Group> groups) async {
+    testedGroups.add([for (final group in groups) group.name]);
+    await pendingGroups?.future;
   }
 }
 
@@ -76,6 +87,8 @@ void main() {
       favoriteSet: favoriteSet,
     );
     _RecordingProxiesAction.tested.clear();
+    _RecordingProxiesAction.testedGroups.clear();
+    _RecordingProxiesAction.pendingGroups = null;
     container = ProviderContainer(
       overrides: [
         viewModeProvider.overrideWithValue(viewMode),
@@ -572,5 +585,61 @@ void main() {
     await tester.pump();
 
     expect(find.byType(CommonCircleLoading), findsNothing);
+  });
+
+  testWidgets('mobile pull tests the listed groups and holds the bolt', (
+    tester,
+  ) async {
+    await pumpList(tester);
+    final pending = Completer<void>();
+    _RecordingProxiesAction.pendingGroups = pending;
+    final refresh = find.byKey(proxiesListStoreKey);
+    expect(refresh, findsOneWidget);
+    final widget = tester.widget<RefreshScrollView>(refresh);
+    expect(widget.glyph, AppGlyphs.bolt);
+    expect(widget.label, 'Delay test');
+    expect(widget.refreshingLabel, 'Testing latency');
+    expect(widget.onRefresh, isNotNull);
+    final sliverRefresh = find.byType(SliverRefresh, skipOffstage: false);
+    expect(sliverRefresh, findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(ProxyCard).first),
+    );
+    for (var i = 0; i < 40; i++) {
+      await gesture.moveBy(const Offset(0, 8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(_RecordingProxiesAction.testedGroups, [
+      ['G0', 'G1', 'G2'],
+    ]);
+    final indicator = find.descendant(
+      of: sliverRefresh,
+      matching: find.byType(CustomPaint),
+    );
+    expect(indicator, findsOneWidget);
+
+    pending.complete();
+    await tester.pumpAndSettle();
+
+    expect(indicator, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop list does not pull', (tester) async {
+    await pumpList(tester, viewMode: ViewMode.desktop);
+
+    expect(
+      tester
+          .widget<RefreshScrollView>(find.byKey(proxiesListStoreKey))
+          .onRefresh,
+      isNull,
+    );
+    expect(find.byType(SliverRefresh, skipOffstage: false), findsNothing);
   });
 }
