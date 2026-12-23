@@ -2,5 +2,11 @@
   "ipSources": "IP tekshirish xizmatlari",
   "ipSourceAddress": "Manzil",
   "ipSourceQuality": "Sifat",
-  "ipSourcesFooter": "Manzil yuqoridan pastga so‘raladi, birinchi javob olinadi. Kalitlarni o‘zgartirmaguningizcha, to‘plam ilova hududiga mos keladi."
+  "ipSourcesFooter": "Manzil yuqoridan pastga so‘raladi, birinchi javob olinadi. Kalitlarni o‘zgartirmaguningizcha, to‘plam ilova hududiga mos keladi.",
+  "ipScore": "Tozalik",
+  "ipScoreBreakdown": "Ball tafsiloti",
+  "ipScoreClear": "Yoʻq",
+  "ipScoreHits": "{hits}/{total} manba",
+  "ipScoreUnavailable": "Ball yoʻq",
+  "ipScoreNoDeductions": "Hech narsa ayirilmadi"
 }

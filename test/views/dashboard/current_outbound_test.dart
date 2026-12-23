@@ -5,6 +5,7 @@ import 'package:rainclash/common/service_probe.dart'
 import 'package:rainclash/core/controller.dart';
 import 'package:rainclash/core/interface.dart';
 import 'package:rainclash/enum/enum.dart';
+import 'package:rainclash/features/ip_quality/ip_source_manage_view.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/ip_quality.dart';
@@ -33,10 +34,18 @@ const _ip = '203.0.113.9';
 
 const _profile = Profile(id: 1, autoUpdateDuration: Duration.zero);
 
+const _clean = IpSourceReport(
+  source: IpQualitySource.ipLocate,
+  vpn: false,
+  proxy: false,
+  tor: false,
+  abuser: false,
+);
+
 const _residential = IpQuality(
   ip: _ip,
-  source: IpQualitySource.ipLocate,
   type: IpType.residential,
+  reports: [_clean],
   organization: 'Example Broadband',
   asn: 64500,
 );
@@ -206,11 +215,30 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        _app((_, _) async => _residential.copyWith(isTor: true)),
+        _app(
+          (_, _) async =>
+              _residential.copyWith(reports: [_clean.copyWith(tor: true)]),
+        ),
       );
       await tester.pump();
 
       expect(_chip(tester, 'Quality Risky').tone, DashboardChipTone.warn);
+    });
+
+    testWidgets('omits its quality when no source checked the address', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          (_, _) async => _residential.copyWith(
+            reports: const [IpSourceReport(source: IpQualitySource.identMe)],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Residential'), findsOneWidget);
+      expect(find.textContaining('Quality'), findsNothing);
     });
 
     testWidgets('says its type is unknown when no type was found', (
@@ -324,7 +352,9 @@ void main() {
       await tester.tap(find.text(_ip));
       await tester.pumpAndSettle();
 
-      expect(find.text('Good'), findsOneWidget);
+      expect(find.text('Purity · Good'), findsOneWidget);
+      expect(find.text('Nothing deducted'), findsOneWidget);
+      expect(find.text('None'), findsNWidgets(4));
       expect(find.text('Residential'), findsNWidgets(2));
       final organization = tester.widget<RichText>(
         find.descendant(
@@ -335,6 +365,51 @@ void main() {
       expect(organization.textAlign, TextAlign.end);
       expect(find.text('AS64500'), findsOneWidget);
       expect(find.text('iplocate.io'), findsOneWidget);
+    });
+
+    testWidgets('opens the source list inside the address sheet', (
+      tester,
+    ) async {
+      _useTallView(tester);
+      await tester.pumpWidget(_app((_, _) async => _residential));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Outbound IP details'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NestedPagedSheet), findsOneWidget);
+      expect(
+        Navigator.of(tester.element(find.text('Outbound IP'))).widget,
+        isA<SheetPagesNavigator>(),
+      );
+
+      await tester.tap(find.byTooltip('IP lookup services'));
+      await tester.pumpAndSettle();
+      final sourceView = find.byType(IpSourceManageView);
+      expect(sourceView, findsOneWidget);
+      expect(
+        Navigator.of(tester.element(sourceView)).widget,
+        isA<SheetPagesNavigator>(),
+      );
+      expect(
+        ModalRoute.of(tester.element(sourceView)),
+        isA<PagedSheetRoute<void>>(),
+      );
+
+      await tester.tap(
+        find.descendant(of: sourceView, matching: find.text('iplocate.io')),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CurrentOutboundCard)),
+      );
+      expect(container.read(appSettingProvider).disabledIpSources, [
+        'ipLocate',
+      ]);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Outbound IP'), findsOneWidget);
+      expect(sourceView, findsNothing);
     });
 
     testWidgets('lists every source when none found a type and checks again', (

@@ -2,5 +2,17 @@
   "ipSources": "IP lookup services",
   "ipSourceAddress": "Address",
   "ipSourceQuality": "Quality",
-  "ipSourcesFooter": "Address lookups go from the top down, and the first answer wins. Until you change a switch, the set follows the app region."
+  "ipSourcesFooter": "Address lookups go from the top down, and the first answer wins. Until you change a switch, the set follows the app region.",
+  "ipScore": "Purity",
+  "ipScoreBreakdown": "Score breakdown",
+  "ipScoreClear": "None",
+  "ipScoreHits": "{hits}/{total} sources",
+  "@ipScoreHits": {
+    "placeholders": {
+      "hits": {},
+      "total": {}
+    }
+  },
+  "ipScoreUnavailable": "No score",
+  "ipScoreNoDeductions": "Nothing deducted"
 }

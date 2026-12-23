@@ -2,5 +2,11 @@
   "ipSources": "IP 確認サービス",
   "ipSourceAddress": "アドレス",
   "ipSourceQuality": "品質",
-  "ipSourcesFooter": "アドレスは上から順に問い合わせ、最初の応答を採用します。スイッチを変更するまでは、アプリの地域に合わせた構成になります。"
+  "ipSourcesFooter": "アドレスは上から順に問い合わせ、最初の応答を採用します。スイッチを変更するまでは、アプリの地域に合わせた構成になります。",
+  "ipScore": "クリーン度",
+  "ipScoreBreakdown": "スコア内訳",
+  "ipScoreClear": "記録なし",
+  "ipScoreHits": "{hits}/{total} ソースが検出",
+  "ipScoreUnavailable": "スコアなし",
+  "ipScoreNoDeductions": "減点なし"
 }

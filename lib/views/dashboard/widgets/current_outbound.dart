@@ -429,16 +429,17 @@ class _IpChips extends StatelessWidget {
           children: switch (quality) {
             final quality? => [
               DashboardChip(label: quality.type.label(context), large: large),
-              DashboardChip(
-                label:
-                    '${context.appLocalizations.ipQualityShort} ${quality.level.label(context)}',
-                tone: switch (quality.level) {
-                  IpQualityLevel.good => DashboardChipTone.ok,
-                  IpQualityLevel.normal => DashboardChipTone.idle,
-                  IpQualityLevel.risky => DashboardChipTone.warn,
-                },
-                large: large,
-              ),
+              if (quality.level case final level?)
+                DashboardChip(
+                  label:
+                      '${context.appLocalizations.ipQualityShort} ${level.label(context)}',
+                  tone: switch (level) {
+                    IpQualityLevel.good => DashboardChipTone.ok,
+                    IpQualityLevel.normal => DashboardChipTone.idle,
+                    IpQualityLevel.risky => DashboardChipTone.warn,
+                  },
+                  large: large,
+                ),
             ],
             null when loading => [
               for (final width in _chipSkeletonWidths)

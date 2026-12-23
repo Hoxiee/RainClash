@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:prism_ui/list.dart' as prism_list;
+import 'package:prism_ui/list_text.dart';
+import 'package:prism_ui/metrics.dart' show infoSectionContentGap;
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/common/ip_quality.dart';
 import 'package:rainclash/models/models.dart';
@@ -9,18 +14,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ip_quality_text.dart';
+import 'ip_score.dart';
 import 'ip_source_manage_view.dart';
 import 'labels.dart';
 
-Future<void> showIpQualitySheet(BuildContext context, {required String ip}) {
+Future<T?> _showNestedSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) {
   if (isSheetPage(context)) {
-    return Navigator.of(
-      context,
-    ).push(PagedSheetRoute(builder: (_) => _IpQualitySheet(ip: ip)));
+    return Navigator.of(context).push(PagedSheetRoute<T>(builder: builder));
   }
-  return showSheet<void>(
+  return showSheet<T>(
     context: context,
+    props: nestedPagedSheetProps,
+    builder: (_) => NestedPagedSheet(builder: builder),
+  );
+}
+
+Future<void> showIpQualitySheet(BuildContext context, {required String ip}) {
+  return _showNestedSheet<void>(
+    context,
     builder: (_) => _IpQualitySheet(ip: ip),
+  );
+}
+
+void _openSourceSheet(BuildContext context) {
+  unawaited(
+    _showNestedSheet<void>(context, builder: (_) => const IpSourceManageView()),
   );
 }
 
@@ -41,9 +62,7 @@ class _IpQualitySheet extends ConsumerWidget {
         IconButtonData(
           glyph: AppGlyphs.sliders,
           tooltip: localizations.ipSources,
-          onPressed: () => Navigator.of(
-            context,
-          ).push(PagedSheetRoute(builder: (_) => const IpSourceManageView())),
+          onPressed: () => _openSourceSheet(context),
         ),
         IconButtonData(
           glyph: AppGlyphs.refresh,
@@ -52,7 +71,10 @@ class _IpQualitySheet extends ConsumerWidget {
           onPressed: () => ref.invalidate(ipQualityProvider(ip)),
         ),
       ],
-      body: _IpQualityDetail(ip: ip),
+      body: ListTextScope(
+        scale: ListTextScale.compact,
+        child: _IpQualityDetail(ip: ip),
+      ),
     );
   }
 }
@@ -79,9 +101,6 @@ class _HideIpItem extends ConsumerWidget {
 class _IpQualityDetail extends ConsumerWidget {
   const _IpQualityDetail({required this.ip});
 
-  /// The optical edge of the xl-radius cards, as in the memory sheet.
-  static const _tipInset = 5.0;
-
   final String ip;
 
   @override
@@ -93,45 +112,25 @@ class _IpQualityDetail extends ConsumerWidget {
     final failed = quality == null && !result.isLoading;
     return ListView(
       shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
-        bottom: 20 + context.bottomInset,
+      padding: context.listInsets.page(
         top: context.contentTopPadding,
+        bottom: 20 + context.bottomInset,
       ),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(_tipInset, 8, _tipInset, 0),
-          child: Text(
-            localizations.detectionTip,
-            style: AppTextStyle.body
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
-        ),
+        const SizedBox(height: infoSectionContentGap),
+        IpScoreDial(quality: quality, failed: failed),
+        if (!failed) IpScoreBreakdown(quality: quality),
         generateSection(
-          title: localizations.basicInfo,
+          title: localizations.network,
           items: [
             DetailRow(
               title: localizations.ipAddress,
               copyText: ip,
               value: IpQualityText(ip: ip),
             ),
-            if (failed)
-              DetailRow(
-                title: localizations.ipType,
-                value: Text(
-                  localizations.ipQualityFailed,
-                  style: TextStyle(color: context.colorScheme.error),
-                ),
-              )
-            else
-              ..._qualityRows(context, quality),
+            if (!failed) ..._networkRows(context, quality),
           ],
         ),
-        if (!failed)
-          generateSection(
-            title: localizations.network,
-            items: _networkRows(context, quality),
-          ),
         if (failed && error is IpQualityLookupException)
           generateSection(
             title: localizations.ipQualitySources,
@@ -147,62 +146,13 @@ class _IpQualityDetail extends ConsumerWidget {
           title: localizations.other,
           items: const [_HideIpItem()],
         ),
+        prism_list.ListFooter(text: localizations.detectionTip, last: true),
       ],
     );
   }
 
   /// A lookup still running lays out every row it will fill, so the page
   /// keeps its height when the values arrive.
-  List<Widget> _qualityRows(BuildContext context, IpQuality? quality) {
-    final localizations = context.appLocalizations;
-    if (quality == null) {
-      return [
-        DetailRow(
-          title: localizations.ipQualityLevel,
-          value: const SkeletonText(width: 40),
-        ),
-        DetailRow(
-          title: localizations.ipType,
-          value: const SkeletonText(width: 64),
-        ),
-        DetailRow(
-          title: localizations.ipFlags,
-          value: const SkeletonText(width: 40),
-        ),
-      ];
-    }
-    final flags = [
-      if (quality.isTor) localizations.ipFlagTor,
-      if (quality.isAbuser) localizations.ipFlagAbuser,
-      if (quality.isVpn) localizations.ipFlagVpn,
-      if (quality.isProxy) localizations.ipFlagProxy,
-    ];
-    return [
-      DetailRow(
-        title: localizations.ipQualityLevel,
-        value: Text(
-          quality.level.label(context),
-          style: TextStyle(color: quality.level.color(context)),
-        ),
-      ),
-      DetailRow(
-        title: localizations.ipType,
-        value: Text(quality.type.label(context)),
-      ),
-      DetailRow(
-        title: localizations.ipFlags,
-        value: flags.isEmpty
-            ? Text(localizations.none)
-            : Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                alignment: WrapAlignment.end,
-                children: [for (final flag in flags) MetaChip(label: flag)],
-              ),
-      ),
-    ];
-  }
-
   List<Widget> _networkRows(BuildContext context, IpQuality? quality) {
     final localizations = context.appLocalizations;
     Widget valueOf(String? text, {required double width}) =>
@@ -227,9 +177,11 @@ class _IpQualityDetail extends ConsumerWidget {
         copyText: asn,
         value: valueOf(asn, width: 56),
       ),
-      DetailRow(
-        title: localizations.ipQualitySource,
-        value: valueOf(quality?.source.label, width: 72),
+      DetailRow.stacked(
+        title: localizations.ipQualitySources,
+        value:
+            quality?.reports.map((report) => report.source.label).join(' · ') ??
+            '—',
       ),
     ];
   }

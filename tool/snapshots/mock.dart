@@ -639,8 +639,16 @@ List<Override> overrides({
     ipQualityProvider(exitIp).overrideWith(
       (_) async => const IpQuality(
         ip: exitIp,
-        source: IpQualitySource.ipApiIs,
         type: IpType.residential,
+        reports: [
+          IpSourceReport(
+            source: IpQualitySource.ipApiIs,
+            vpn: false,
+            proxy: false,
+            tor: false,
+            abuser: false,
+          ),
+        ],
         organization: 'Example Broadband',
       ),
     ),

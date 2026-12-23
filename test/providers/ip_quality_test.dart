@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:rainclash/common/ip_quality.dart';
+import 'package:rainclash/common/ip_sources.dart';
 import 'package:rainclash/common/request.dart';
 import 'package:rainclash/database/database.dart' as db;
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/models/models.dart';
+import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/ip_quality.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
@@ -21,6 +23,7 @@ class _Adapter implements HttpClientAdapter {
 
   final bool succeed;
   int requests = 0;
+  final hosts = <String>[];
 
   @override
   Future<ResponseBody> fetch(
@@ -29,6 +32,7 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests++;
+    hosts.add(options.uri.host);
     if (succeed && options.uri.host == 'iplocate.io') {
       return ResponseBody.fromString(
         jsonEncode({
@@ -46,8 +50,8 @@ class _Adapter implements HttpClientAdapter {
 
 const _saved = IpQuality(
   ip: _ip,
-  source: IpQualitySource.proxyCheck,
   type: IpType.hosting,
+  reports: [IpSourceReport(source: IpQualitySource.proxyCheck)],
 );
 
 void main() {
@@ -167,6 +171,44 @@ void main() {
 
     expect(await container.read(provider.future), _saved);
     expect(adapter.requests, 0);
+  });
+
+  test('asks again over a record an older build saved', () async {
+    await seed(const Duration(days: 1));
+    await testDatabase.customStatement('UPDATE ip_qualities SET quality = ?', [
+      jsonEncode({'ip': _ip, 'source': 'proxyCheck', 'type': 'hosting'}),
+    ]);
+    final adapter = _Adapter(succeed: true);
+    final container = build(adapter);
+    container.listen(provider, (_, _) {});
+
+    expect((await container.read(provider.future)).type, IpType.residential);
+    expect(adapter.requests, greaterThan(0));
+  });
+
+  test('asks only enabled quality sources', () async {
+    final adapter = _Adapter(succeed: true);
+    request.dio.httpClientAdapter = adapter;
+    final container = ProviderContainer(
+      overrides: [
+        ipQualityFailureCooldownProvider.overrideWithValue(_cooldown),
+        appSettingProvider.overrideWithBuild(
+          (_, _) => AppSettingProps(
+            enabledIpSources: [IpSource.ipLocate.name],
+            disabledIpSources: [
+              for (final source in IpSource.values)
+                if (source != IpSource.ipLocate) source.name,
+            ],
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(enabledIpSourcesProvider), [IpSource.ipLocate]);
+    container.listen(provider, (_, _) {});
+
+    expect((await container.read(provider.future)).type, IpType.residential);
+    expect(adapter.hosts, ['iplocate.io']);
   });
 
   test('saves a lookup for the next run', () async {

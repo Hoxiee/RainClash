@@ -2,5 +2,11 @@
   "ipSources": "Services de vérification d'IP",
   "ipSourceAddress": "Adresse",
   "ipSourceQuality": "Qualité",
-  "ipSourcesFooter": "L'adresse est demandée de haut en bas ; la première réponse l'emporte. Tant que vous ne touchez à aucun interrupteur, la sélection suit la région de l'app."
+  "ipSourcesFooter": "L'adresse est demandée de haut en bas ; la première réponse l'emporte. Tant que vous ne touchez à aucun interrupteur, la sélection suit la région de l'app.",
+  "ipScore": "Pureté",
+  "ipScoreBreakdown": "Détail du score",
+  "ipScoreClear": "Aucun signalement",
+  "ipScoreHits": "{hits}/{total} sources",
+  "ipScoreUnavailable": "Aucun score",
+  "ipScoreNoDeductions": "Aucune déduction"
 }

@@ -66,6 +66,7 @@ class _SimpleAddressCardState extends ConsumerState<SimpleAddressCard>
         ? ref.watch(ipQualityProvider(ip))
         : null;
     final quality = qualityState?.value;
+    final level = quality?.level;
     final (title, description, warn) = !live
         ? (
             appLocalizations.simpleIpReal,
@@ -80,10 +81,11 @@ class _SimpleAddressCardState extends ConsumerState<SimpleAddressCard>
               IpType.business => appLocalizations.simpleIpBusiness,
               IpType.hosting => appLocalizations.simpleIpHosting,
             },
-            switch (quality.level) {
+            switch (level) {
               IpQualityLevel.good => appLocalizations.simpleIpGoodDesc,
               IpQualityLevel.normal => appLocalizations.simpleIpNormalDesc,
               IpQualityLevel.risky => appLocalizations.simpleIpRiskyDesc,
+              null => null,
             },
             false,
           )
@@ -120,7 +122,7 @@ class _SimpleAddressCardState extends ConsumerState<SimpleAddressCard>
               description,
               style: DashboardText.label(context).copyWith(height: 1.3),
             ),
-          if (quality != null) _LevelMeter(level: quality.level),
+          if (level != null) _LevelMeter(level: level),
         ],
       ),
     );

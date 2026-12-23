@@ -23,7 +23,7 @@ class IpQualityText extends ConsumerWidget {
       appSettingProvider.select((state) => state.hideIp),
     );
     final shownIp = hideIp ? ipMask : ip;
-    final color = quality?.level.color(context);
+    final color = quality?.level?.color(context);
     var style = this.style;
     if (hideIp) {
       style = (style ?? const TextStyle()).toJetBrainsMono;

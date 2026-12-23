@@ -563,6 +563,8 @@ enum IpType { residential, mobile, business, hosting }
 
 enum IpQualityLevel { good, normal, risky }
 
+enum IpFlag { vpn, proxy, tor, abuser }
+
 enum IpQualitySource {
   identMe('ident.me'),
   ipApiCom('ip-api.com'),

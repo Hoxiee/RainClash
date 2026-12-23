@@ -373,6 +373,12 @@ extension ColorSchemeExtension on ColorScheme {
 
   Color get onWarningContainer => _toneOf(_warningPalette, 30, 90);
 
+  Color get successFill => success;
+
+  Color get warningFill => warning;
+
+  Color get errorFill => error;
+
   Color? delayColor(int? delay) {
     if (delay == null) return null;
     if (delay < 0) return error;
