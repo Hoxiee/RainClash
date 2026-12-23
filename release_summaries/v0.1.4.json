@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "tag": "v0.1.4",
+  "automaticInstall": false,
+  "locales": {
+    "en": {
+      "headline": "Traffic usage, IP quality and a hardened Core",
+      "spotlight": {
+        "title": "A bigger 0.1 update",
+        "description": "Traffic statistics, outbound IP quality, refreshed logs and a hardened rain-core 1.19.35-rain.2.",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "Traffic statistics",
+          "description": "Usage by app, domain and node for day, week and month, with proxy share and a local recording switch.",
+          "kind": "dashboard"
+        },
+        {
+          "title": "Outbound IP quality",
+          "description": "Purity score with source breakdown and nested lookup-service settings.",
+          "kind": "shield"
+        },
+        {
+          "title": "Core rain.2",
+          "description": "Transport validation hardening, full relay buffers for VMess, and the x/net 0.64 baseline.",
+          "kind": "update"
+        },
+        {
+          "title": "Logs and interface",
+          "description": "Log filtering and detail sheet, pull-to-refresh, prism 0.2 controls and a Memory widget.",
+          "kind": "update"
+        },
+        {
+          "title": "Defaults and fixes",
+          "description": "Process lookup and unified delay defaults, region rule cleanup, steadier diagnostics and clearer proxy and DNS handling.",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    },
+    "ru": {
+      "headline": "Статистика трафика, качество IP и усиленное ядро",
+      "spotlight": {
+        "title": "Крупное обновление ветки 0.1",
+        "description": "Статистика трафика, качество исходящего IP, обновлённые журналы и усиленное ядро rain-core 1.19.35-rain.2.",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "Статистика трафика",
+          "description": "Расход по приложениям, доменам и узлам за день, неделю и месяц, доля прокси и локальный переключатель записи.",
+          "kind": "dashboard"
+        },
+        {
+          "title": "Качество исходящего IP",
+          "description": "Оценка чистоты IP с разбивкой по источникам и вложенные настройки сервисов.",
+          "kind": "shield"
+        },
+        {
+          "title": "Ядро rain.2",
+          "description": "Усилена проверка транспортов, исправлены буферы для VMess и обновлена база x/net 0.64.",
+          "kind": "update"
+        },
+        {
+          "title": "Журналы и интерфейс",
+          "description": "Фильтр логов и карточка деталей, обновление жестом, контролы prism 0.2 и виджет памяти.",
+          "kind": "update"
+        },
+        {
+          "title": "Значения по умолчанию и исправления",
+          "description": "Новые значения для поиска процессов и единой задержки, чистка правил региона, устойчивая диагностика и понятные ошибки прокси и DNS.",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    },
+    "zh_cn": {
+      "headline": "流量统计、IP 质量与加固内核",
+      "spotlight": {
+        "title": "0.1 系列的大幅更新",
+        "description": "流量统计、出口 IP 质量、日志与界面刷新，以及加固的 rain-core 1.19.35-rain.2。",
+        "kind": "update"
+      },
+      "highlights": [
+        {
+          "title": "流量统计",
+          "description": "按应用、域名和节点统计日、周、月流量，含代理占比与本地记录开关。",
+          "kind": "dashboard"
+        },
+        {
+          "title": "出口 IP 质量",
+          "description": "显示 IP 纯净度评分、来源明细与嵌套的查询服务设置。",
+          "kind": "shield"
+        },
+        {
+          "title": "内核 rain.2",
+          "description": "加固传输校验，修复 VMess 等协议的中继缓冲区，并更新 x/net 0.64 基线。",
+          "kind": "update"
+        },
+        {
+          "title": "日志与界面",
+          "description": "日志等级筛选与详情面板、下拉刷新、prism 0.2 控件以及内存信息小组件。",
+          "kind": "update"
+        },
+        {
+          "title": "默认值与修复",
+          "description": "进程查找与统一延迟覆盖的新默认值，修复区域规则、诊断与服务检查，并改进系统代理和 DNS 提示。",
+          "kind": "shield"
+        }
+      ],
+      "warnings": []
+    }
+  }
+}
