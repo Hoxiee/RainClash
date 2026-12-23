@@ -1,7 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:prism_ui/segmented_control.dart' as prism;
+import 'package:prism_ui/segmented_control.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/ui/ui.dart';
@@ -230,9 +230,9 @@ void main() {
       const TestApp(wrapInProviderScope: true, child: UsageView()),
     );
     await _until(tester, () => _shows(find.text('Apps')));
-    prism.SegmentedControl<UsagePeriod> bar() =>
-        tester.widget<prism.SegmentedControl<UsagePeriod>>(
-          find.byType(prism.SegmentedControl<UsagePeriod>),
+    SegmentedControl<UsagePeriod> bar() =>
+        tester.widget<SegmentedControl<UsagePeriod>>(
+          find.byType(SegmentedControl<UsagePeriod>),
         );
     expect(bar().value, UsagePeriod.day);
 

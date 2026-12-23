@@ -13,6 +13,7 @@ import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
+import 'package:prism_ui/segmented_control.dart';
 
 enum DonationRail { tribute, cloudTips, sponsors }
 
@@ -686,20 +687,11 @@ class _CryptoCardState extends State<_CryptoCard> {
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        // Bottom up, so the control paints over what follows and its lens's
+        // shadow falls on the wallet.
+        verticalDirection: VerticalDirection.up,
         spacing: 16,
         children: [
-          if (recommendedIn != null)
-            _RecommendedLabel(regionCode: recommendedIn),
-          if (_coins.length > 1)
-            SegmentedControl<String>(
-              segments: [for (final coin in _coins) (coin, coin)],
-              value: wallet.coin,
-              onChanged: (coin) => setState(
-                () => _id = widget.wallets
-                    .firstWhere((wallet) => wallet.coin == coin)
-                    .id,
-              ),
-            ),
           LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= _wideLayout;
@@ -726,6 +718,18 @@ class _CryptoCardState extends State<_CryptoCard> {
                   : Column(spacing: 16, children: [code, details]);
             },
           ),
+          if (_coins.length > 1)
+            SegmentedControl<String>(
+              segments: [for (final coin in _coins) (coin, coin)],
+              value: wallet.coin,
+              onChanged: (coin) => setState(
+                () => _id = widget.wallets
+                    .firstWhere((wallet) => wallet.coin == coin)
+                    .id,
+              ),
+            ),
+          if (recommendedIn != null)
+            _RecommendedLabel(regionCode: recommendedIn),
         ],
       ),
     );

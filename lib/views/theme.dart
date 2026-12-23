@@ -12,6 +12,7 @@ import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/config.dart';
 import 'package:rainclash/providers/state.dart';
 import 'package:rainclash/ui/icons/icons.dart';
+import 'package:prism_ui/segmented_control.dart';
 import 'package:rainclash/views/font_family.dart';
 import 'package:rainclash/views/theme_preview.dart';
 import 'package:rainclash/views/wallpaper.dart';
@@ -1999,18 +2000,12 @@ class _TextScaleFactorItemState extends ConsumerState<_TextScaleFactorItem> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            // Bottom up, so the control paints over the card and its lens's
+            // shadow falls on it.
             child: Column(
-              spacing: 8,
+              verticalDirection: VerticalDirection.up,
+              spacing: segmentedControlOverhangY,
               children: [
-                SegmentedControl<bool>(
-                  segments: [
-                    (false, appLocalizations.followSystem),
-                    (true, appLocalizations.custom),
-                  ],
-                  value: textScale.enable,
-                  onChanged: (value) =>
-                      _update((state) => state.copyWith(enable: value)),
-                ),
                 Container(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   decoration: ShapeDecoration(
@@ -2127,6 +2122,15 @@ class _TextScaleFactorItemState extends ConsumerState<_TextScaleFactorItem> {
                       ),
                     ],
                   ),
+                ),
+                SegmentedControl<bool>(
+                  segments: [
+                    (false, appLocalizations.followSystem),
+                    (true, appLocalizations.custom),
+                  ],
+                  value: textScale.enable,
+                  onChanged: (value) =>
+                      _update((state) => state.copyWith(enable: value)),
                 ),
               ],
             ),

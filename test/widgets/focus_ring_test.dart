@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prism_ui/card_surface.dart';
 import 'package:rainclash/ui/prism_theme.dart';
+import 'package:prism_ui/segmented_control.dart';
 
 final _theme = ThemeData(
   colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
@@ -23,15 +24,19 @@ Future<List<FocusNode>> _pump(
   await tester.pumpWidget(
     MaterialApp(
       theme: _theme,
-      home: Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 16,
-            children: [
-              for (final (index, builder) in builders.indexed)
-                builder(nodes[index]),
-            ],
+      builder: (context, child) => PrismThemeBridge(child: child!),
+      home: RemoteFocusAdapter(
+        enabled: false,
+        child: Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 16,
+              children: [
+                for (final (index, builder) in builders.indexed)
+                  builder(nodes[index]),
+              ],
+            ),
           ),
         ),
       ),
@@ -208,23 +213,20 @@ void main() {
         ),
       ),
     ]);
-    BorderSide ringOf(String label) {
-      final box = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: find.ancestor(
-                of: find.text(label),
-                matching: find.byType(FocusRing),
-              ),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      return ((box.decoration as ShapeDecoration).shape as OutlinedBorder).side;
-    }
+    BorderSide ringOf(String label) => tester
+        .widget<CardSurface>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(CardSurface),
+          ),
+        )
+        .side;
 
     final node = Focus.of(tester.element(find.text('b')));
-    await _focus(tester, node);
+    await _focus(tester, Focus.of(tester.element(find.text('a'))));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(node.hasPrimaryFocus, isTrue);
     expect(ringOf('b'), _ring(standsOff: false));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();

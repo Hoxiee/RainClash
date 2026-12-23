@@ -6,6 +6,7 @@ import 'package:rainclash/l10n/l10n.dart';
 import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/ui.dart';
+import 'package:prism_ui/segmented_control.dart';
 import 'package:rainclash/views/config/advanced.dart';
 import 'package:rainclash/views/config/routing.dart';
 import 'package:rainclash/views/proxies/routing_route.dart';

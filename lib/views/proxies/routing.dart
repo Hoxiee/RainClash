@@ -7,6 +7,7 @@ import 'package:rainclash/models/models.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
+import 'package:prism_ui/segmented_control.dart';
 import 'package:rainclash/views/config/routing.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

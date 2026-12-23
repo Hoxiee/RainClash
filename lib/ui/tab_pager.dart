@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:prism_ui/segmented_control.dart' show springToSegment;
 
 import 'context.dart';
 import 'inherited.dart';
 import 'motion.dart';
-import 'segmented_control.dart';
 import 'tab_motion.dart';
 
 /// The slide a row of tabs makes: [position] follows the finger for the

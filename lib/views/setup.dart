@@ -24,6 +24,8 @@ import 'package:rainclash/subscriptions/transport/transport.dart';
 import 'package:rainclash/ui/code_label.dart';
 import 'package:rainclash/ui/icons/icons.dart';
 import 'package:rainclash/ui/ui.dart';
+import 'package:prism_ui/segmented_control.dart'
+    show RollingTitle, springToSegment;
 import 'package:rainclash/views/disclaimer.dart';
 import 'package:rainclash/views/region.dart';
 import 'package:rainclash/views/setup_apps_sheet.dart';

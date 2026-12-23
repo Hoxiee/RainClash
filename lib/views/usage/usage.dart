@@ -7,7 +7,7 @@ import 'package:prism_ui/list_leading_space.dart'
 import 'package:prism_ui/measure.dart' show ListRowHeightContext;
 import 'package:prism_ui/prism_list.dart' show PrismListView;
 import 'package:prism_ui/route_motion_hold.dart' show ArrivalCacheExtentBuilder;
-import 'package:prism_ui/segmented_control.dart' as prism;
+import 'package:prism_ui/segmented_control.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/database/usage.dart';
 import 'package:rainclash/enum/enum.dart';
@@ -203,7 +203,7 @@ class _UsageViewState extends ConsumerState<UsageView>
         (selected == null
             ? usageRangeTitle(context, range)
             : usageBarName(context, range, selected));
-    final periods = prism.SegmentedControl<UsagePeriod>(
+    final periods = SegmentedControl<UsagePeriod>(
       segments: [
         (UsagePeriod.day, l.usageDay),
         (UsagePeriod.week, l.usageWeek),

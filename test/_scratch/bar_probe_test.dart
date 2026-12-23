@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/state.dart';
 import 'package:rainclash/ui/ui.dart';
+import 'package:prism_ui/segmented_control.dart';
 import 'package:rainclash/views/theme.dart';
 
 import '../helpers/test_app.dart';

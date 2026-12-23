@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/segmented_control.dart' as prism;
+import 'package:prism_ui/segmented_control.dart';
 
 const _clearance = 20.0;
 const _phoneHeaderGap = _clearance - 4;
@@ -67,7 +67,7 @@ class _DetailTabsState extends State<DetailTabs> with TickerProviderStateMixin {
     final compact = ViewScope.listInsetsOf(context) == null
         ? MediaQuery.sizeOf(context).width <= maxMobileWidth
         : ViewScope.isMobileOf(context);
-    final control = prism.SegmentedControl<int>(
+    final control = SegmentedControl<int>(
       key: const ValueKey('detail-tabs'),
       segments: [
         for (final (index, (label, _)) in tabs.indexed) (index, label),
@@ -78,10 +78,7 @@ class _DetailTabsState extends State<DetailTabs> with TickerProviderStateMixin {
     return Padding(
       padding: EdgeInsets.only(
         top: header == null
-            ? math.max(
-                context.contentTopPadding,
-                prism.segmentedControlOverhangY,
-              )
+            ? math.max(context.contentTopPadding, segmentedControlOverhangY)
             : context.contentTopPadding,
       ),
       child: MediaQuery.removePadding(

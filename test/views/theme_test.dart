@@ -18,6 +18,7 @@ import 'package:rainclash/views/wallpaper.dart';
 import 'package:rainclash/widgets/settings/setting_target.dart';
 import 'package:rainclash/views/theme_preview.dart';
 import 'package:rainclash/widgets/widgets.dart';
+import 'package:prism_ui/segmented_control.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
