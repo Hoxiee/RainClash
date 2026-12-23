@@ -169,18 +169,19 @@ func TestHandleServiceCheckBoundsConcurrencyAcrossRequests(t *testing.T) {
 	tracker.verify(t, 12)
 }
 
-func waitForClaim(t *testing.T, name string) {
+func waitForClaim(t *testing.T, proxyName, service string) {
 	t.Helper()
+	key := serviceClaimKey{proxyName: proxyName, service: service}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		serviceClaimsMu.Lock()
-		claimed := serviceClaims[name] != nil
+		claimed := serviceClaims[key] != nil
 		serviceClaimsMu.Unlock()
 		if claimed {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("%s was never claimed", name)
+			t.Fatalf("%s through %q was never claimed", service, proxyName)
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -213,7 +214,7 @@ func TestHandleServiceCheckDropsAQueuedCheckAskedAgain(t *testing.T) {
 	}
 
 	older := ask()
-	waitForClaim(t, "alpha")
+	waitForClaim(t, "", "alpha")
 	newer := ask()
 
 	select {
@@ -283,6 +284,59 @@ func TestHandleServiceCheckHandsTheCancelledCheckSlotToItsReplacement(t *testing
 		handleServiceCheck(&ServiceCheckParams{Names: []string{checker.name}, Timeout: 5000})
 	}
 	older.Wait()
+}
+
+func TestHandleServiceCheckKeepsTheSameServiceForDifferentOutbounds(t *testing.T) {
+	started := make(chan string, 2)
+	release := make(chan struct{})
+	var released sync.Once
+	unblock := func() { released.Do(func() { close(release) }) }
+	defer unblock()
+	withServiceCheckers(t, serviceChecker{name: "alpha", check: func(env serviceEnv) ServiceCheckItem {
+		started <- env.proxyName
+		select {
+		case <-release:
+			return ServiceCheckItem{Status: serviceAvailable}
+		case <-env.ctx.Done():
+			return ServiceCheckItem{Status: serviceFailed}
+		}
+	}})
+
+	routed := make(chan []ServiceCheckItem, 1)
+	direct := make(chan []ServiceCheckItem, 1)
+	go func() {
+		routed <- handleServiceCheck(&ServiceCheckParams{Names: []string{"alpha"}, Timeout: 5000})
+	}()
+	select {
+	case got := <-started:
+		if got != "" {
+			t.Fatalf("routed proxyName = %q, want empty", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("routed check never started")
+	}
+	go func() {
+		direct <- handleServiceCheck(&ServiceCheckParams{ProxyName: "DIRECT", Names: []string{"alpha"}, Timeout: 5000})
+	}()
+	select {
+	case got := <-started:
+		if got != "DIRECT" {
+			t.Fatalf("direct proxyName = %q, want DIRECT", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("direct check never started")
+	}
+	unblock()
+	for label, answer := range map[string]chan []ServiceCheckItem{"routed": routed, "direct": direct} {
+		select {
+		case items := <-answer:
+			if items[0].Status != serviceAvailable {
+				t.Errorf("%s alpha = %q, want %q", label, items[0].Status, serviceAvailable)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s check did not finish", label)
+		}
+	}
 }
 
 func TestHandleServiceCheckRetriesATimeoutOnce(t *testing.T) {
