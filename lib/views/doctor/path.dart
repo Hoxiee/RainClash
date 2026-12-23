@@ -23,7 +23,6 @@ extension PathStepView on PathStep {
     PathStep.dns => l.doctorStepDns,
     PathStep.server => l.server,
     PathStep.internet => l.internet,
-    PathStep.services => l.simpleServicesTitle,
   };
 
   Glyph get glyph => switch (this) {
@@ -35,7 +34,6 @@ extension PathStepView on PathStep {
     PathStep.dns => AppGlyphs.dns,
     PathStep.server => AppGlyphs.proxies,
     PathStep.internet => AppGlyphs.language,
-    PathStep.services => AppGlyphs.verified,
   };
 }
 

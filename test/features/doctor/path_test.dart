@@ -18,7 +18,7 @@ const _healPlan = HealPlan(
   id: 'setup',
   remedyIds: ['config.ruleMode'],
   findingIds: ['config.directMode'],
-  verify: PathScope.setup,
+  verify: PathScope.full,
 );
 
 Config _config() => const Config(
@@ -172,16 +172,20 @@ void main() {
       expect(checks.values.map((check) => check.calls), everyElement(1));
     });
 
-    test('the setup scope stops before the service checks', () async {
+    test('the full path keeps service checks out', () async {
       final checks = _passingChecks();
       final kernel = _kernel(checks);
 
-      final result = await kernel.runPath(scope: PathScope.setup);
+      final result = await kernel.runPath();
 
-      expect(PathScope.setup.steps, isNot(contains(PathStep.services)));
-      expect(result.steps.map((step) => step.step), PathScope.setup.steps);
+      expect(
+        PathScope.full.steps.map((step) => step.name),
+        isNot(contains('services')),
+      );
+      expect(PathScope.full.steps.last, PathStep.internet);
+      expect(result.steps.map((step) => step.step), PathStep.values);
       expect(result.passed, isTrue);
-      expect(checks[PathStep.services]!.calls, 0);
+      expect(checks[PathStep.internet]!.calls, 1);
     });
 
     test('stops at the first failed step and never runs the rest', () async {
@@ -199,9 +203,7 @@ void main() {
       expect(result.failed?.cause, FailureCause.refused);
       expect(result.failed?.detail, 'n');
       expect(result.stepOf(PathStep.internet)?.status, PathStepStatus.skipped);
-      expect(result.stepOf(PathStep.services)?.status, PathStepStatus.skipped);
       expect(checks[PathStep.internet]!.calls, 0);
-      expect(checks[PathStep.services]!.calls, 0);
     });
 
     test('an unknown step does not stop the chain', () async {
@@ -215,7 +217,6 @@ void main() {
 
       expect(result.stepOf(PathStep.clock)?.status, PathStepStatus.unknown);
       expect(result.failed, isNull);
-      expect(result.stepOf(PathStep.services)?.status, PathStepStatus.pass);
       expect(result.passed, isTrue);
     });
 
@@ -430,7 +431,7 @@ void main() {
       expect(events, isEmpty);
     });
 
-    test('heal counts the plan healed once the setup path passes', () async {
+    test('heal counts the plan healed once the full path passes', () async {
       final kernel = _modeRemedyKernel(_passingChecks());
       kernel.put(Facts.mode, Mode.direct);
       await kernel.settle();
@@ -506,7 +507,7 @@ void main() {
   });
 
   group('PathResult', () {
-    final start = PathResult.start(PathScope.setup, _now);
+    final start = PathResult.start(PathScope.full, _now);
 
     test('finish settles the steps that never ran as skipped', () {
       final partial = start
@@ -559,7 +560,7 @@ void main() {
         ),
       );
 
-      expect(result.steps.map((step) => step.step), PathScope.setup.steps);
+      expect(result.steps.map((step) => step.step), PathScope.full.steps);
       expect(result.stepOf(PathStep.clock)?.cause, FailureCause.clockSkew);
       expect(
         result.steps

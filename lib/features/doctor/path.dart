@@ -4,32 +4,10 @@ import 'cause.dart';
 import 'probes/scheduler.dart';
 
 /// The connection path in order; the first failure stops the chain.
-enum PathStep {
-  network,
-  clock,
-  core,
-  profile,
-  tunnel,
-  dns,
-  server,
-  internet,
-  services,
-}
+enum PathStep { network, clock, core, profile, tunnel, dns, server, internet }
 
 enum PathScope {
   full(PathStep.values),
-
-  /// The setup wizard: everything but the optional service checks.
-  setup([
-    PathStep.network,
-    PathStep.clock,
-    PathStep.core,
-    PathStep.profile,
-    PathStep.tunnel,
-    PathStep.dns,
-    PathStep.server,
-    PathStep.internet,
-  ]),
 
   /// The supervisor's quick check: one delay test through the main group's
   /// selected node, since the rule route may send the test URL direct and

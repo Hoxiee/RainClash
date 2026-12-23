@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:rainclash/common/constant.dart';
 import 'package:rainclash/common/network_cost.dart';
 import 'package:rainclash/common/service_probe.dart';
 import 'package:rainclash/enum/enum.dart';
@@ -8,7 +9,6 @@ import 'package:rainclash/plugins/doctor.dart';
 import 'package:rainclash/providers/outbound_ip.dart';
 import 'package:rainclash/providers/providers.dart';
 import 'package:rainclash/providers/routed_probe.dart';
-import 'package:rainclash/providers/service_status.dart';
 import 'package:riverpod/misc.dart' show ProviderListenable;
 import 'package:riverpod/riverpod.dart';
 
@@ -24,8 +24,8 @@ import 'scheduler.dart';
 
 enum PathTarget { reach, internet }
 
-const _probeTimeout = Duration(seconds: 8);
-const _answerTimeout = Duration(seconds: 20);
+const _probeTimeout = probeTimeoutDuration;
+const _answerTimeout = Duration(seconds: 30);
 const _routedTtl = Duration(minutes: 2);
 
 /// The node reach and the `generate_204` behind the server, dns and internet
@@ -47,7 +47,7 @@ class PathRouteProbe extends Notifier<RoutedProbeState<PathTarget, Object>>
   bool isFailure(Object value) => switch (value) {
     ReachResult(:final cause) => cause != null,
     ProbeResult(:final error, :final statusCode) =>
-      error != null || statusCode < 200 || statusCode >= 400,
+      error != null || statusCode <= 0,
     _ => false,
   };
 
@@ -324,12 +324,7 @@ PathCheck? pathCheck(Ref ref, DiagnosticKernel kernel, PathStep step) {
         if (value.error != null) {
           return StepCheck.fail(_causeOf(value.cause), detail: value.message);
         }
-        if (value.statusCode < 200 || value.statusCode >= 400) {
-          return StepCheck.fail(
-            FailureCause.noUpstream,
-            detail: 'HTTP ${value.statusCode}',
-          );
-        }
+        if (value.statusCode <= 0) return const StepCheck.unknown();
         final ip = await _askRouted(
           ref,
           ref.read(outboundIpProbeProvider.notifier),
@@ -339,56 +334,13 @@ PathCheck? pathCheck(Ref ref, DiagnosticKernel kernel, PathStep step) {
           routedOutbound,
           token,
         );
-        return StepCheck.pass(
-          detail: ip == null ? null : '${ip.ip} · ${ip.countryCode}',
-        );
+        final detail = [
+          if (value.statusCode < 200 || value.statusCode >= 400)
+            'HTTP ${value.statusCode}',
+          if (ip != null) '${ip.ip} · ${ip.countryCode}',
+        ].join(' · ');
+        return StepCheck.pass(detail: detail.isEmpty ? null : detail);
       },
     ),
-    PathStep.services => _servicesCheck(ref, intent),
   };
-}
-
-/// A restricted or unavailable answer still came from the service, and a bot
-/// check on a datacenter exit returns one to a probe that a browser passes.
-const _blockingServiceStatuses = {
-  ServiceProbeStatus.disallowedIsp,
-  ServiceProbeStatus.blocked,
-  ServiceProbeStatus.unsupportedRegion,
-};
-
-PathCheck? _servicesCheck(Ref ref, Object intent) {
-  final targets = ref.read(enabledServiceTargetsProvider);
-  if (targets.isEmpty) return null;
-  return PathCheck(
-    cost: CheckCost.network,
-    intent: (intent, targets),
-    ttl: _routedTtl,
-    run: (token) async {
-      final probe = ref.read(serviceStatusProvider.notifier);
-      final checks = await Future.wait([
-        for (final target in targets)
-          _askRouted(
-            ref,
-            probe,
-            serviceStatusProvider.select((state) => state.entryOf(target)),
-            target,
-            token,
-          ),
-      ]);
-      final blocked = [
-        for (final (index, check) in checks.indexed)
-          if (check != null && _blockingServiceStatuses.contains(check.status))
-            targets[index].label,
-      ];
-      if (blocked.isNotEmpty) {
-        return StepCheck.fail(
-          FailureCause.serviceBlocked,
-          detail: blocked.join(', '),
-        );
-      }
-      return checks.any((check) => check == null)
-          ? const StepCheck.unknown()
-          : const StepCheck.pass();
-    },
-  );
 }

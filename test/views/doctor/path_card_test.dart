@@ -69,7 +69,9 @@ void main() {
 
     expectChain();
     expect(
-      find.text(currentAppLocalizations.doctorPathAllPass(90)),
+      find.text(
+        currentAppLocalizations.doctorPathAllPass(PathStep.values.length * 10),
+      ),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
