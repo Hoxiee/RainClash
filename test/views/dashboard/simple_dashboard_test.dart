@@ -31,6 +31,7 @@ import 'package:rainclash/providers/service_status.dart';
 import 'package:rainclash/subscriptions/provider_settings.dart';
 import 'package:rainclash/views/dashboard/dashboard.dart';
 import 'package:rainclash/views/dashboard/widgets/exit_flag_globe.dart';
+import 'package:rainclash/views/dashboard/widgets/memory_info.dart';
 import 'package:rainclash/views/dashboard/simple/home.dart';
 import 'package:rainclash/views/dashboard/simple/location_card.dart';
 import 'package:rainclash/views/dashboard/simple/mode_card.dart';
@@ -924,6 +925,47 @@ void main() {
       SimpleDashboardWidget.outboundMode,
     ]);
     expect(find.byTooltip('Add Mode'), findsNothing);
+  });
+
+  testWidgets('the memory widget can be added to the simple list', (
+    tester,
+  ) async {
+    chooseSimple(widgets: const []);
+    await openEditor(tester);
+
+    await tester.scrollUntilVisible(
+      find.byTooltip('Add Memory info'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SimpleWidgetList),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.byTooltip('Add Memory info'));
+    await settle(tester);
+
+    expect(savedWidgets(), [SimpleDashboardWidget.memoryInfo]);
+    expect(find.byType(MemoryInfo), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('Done'));
+    await settle(tester);
+
+    expect(find.byType(MemoryInfo), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the memory widget fits the scrollable desktop widget list', (
+    tester,
+  ) async {
+    chooseSimple(widgets: [SimpleDashboardWidget.memoryInfo]);
+    await pumpPage(tester, size: _desktop);
+    await settle(tester);
+
+    expect(find.byType(MemoryInfo), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('done leaves edit mode', (tester) async {

@@ -149,55 +149,68 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     final appLocalizations = context.appLocalizations;
     final density = DashboardDensityScope.of(context);
     final mobile = !density.isDesktop;
-    final summary = ValueListenableBuilder(
-      valueListenable: _memoryStateNotifier,
-      builder: (_, memory, _) =>
-          _MemorySummary(memory: memory, density: density),
-    );
-    return DashboardCard(
-      semanticLabel: appLocalizations.memoryInfo,
-      onTap: mobile ? _showDetail : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: mobile ? MainAxisSize.min : MainAxisSize.max,
-        children: [
-          DashboardCardHeader(
-            glyph: AppGlyphs.memory,
-            title: appLocalizations.memoryInfo,
-            chevron: mobile,
-            trailing: [
-              if (!mobile)
-                Transform.translate(
-                  offset: const Offset(8, 0),
-                  child: DashboardIconButton(
-                    glyph: AppGlyphs.chevronForward,
-                    tooltip: appLocalizations.details(
-                      appLocalizations.memoryInfo,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fillHeight = !mobile && constraints.hasBoundedHeight;
+        final summary = ValueListenableBuilder(
+          valueListenable: _memoryStateNotifier,
+          builder: (_, memory, _) => _MemorySummary(
+            memory: memory,
+            density: density,
+            fillHeight: fillHeight,
+          ),
+        );
+        return DashboardCard(
+          semanticLabel: appLocalizations.memoryInfo,
+          onTap: mobile || !fillHeight ? _showDetail : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: fillHeight ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              DashboardCardHeader(
+                glyph: AppGlyphs.memory,
+                title: appLocalizations.memoryInfo,
+                chevron: mobile,
+                trailing: [
+                  if (!mobile)
+                    Transform.translate(
+                      offset: const Offset(8, 0),
+                      child: DashboardIconButton(
+                        glyph: AppGlyphs.chevronForward,
+                        tooltip: appLocalizations.details(
+                          appLocalizations.memoryInfo,
+                        ),
+                        onPressed: _showDetail,
+                      ),
                     ),
-                    onPressed: _showDetail,
-                  ),
-                ),
+                ],
+              ),
+              SizedBox(
+                height: mobile || !fillHeight
+                    ? 12
+                    : density.isCompact
+                    ? 4
+                    : 6,
+              ),
+              if (fillHeight) Expanded(child: summary) else summary,
             ],
           ),
-          SizedBox(
-            height: mobile
-                ? 12
-                : density.isCompact
-                ? 4
-                : 6,
-          ),
-          if (mobile) summary else Expanded(child: summary),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 class _MemorySummary extends StatelessWidget {
-  const _MemorySummary({required this.memory, required this.density});
+  const _MemorySummary({
+    required this.memory,
+    required this.density,
+    required this.fillHeight,
+  });
 
   final MemorySnapshot memory;
   final DashboardDensity density;
+  final bool fillHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -221,7 +234,7 @@ class _MemorySummary extends StatelessWidget {
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: mobile ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisSize: fillHeight ? MainAxisSize.max : MainAxisSize.min,
       children: [
         Text.rich(
           TextSpan(
@@ -238,7 +251,7 @@ class _MemorySummary extends StatelessWidget {
           ),
           maxLines: 1,
         ),
-        if (mobile) const SizedBox(height: 14) else const Spacer(),
+        if (fillHeight) const Spacer() else SizedBox(height: mobile ? 14 : 12),
         _MemoryBar(
           segments: [
             for (final part in parts) (bytes: part.bytes, color: part.color),

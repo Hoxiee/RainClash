@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rainclash/common/common.dart';
 import 'package:rainclash/enum/enum.dart';
 import 'package:rainclash/ui/icons/icons.dart';
+import 'package:rainclash/views/dashboard/widgets/memory_info.dart';
 import 'package:rainclash/views/doctor/health.dart';
 
 import 'address_card.dart';
@@ -22,6 +23,7 @@ extension SimpleDashboardWidgetView on SimpleDashboardWidget {
     SimpleDashboardWidget.ipQuality => const SimpleAddressCard(),
     SimpleDashboardWidget.trustedNetworks => const SimpleTrustedNetworksCard(),
     SimpleDashboardWidget.path => const SimplePathCard(),
+    SimpleDashboardWidget.memoryInfo => const MemoryInfo(),
   };
 
   Glyph get glyph => switch (this) {
@@ -33,6 +35,7 @@ extension SimpleDashboardWidgetView on SimpleDashboardWidget {
     SimpleDashboardWidget.ipQuality => AppGlyphs.eye,
     SimpleDashboardWidget.trustedNetworks => AppGlyphs.wifi,
     SimpleDashboardWidget.path => AppGlyphs.status,
+    SimpleDashboardWidget.memoryInfo => AppGlyphs.memory,
   };
 
   String label(BuildContext context) {
@@ -47,6 +50,7 @@ extension SimpleDashboardWidgetView on SimpleDashboardWidget {
       SimpleDashboardWidget.trustedNetworks =>
         appLocalizations.simpleTrustedTitle,
       SimpleDashboardWidget.path => appLocalizations.doctorPathTitle,
+      SimpleDashboardWidget.memoryInfo => appLocalizations.memoryInfo,
     };
   }
 }

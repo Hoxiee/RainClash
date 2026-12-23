@@ -555,6 +555,7 @@ enum SimpleDashboardWidget {
   ipQuality,
   trustedNetworks,
   path,
+  memoryInfo,
 }
 
 enum DnsQueryInitiator { app, rule, direct, proxy, other }
