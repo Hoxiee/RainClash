@@ -10,7 +10,7 @@ Every tag ships two authored texts, written from the same digest in one prepare 
 | File | Reader | Shape |
 | --- | --- | --- |
 | `release_notes/<tag>.md` | GitHub release page, update sheet details, `CHANGELOG.md` | English Markdown, complete but compact |
-| `release_summaries/<tag>.json` | update sheet and Telegram post | `en` + `ru`, headline, spotlight, ≤10 highlights |
+| `release_summaries/<tag>.json` | update sheet and Telegram post | `en` + `ru` + `zh_cn`, headline, spotlight, ≤10 highlights |
 
 Commits are raw material only. Nothing reaches users without someone rewriting it.
 
@@ -24,7 +24,7 @@ Run this on `dev` with a clean tree, as a task of its own, never inside a featur
 2. Write `release_notes/<tag>.md` from the digest, then `release_summaries/<tag>.json` from the notes. Read the body
    with `git log -1 --format=%B <hash>` when an entry is unclear, and its diff only when the body leaves the outcome open.
 3. `dart run tool/changelog.dart changelog && dart run tool/changelog.dart verify`. Show the user both texts (the notes
-   and the `en` and `ru` summary) and wait for their verdict on the wording.
+   and the `en`, `ru` and `zh_cn` summary) and wait for their verdict on the wording.
 4. Once the user asks for the commit: `git add pubspec.yaml CHANGELOG.md release_notes/<tag>.md release_summaries/<tag>.json`
    and `git commit -m "chore(release): prepare <tag>"`. The bump and both texts always land in this one commit.
 5. Once the user asks for the publication: `tool/release.sh tag --push`. It refuses unless HEAD carries both committed
@@ -62,7 +62,7 @@ ReClash tag (`v0.9.x` and older) as its baseline.
 The summary is a short cut of the notes for a phone screen; every highlight must trace back to a notes bullet. Write
 what changed for the user, never a commit list. One headline, one spotlight, usually five highlights. Warnings only
 for something the user must act on, and each one matches a Breaking changes or Known issues bullet. Write `en` first,
-then a natural `ru`, with the same warning count, order and platforms. The schema and limits live in
+then a natural `ru` and `zh_cn`, with the same warning count, order and platforms. The schema and limits live in
 `release_summaries/README.md`.
 
 ## Agents
